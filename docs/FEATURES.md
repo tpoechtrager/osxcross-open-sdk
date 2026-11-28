@@ -8,8 +8,8 @@ What works with the full Open SDK, what does not, and its known limits. Back to 
 
 ## What works
 
-- C, C++ (libc++), Objective-C without Foundation and Swift without Foundation, for x86_64 and arm64.
-- **GCC** (OSXCross `build_gcc.sh`): C, C++ and Fortran, for x86_64 and arm64.
+- **Languages:** C, C++, Objective-C and Swift (without Foundation).
+- **GCC:** OSXCross `build_gcc.sh` builds GCC with its own libstdc++, for C, C++ and Fortran.
 - The C library, POSIX, Mach, `pthreads`, `libdispatch`, blocks.
 - Libraries of `/usr/lib`: `zlib`, `bzip2`, `expat`, `libffi`, `libedit` (with the readline layer),  
   `libxml2`, `libxslt`, `sqlite3`, `liblzma` (stub only, without `lzma.h`), `libcurl`, `libarchive`, `libpcap`,  
@@ -56,6 +56,36 @@ The x86_64 builds ran on macOS 26.0. The full list and what each build needed is
   (see [SOURCES.md](SOURCES.md#xpcxpch-and-its-symbols)).
 
 ## Known limits
+
+### macOS 10.9 to 10.15 (core)
+
+The core SDKs of macOS 10.9 to 10.15 are for the old Macs of OSXCross users. The newest point release of each is the source
+(10.9.5, 10.10.5, 10.11.6, 10.12.6, 10.13.6, 10.14.6, 10.15.6); the tags come from release.json of distribution-macOS,
+its earlier point releases, and the archived pages of opensource.apple.com ([SOURCES.md](SOURCES.md#manifests)).
+- **Architectures:** 10.9 to 10.13 have i386 and x86_64 (10.13 is the last release with an i386 SDK), 10.14 and 10.15 x86_64.
+  Linking i386 needs the cctools `ld64` with libtapi (OSXCross flavor `stable` or `latest`, [BUILDING.md](BUILDING.md#tests));
+  x86_64 links with `ld64.lld` too. The i386 programs ran on a Mac of an older release that runs i386.
+- **libstdc++** (GCC 4.2.1): 10.9 to 10.13 have `usr/include/c++/4.2.1`, `libstdc++.6.0.9.tbd` with `libstdc++.6.tbd` and
+  `libstdc++.tbd`, and `cxxabi.h`; 10.14 and 10.15 have none, as Apple's SDKs of those releases. `-stdlib=libstdc++` with C++98 and C++03
+  builds and the x86_64 programs run on macOS 26.0.
+- **libc++** is LLVM 16.0.6 as for the later core releases; the availability table marks what the release lacks (with the deployment target 10.13:
+  `<filesystem>` "introduced in macOS 10.15", floating-point `std::to_chars`). The stub of 10.12 to 10.14 has only the names of LLVM 4.0.0's ABI list
+  (x86_64; i386 is derived, [SOURCES.md](SOURCES.md#symbols-of-libc-and-libcabi)). No public list exists of the libc++ of 10.9 to 10.11 and of 10.15:
+  their stubs have the names of LLVM 16.0.6, more than the libc++ of those releases, so a program can link what the Mac's libc++ lacks.
+- **Not in these SDKs**, because the sources of the releases do not show them: `os_log` and `__exp10` symbols, `__availability_version_check`,
+  `___chkstk_darwin`, the dynamic FDE functions of libunwind, and most private symbols for the sanitizers (`tests/run.sh` skips the programs that use them).
+- **Older sources than the release:** where no public tag exists, the generator takes the first published one: libplatform (macOS 10.12) for
+  macOS 10.9 to 10.11 (setjmp.h, ucontext.h, libkern/OSAtomic.h, os/lock.h), libmalloc and libpthread (10.10) for 10.9; the headers are newer than the release's.
+  Libm, AvailabilityVersions (before tag 135 its DSL does not exist: the tag of 11.3) and bootstrap_cmds (10.9, 10.11) are the last published tags.
+  [SOURCES.md](SOURCES.md#manifests) lists each place.
+- **i386 has no 128-bit builtins** (`__divti3`, ...): no `__int128`; its `$UNIX2003` and `$INODE64` symbol variants come from the headers.
+  The `$NOCANCEL` variants (`_usleep$NOCANCEL$UNIX2003`, ...) are missing for every release and architecture: programs need them only with
+  `__DARWIN_NON_CANCELABLE=1`.
+- Projects (`tests/projects.sh`) were not built for these releases.
+- `SDKSettings.json` has no `VersionMap` before 10.15 (Mac Catalyst starts there).
+- Releases before 10.9 are not supported (macOS 10.8: the header step cannot read xnu-2050's `Makefile`s).
+
+### All releases
 
 - **Symbols that macOS does not export.** A symbol is in a `.tbd` if a header declares it and  
   the open sources mention it. Some are not defined in the libSystem of every macOS release;  

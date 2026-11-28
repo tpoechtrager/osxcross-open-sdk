@@ -70,10 +70,10 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 
 | Option | Meaning |
 |---|---|
-| `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 14.3, core SDK from 11.3) |
+| `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 14.3, core SDK from 10.9) |
 | `--macos LIST` | several releases, comma-separated (`14.3,26.5`) or `all` (every release of `data/releases.txt`) |
 | `--release` | every release, the full SDK (where there is one) and the core SDK of each |
-| `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default 11.0, from `data/releases.txt`) |
+| `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default: the `min-target` column of `data/releases.txt`: 11.0, for macOS 10.9 to 10.15 the release itself) |
 | `--core` | the core SDK (no `libs` and `frameworks` steps) |
 | `--libcxx VERSION` | libc++ of another LLVM release (16.0.6 to 22.1.8, see [libc++](LIBCXX.md)) |
 | `--clang PATH` | the clang that builds the host tools and parses the headers |
@@ -159,10 +159,11 @@ tests/run.sh --osxcross ~/dev/osxcross --sdk out/MacOSX26.5-open-sdk-<hash>.tar.
 tests/projects.sh --osxcross ~/dev/osxcross --sdk out/MacOSX26.5-open-sdk-<hash>.tar.xz # the projects of TESTED.md
 ```
 
-`tests/sdk-check.sh` compiles every header of `usr/include` on its own (C and C++, x86_64 and arm64;  
-`--gcc` also with GCC). `tests/run.sh` builds `tests/programs/` for both architectures and runs them  
-on a Mac with `--ssh HOST`. Last result: all 11 SDKs (7 core, 4 full) pass both checks,  
-and their x86_64 programs ran on macOS 26.0.
+`tests/sdk-check.sh` compiles every header of `usr/include` on its own (C and C++, for the architectures of the SDK;  
+`--gcc` also with GCC); the headers that fail in every release are in `tests/data/header-allow.txt`, those of  
+macOS 10.9 to 10.15 in `tests/data/header-allow-<release>.txt`. `tests/run.sh` builds `tests/programs/` for the architectures of the SDK  
+and runs them on a Mac with `--ssh HOST`. Last result: all 11 SDKs of macOS 11.3 and later (7 core, 4 full) pass both checks,  
+and their x86_64 programs ran on macOS 26.0; the 7 SDKs of macOS 10.9 to 10.15 too, and their i386 programs on a Mac of an older release.
 
 **OSXCross of the tests** (`tests/run.sh`, `tests/projects.sh`):
 - `--osxcross DIR`: an OSXCross target, or a checkout whose `target/` is used if it is built;  
@@ -173,9 +174,20 @@ and their x86_64 programs ran on macOS 26.0.
   if the checkout has a target.
 - `--sdk` is needed: it is always the SDK that is tested, selected with `SDKROOT`, so one target builds with every SDK.
 - `tests/run.sh --without-osxcross --sdk SDK --llvm DIR` uses clang and `ld64.lld` directly.
+- **i386** (the SDKs of macOS 10.9 to 10.13) needs an OSXCross of the build flavor `stable` or `latest`: they link with cctools `ld64`
+  and libtapi, which read the `.tbd` files and know i386. Their `osxcross-conf` lists i386 in `OSXCROSS_SUPPORTED_ARCHS`; the `llvm`
+  flavor lists only x86_64 (`ld64.lld` cannot link i386), and so does `--without-osxcross`. `tests/run.sh` builds the architectures of the
+  SDK that the OSXCross lists, leaves i386 out otherwise with a note, and refuses `--arch i386` then;
+  `tests/projects.sh` the same (`--arch "x86_64 i386"`, `--target` sets the deployment target), and tests i386 on a Mac that runs its i386 test program.
+- **i386 programs** run only on a Mac that runs them (`--ssh HOST`: the script copies the built i386 program `hello` there and runs it; if that works, the
+  i386 programs run there too). A program that asks for a newer macOS than the Mac has (its `LC_BUILD_VERSION` or `LC_VERSION_MIN_MACOSX`) is not run:
+  "run skipped ... (needs macOS X)".
+- OSXCross takes 10.6 as the default deployment target for these SDKs, with libstdc++ as the C++ library, which the SDKs of macOS 10.9 to 10.13
+  have: its `build.sh` works with them. `tests/run.sh` sets `MACOSX_DEPLOYMENT_TARGET` to the lowest one of the SDK.
 
-**`tests/projects.sh`** builds the projects of [TESTED.md](TESTED.md) for x86_64 and arm64 and, with  
-`--ssh HOST`, runs the x86_64 programs and tests of the projects on a Mac.
+**`tests/projects.sh`** builds the projects of [TESTED.md](TESTED.md) for the architectures of the SDK that OSXCross lists  
+(`--arch`), for its lowest deployment target (`--target`), and, with `--ssh HOST`, runs the x86_64 and i386 programs  
+and tests of the projects on a Mac.
 - The sources (URL, SHA-256), recipes and tests are in the script; downloads are kept in `build/projects/dl`.
 - `--list` shows the projects of the groups, `--only "NAME ..."` builds some of them (and what they need).
 - Groups (`--group`): `main` (the default), `compilers` (LLVM, compiler-rt, cctools-port: very large),  
@@ -187,7 +199,8 @@ and their x86_64 programs ran on macOS 26.0.
 ## New macOS releases
 
 `tools/manifest.py --new <version>` writes the manifest of a release from distribution-macOS.  
-Then add a line to `data/releases.txt` (libc++ release, variants, `ProductBuildVersion` with its source),  
+Then add a line to `data/releases.txt` (libc++ release, variants, `ProductBuildVersion` with its source, lowest deployment target,
+architectures),  
 the LLVM release to `data/libcxx-versions.txt` if it is new, and the versions of the other platforms  
 to `data/availability-extra.dsl`, build, check with `tests/sdk-check.sh` and `tests/run.sh`,  
 and update the docs.  

@@ -1,9 +1,14 @@
 # Tested projects
 
-Open source projects that were built with the full Open SDK of macOS 26.5 for x86_64 and arm64 (OSXCross  
-llvm flavor, Clang 23.1.6, `ld64.lld`, deployment target 11.0). The x86_64 programs ran on macOS 26.0:  
-with the test suite of the project where it could be built, otherwise with a smoke test.  
-`tests/projects.sh` builds and tests the projects except the Rust crates, see [BUILDING.md](BUILDING.md#tests).
+These open source projects were built with the full Open SDK of macOS 26.5 for x86_64 and arm64.  
+Their x86_64 programs ran on macOS 26.0, with the project's own tests or a short check.  
+`tests/projects.sh` builds and tests them, except the Rust crates (see [BUILDING.md](BUILDING.md#tests)).
+
+Older releases were tested with fewer projects:
+
+- **Core 10.13:** `LLVM/Clang` for x86_64 and i386 (ran on macOS 10.14)
+
+All projects:
 
 - **Compression:** `zlib`, `bzip2`, `xz`, `zstd`, `lz4`, `brotli`, `libarchive`
 - **Data formats:** `expat`, `libxml2`, `libyaml`, `jansson`, `cJSON`, `json-c`, `jq`,  

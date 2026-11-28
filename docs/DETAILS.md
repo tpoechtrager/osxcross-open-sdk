@@ -20,7 +20,8 @@ At run time macOS loads its own libraries.
   - the functions of libunwind without a header ([SOURCES.md](SOURCES.md#functions-of-libunwind-without-a-header)).
 
   Extra and excluded symbols are in `data/symbols/`, each with its source.
-- **`libc++.1.tbd`, `libc++abi.tbd`**: LLVM's ABI lists of the release.
+- **`libc++.1.tbd`, `libc++abi.tbd`**: LLVM's ABI lists of the release (macOS 10.12 to 10.14: only the names of LLVM 4.0.0's list; i386: derived from `libcxx/src`).
+- **`libstdc++.6.0.9.tbd`** (macOS 10.9 to 10.13): the export lists of the project libstdcxx ([SOURCES.md](SOURCES.md#libstdc-gcc-421)).
 - **The other libraries and frameworks**: the declarations in their headers and the export lists  
   of their projects.
 - **Layout of the frameworks**: as in Apple's description of framework bundles, the files are in `Versions/<V>`  
@@ -145,6 +146,7 @@ The changes:
 
 - Apple's open source projects: mostly APSL 2.0; `libdispatch`, `launchd` and `mDNSResponder` Apache 2.0;  
   others BSD, MIT or zlib (parts of `Libc`, `libarchive`, `libpcap`, OpenPAM, `expat`, `libffi`, `libxml2`, `curl`, `zlib`).
+- `libstdc++` headers (macOS 10.9 to 10.13): GPL 2 or later with the libstdc++ runtime exception (GCC 4.2.1; the text is in the licenses of the SDK);
 - `libc++` and `libunwind`: Apache 2.0 with LLVM exceptions; `sqlite3`, `liblzma`: public domain.
 - Files written for the SDK (`data/own-files.txt`: `TargetConditionals.h`, `os/log.h`, `xpc/xpc.h`,  
   `CoreServices/FSEvents.h`, the `.tbd` stubs, the settings, ...): 0BSD.

@@ -47,12 +47,17 @@ install name and version. A real SDK was used only to test a result, never as a 
 | Variant | macOS releases | Architectures | Size (26.5) |
 |---|---|---|---|
 | full (default) | 14.3, 15.5, 26.0, 26.5 | x86_64, arm64 | 2.7 MB |
-| core (`--core`) | 11.3, 12.3, 13.3, 14.3, 15.5, 26.0, 26.5 | x86_64, arm64 | 1.7 MB |
+| core (`--core`) | 10.9, 10.10, 10.11, 10.12, 10.13, 10.14, 10.15, 11.3, 12.3, 13.3, 14.3, 15.5, 26.0, 26.5 | x86_64, arm64 (10.9 to 10.13: i386, x86_64; 10.14, 10.15: x86_64) | 1.7 MB |
 
 - **full** has everything listed under [What works](#what-works).
 - **core** has only C, C++ and POSIX: the headers of the C library and `libc++`, and the stubs of `libSystem`,  
   `libresolv`, `libc++`, `libc++abi` and `libiconv`. It is meant for code that needs only the C and C++ library:  
   GCC with `libstdc++`, and small CI jobs.
+- **macOS 10.9 to 10.15** (core only) are for old Macs and the programs for them: 10.9 to 10.13 have i386 and x86_64 (10.13 is the
+  last release with i386), 10.14 and 10.15 x86_64 only. 10.9 to 10.13 also have libstdc++ (GCC 4.2.1), as the SDKs of the time.
+  i386 links only with the cctools `ld64` of [OSXCross](https://github.com/tpoechtrager/osxcross)
+  (build flavor `stable` or `latest`, with libtapi); `ld64.lld` of the `llvm` flavor cannot link it.
+  What differs from the other releases: [FEATURES.md](docs/FEATURES.md#macos-109-to-1015-core).
 
 ## Getting the Open SDK
 
@@ -88,8 +93,8 @@ Dependencies, options and reproducible builds: [docs/BUILDING.md](docs/BUILDING.
 
 ## What works
 
-- C, C++ (libc++), Objective-C without Foundation and Swift without Foundation, for x86_64 and arm64.
-- **GCC**: OSXCross `build_gcc.sh` builds with it, with C, C++ and Fortran for x86_64 and arm64.
+- **Languages:** C, C++, Objective-C and Swift (without Foundation).
+- **GCC:** OSXCross `build_gcc.sh` builds GCC with its own libstdc++, for C, C++ and Fortran.
 - The C library, POSIX, Mach, `pthreads`, `libdispatch`, blocks, `os_log`, XPC, and the libraries of `/usr/lib`  
   (`zlib`, `libxml2`, `sqlite3`, `libcurl`, `libpcap`, `ncurses`, ...).
 - The frameworks `CoreFoundation`, `Security`, `SystemConfiguration`, `DiskArbitration`, `OpenGL`, File System Events  
@@ -132,7 +137,6 @@ What could still be added:
 - The C API of JavaScriptCore (`JavaScriptCore/JavaScript.h`), from WebKit's open source.
 - Link stubs of more frameworks, and the Objective-C class names in the link stubs, from Apple's documentation.
 - More `IOKit` device families (`network`, `storage/ata`, ...) and module maps for `import Darwin`.
-- A core Open SDK of macOS 10.13 with i386.
 
 What is not possible:
 
