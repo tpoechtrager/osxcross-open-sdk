@@ -47,6 +47,14 @@ but an agent must ask the user before it uses one.
 
 A source counts only for what the file at the named commit says itself; read it before naming it.
 
+Archived web pages (web.archive.org and similar) are a source only after the user has been asked (an agent asks through
+its caller). Allowed so far: the archived release pages of opensource.apple.com, which list the tags of Apple's open
+source projects per release (`https://web.archive.org/web/2020/https://opensource.apple.com/release/<name>.html`,
+`<name>` = `os-x-1095`, `os-x-10105`, `os-x-10116`, `macos-10126`, `macos-10136`, `macos-10146`, `macos-10156`
+and `developer-tools-<NN>`), and the archived copies of Apple's "Xcode Support" page
+(`https://web.archive.org/web/<date>/https://developer.apple.com/support/xcode`), for the SDK and the deployment targets
+of the Xcode versions. Every such source is linked in `docs/SOURCES.md`.
+
 Pages of Apple's online documentation that were read for this project may be cached locally in
 `~/dev/apple-docs` (its `README.md` says when they were fetched):
 - The cache holds only pages downloaded directly from developer.apple.com, unchanged. A name or value may be
