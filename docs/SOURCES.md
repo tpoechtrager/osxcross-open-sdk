@@ -30,6 +30,8 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | `liblzma.5.tbd` | xz 5.0.8 (upstream), libtool, apple-oss libarchive ([details](#liblzma5tbd)) |
 | Symbols of libc++ and libc++abi | LLVM's ABI lists ([details](#symbols-of-libc-and-libcabi)) |
 | libstdc++ of macOS 10.9 to 10.13 | Apple's open source libstdcxx: headers and export lists ([details](#libstdc-gcc-421)) |
+| Startup objects `crt1.10.6.o`, ... | apple-oss Csu, Clang `Darwin.cpp`, ld64 ([details](#startup-objects-csu)) |
+| libkeymgr symbols in `libSystem.B.tbd` | apple-oss keymgr: `keymgr.c`, `keymgr.xcodeproj` ([details](#libkeymgr)) |
 | libc++ release of each macOS release | LLVM's availability table ([details](#libc-release-of-each-macos-release)) |
 
 **Headers**
@@ -163,9 +165,10 @@ Then names are added that the headers do not give:
   are not in the list, as the `$NOCANCEL` names of those functions are missing for every architecture.
 - Single names added or taken out by hand, each with the file that defines it (`data/symbols/libsystem-extra.txt`,  
   `libsystem-exclude.txt`; the libcalls `__exp10` and `__sincos_stret` with LLVM's `RuntimeLibcalls.td`).  
-  The files that the list names are those of macOS 11 and later, so for the releases before it (macOS 10.9 to 10.15) a name of  
-  `libsystem-extra.txt` is taken only if a source of that release mentions it (`--extra-evidence` of `helpers/libsystem_syms.py`);  
-  `__exp10`, `__availability_version_check`, `___chkstk_darwin`, the `__os_log_impl` and `_bootstrap_*` names are then left out.
+  The files that the list names are those of macOS 11 and later, so a release before it (macOS 10.9 to 10.15) gets a name of  
+  `libsystem-extra.txt` only if a source of that release (a project of its manifest) mentions it; the list names the releases  
+  whose sources do not (the third column): `__exp10`, `__availability_version_check`, `___chkstk_darwin`, the `__os_log_impl`  
+  and `_bootstrap_*` names are not in any of them, `__os_log_default` and `_os_log_create` not in those of 10.9 to 10.11.
 
 More symbols, each in a section of its own:
 - The builtins of compiler-rt: [below](#compiler-rt-builtins-in-libsystembtbd).
@@ -531,6 +534,87 @@ use it with `-stdlib=libstdc++` (OSXCross takes it for deployment targets before
 **License:** the headers carry the GNU GPL version 2 or later with the "special exception" of libstdc++ (they may be used as part of a free
 software library without restriction); `doc/libstdcxx.txt` is the text of the GPL 2, copied as `LICENSE.txt` of the licenses of the SDK
 (`write_licenses.py`). The exact wording of the exception in the files is that of GCC 4.2, not of the later GCC Runtime Library Exception.
+
+---
+
+### libkeymgr
+
+**Files:**
+
+- `lib/stubs.sh` (`stubs_keymgr`)
+- `data/manifests/` (macOS 10.9 to 10.15)
+- `data/symbols/libsystem-extra.txt`
+- `helpers/write_licenses.py`
+
+**Sources:**
+
+- apple-oss [keymgr](https://github.com/apple-oss-distributions/keymgr/tree/keymgr-28) `keymgr-28` (macOS 10.9 to 10.13), `keymgr-30` (10.14, 10.15):
+  [`keymgr.c`](https://github.com/apple-oss-distributions/keymgr/blob/keymgr-28/keymgr.c), [`keymgr.h`](https://github.com/apple-oss-distributions/keymgr/blob/keymgr-28/keymgr.h),
+  [`keymgr.xcodeproj/project.pbxproj`](https://github.com/apple-oss-distributions/keymgr/blob/keymgr-28/keymgr.xcodeproj/project.pbxproj), [`COPYING`](https://github.com/apple-oss-distributions/keymgr/blob/keymgr-28/COPYING)
+- apple-oss [Libsystem](https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1197.1.1) `Libsystem-1197.1.1` (macOS 10.9): [`optionallibs`](https://github.com/apple-oss-distributions/Libsystem/blob/Libsystem-1197.1.1/optionallibs), [`init.c`](https://github.com/apple-oss-distributions/Libsystem/blob/Libsystem-1197.1.1/init.c)
+- apple-oss [Libc](https://github.com/apple-oss-distributions/Libc/tree/Libc-997.90.3) `Libc-997.90.3` (macOS 10.9): [`i386/gen/mcount.s`](https://github.com/apple-oss-distributions/Libc/blob/Libc-997.90.3/i386/gen/mcount.s), [`x86_64/gen/mcount.s`](https://github.com/apple-oss-distributions/Libc/blob/Libc-997.90.3/x86_64/gen/mcount.s), [`stdlib/FreeBSD/setenv.c`](https://github.com/apple-oss-distributions/Libc/blob/Libc-997.90.3/stdlib/FreeBSD/setenv.c)
+- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-2422.115.4) `xnu-2422.115.4` (macOS 10.9): [`libsyscall/custom/errno.c`](https://github.com/apple-oss-distributions/xnu/blob/xnu-2422.115.4/libsyscall/custom/errno.c)
+- [distribution-macOS](https://github.com/apple-oss-distributions/distribution-macOS) `release.json` of the point releases named under Manifests: the tag of keymgr (macOS 11.3 lists `keymgr-31` too, but needs no startup object: not used)
+
+**Details:**
+
+libkeymgr is a small library of libSystem (the Xcode project installs it as `/usr/lib/system/libkeymgr.dylib` with `-umbrella System`, and `Libsystem/optionallibs` names it),
+so a program links its functions through `libSystem.B.tbd`. `gcrt1.o` of Csu (programs built with `-pg` for a target below 10.9) calls `__keymgr_dwarf2_register_sections`.
+- The project has no export list: it exports what `keymgr.c` defines, as the project builds it (without `WANT_TLS_SPIS`, which the project does not define):
+  the `_keymgr_*_processwide_ptr*` functions, `__keymgr_dwarf2_register_sections`, `__keymgr_initializer` and, in `keymgr-28`, the data `__keymgr_global`.
+  The generator compiles `keymgr.c` for each architecture of the SDK and takes the `.globl` symbols of the assembler text.
+- `-pg` needs four more names that no header declares: `mcount` (`Libc/i386/gen/mcount.s`, `Libc/x86_64/gen/mcount.s`), `_mach_init_routine` (`Libsystem/init.c`),
+  `__cthread_init_routine` (`Libc/stdlib/FreeBSD/setenv.c`) and `_errno` (`xnu/libsyscall/custom/errno.c`); they are in `data/symbols/libsystem-extra.txt` with these files.
+
+**License:** GPL 2 or later with an exception for linking (`COPYING` and the notice of `keymgr.c`).
+
+---
+
+### Startup objects (Csu)
+
+**Files:**
+
+- `helpers/write_csu_objects.py`
+- `lib/stubs.sh`
+- `lib/fetch.sh`
+- `helpers/write_licenses.py`
+- `data/manifests/` (macOS 10.9 to 10.15)
+
+**Sources:**
+
+- apple-oss [Csu](https://github.com/apple-oss-distributions/Csu/tree/Csu-85) `Csu-79` (macOS 10.9), `Csu-85` (10.10 to 10.14), `Csu-88` (10.15):  
+  [`Makefile`](https://github.com/apple-oss-distributions/Csu/blob/Csu-85/Makefile), [`start.s`](https://github.com/apple-oss-distributions/Csu/blob/Csu-85/start.s),  
+  [`crt.c`](https://github.com/apple-oss-distributions/Csu/blob/Csu-85/crt.c), [`dyld_glue.s`](https://github.com/apple-oss-distributions/Csu/blob/Csu-85/dyld_glue.s),  
+  [`icplusplus.c`](https://github.com/apple-oss-distributions/Csu/blob/Csu-85/icplusplus.c)
+- [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`clang/lib/Driver/ToolChains/Darwin.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/Driver/ToolChains/Darwin.cpp) (`addStartObjectFileArgs`)
+- apple-oss [ld64](https://github.com/apple-oss-distributions/ld64/tree/ld64-819.6) `ld64-819.6`:  
+  [`src/ld/Options.cpp`](https://github.com/apple-oss-distributions/ld64/blob/ld64-819.6/src/ld/Options.cpp), [`src/ld/PlatformSupport.cpp`](https://github.com/apple-oss-distributions/ld64/blob/ld64-819.6/src/ld/PlatformSupport.cpp)
+- [distribution-macOS](https://github.com/apple-oss-distributions/distribution-macOS) `release.json` of the point releases named under Manifests: the tag of Csu
+
+**Details:**
+
+A program for a deployment target below macOS 10.8 starts in code of its own, not in `main`: the compiler adds a startup object to the link,  
+`-lcrt1.10.6.o` for an executable for 10.6 or 10.7, for example. If the SDK has no such file, ld64 warns  
+`Csu support file -lcrt1.10.6.o not found, changing to target macOS 10.8 where it is not needed` and links for 10.8 (`ld64`, `Options.cpp`; `PlatformSupport.cpp` has 10.8 as its lowest macOS).  
+The SDK has the objects that Apple's open source project Csu builds, in `usr/lib`.
+- Which object a deployment target needs (Clang, `addStartObjectFileArgs`; the same for the other drivers that follow it):
+  - executable: `crt1.o` below 10.5, `crt1.10.5.o` for 10.5, `crt1.10.6.o` for 10.6 and 10.7, none from 10.8
+  - `-dynamiclib`: `dylib1.o` below 10.5, `dylib1.10.5.o` for 10.5
+  - `-bundle`: `bundle1.o` below 10.6
+  - `-pg`: `gcrt1.o` below 10.9 (Csu-79 and Csu-85 have it, Csu-88 no longer)
+- An SDK has the objects that a deployment target from its lowest one (`--min-deployment-target`, `SDKSettings.json`) up to its release needs;  
+  none if that is 10.9 or later. So the rule is a function of the lowest target (`helpers/write_csu_objects.py`, `needed`); no SDK of Apple's was looked at.
+  - The SDKs of macOS 10.9 to 10.15 have a lowest target of 10.6 by default: `crt1.10.6.o`, and `gcrt1.o` (10.9 to 10.14: the Csu of 10.15 has none).
+  - The other SDKs have none by default; a lower minimum is accepted only for the releases whose manifest has Csu (10.9 to 10.15).
+- The objects are made as the `Makefile` of Csu makes them (the rules `crt1.v3.o` for `crt1.10.6.o`, `crt1.v2.o` for `crt1.10.5.o`, `crt1.v1.o` for `crt1.o`,  
+  `dylib1.v2.o`, `dylib1.v1.o`, `bundle1.v1.o`, `gcrt1.o`): its sources, `-Os`, its `-mmacosx-version-min` and `-D` flags, for i386 and x86_64  
+  (the Macs with arm64 start at 11.0 and need none); the Open SDK uses the tag of the release (`release.json`).  
+  The Makefile joins the objects of the sources of a rule with `clang -r`, which needs ld64; the generator joins the assembler text of the sources and assembles it,  
+  so that its clang is the only tool it needs. An SDK with two architectures gets a fat file.
+- The sources carry the APSL 1.1 notice (`crt.c`, `start.s`) or the APSL 2.0 notice; `LICENSES.md` of the SDK lists Csu if the SDK has an object of it.
+
+**Not in the Open SDK:** `lazydylib1.o` (only `-lazy_library` of a program asks for it; neither Clang nor ld64 adds it for a deployment target) and `crt0.o`  
+(for `-static` programs, installed in `/usr/local/lib`, not in the SDK).
 
 ---
 
@@ -1575,7 +1659,7 @@ Files that tell Clang and OSXCross the version of the Open SDK and what it suppo
   - macOS 26.5: `25F71`, released on 2026-05-11
 
 **Chosen by the generator:** the releases, their default libc++, the variants (full and core, or core only), the lowest deployment target  
-(`min-target`: 11.0, for macOS 10.9 to 10.15 the release itself) and the architectures per release (`i386,x86_64` for macOS 10.9 to 10.13, x86_64 for 10.14 and 10.15,  
+(`min-target`, [details](#supportedtargetsmacosxminimumdeploymenttarget)) and the architectures per release (`i386,x86_64` for macOS 10.9 to 10.13, x86_64 for 10.14 and 10.15,  
 the last releases with an i386 SDK; `x86_64,arm64` from macOS 11.0) are choices of the generator.
 
 ---
@@ -1632,7 +1716,7 @@ only version numbers. They give the macros of `Availability.h` for the newer rel
 
 The tag and commit of every project for each macOS release (`tools/manifest.py`).
 The `sqlite` and `xz` lines are the same in every manifest; `--new` copies them. The core-only releases (macOS 10.9 to 10.13) list only the
-projects that the core SDK uses; the others are for the libraries and frameworks of the full SDK.
+projects that the core SDK uses (and Csu, see [Startup objects](#startup-objects-csu)); the others are for the libraries and frameworks of the full SDK.
 
 macOS 11.3 to 13.3 take `release.json` of their tag (`macos-113`, `macos-123`, `macos-133`); a project that it does not list is `fixed`
 with the tag of the manifest of 14.3 (CF, CarbonHeaders, launchd, Libm, cctools, developer_cmds, IOUSBFamily, IOSerialFamily, and
@@ -1696,7 +1780,7 @@ Clang and OSXCross read these keys:
 | `VersionMap.macOS_iOSMac`, `VersionMap.iOSMac_macOS` | Mac Catalyst versions: Clang's minimum, AvailabilityVersions ([details](#versionmapmacos_iosmac-versionmapiosmac_macos)) |
 | `SupportedTargets.macosx.Archs` | `arm64`, `arm64e`, `x86_64`, `x86_64h` ([details](#supportedtargetsmacosxarchs)) |
 | `SupportedTargets.macosx.LLVMTargetTripleSys`, `.LLVMTargetTripleVendor` | `macos`, `apple` ([details](#supportedtargetsmacosxllvmtargettriplesys-llvmtargettriplevendor)) |
-| `SupportedTargets.macosx.MinimumDeploymentTarget` | `11.0`, the oldest macOS release of `data/manifests/` ([details](#supportedtargetsmacosxminimumdeploymenttarget)) |
+| `SupportedTargets.macosx.MinimumDeploymentTarget` | The lowest target of the Xcode that shipped the SDK: 10.6 to 11.0 ([details](#supportedtargetsmacosxminimumdeploymenttarget)) |
 | `OpenSDKGeneratorCommit` | The commit of this generator; no Apple key, no program reads it ([details](#opensdkgeneratorcommit)) |
 
 Of these, `OpenSDKGeneratorCommit` is read by no program; it is also in `SDKSettings.plist`.  
@@ -1781,16 +1865,45 @@ For macOS 10.9 to 10.13: `i386`, `x86_64`, `x86_64h` (10.14 and 10.15: `x86_64`,
 
 **Files:**
 
+- `data/releases.txt` (the column `min-target`, with the sources in its comment)
 - `lib/meta.sh`
 
-**Source:**
+**Sources:**
 
-- none, a choice of this generator
+- [Xcode Support](https://developer.apple.com/support/xcode/) (developer.apple.com, read on 2026-11-28): the columns "SDK" and "Deployment Targets" of the table of Xcode versions (Xcode 14.0 and later)
+- [Xcode Support, archived on 2024-12-19](https://web.archive.org/web/20241219091913/https://developer.apple.com/support/xcode) (web.archive.org): the same table with the rows of Xcode 10.2 to 13.4
+- [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`llvm/lib/TargetParser/Triple.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/lib/TargetParser/Triple.cpp) (`getMinimumSupportedOSVersion`)
+- [OSXCross](https://github.com/tpoechtrager/osxcross/tree/8d457942c0237df988eb191c1c88546ad09e2696) 8d45794: [`wrapper/src/target.cpp`](https://github.com/tpoechtrager/osxcross/blob/8d457942c0237df988eb191c1c88546ad09e2696/wrapper/src/target.cpp)
 
 **Details:**
 
-`11.0` by default (the column `min-target` of `data/releases.txt`), the first release for the arm64 Macs; for macOS 10.9 to 10.15 the release itself.  
-`--min-deployment-target` or `OPEN_SDK_MIN_DEPLOYMENT_TARGET` sets another value. Programs for lower targets are not tested.
+The lowest macOS release that a program built with the SDK may target (`-mmacosx-version-min`, `MACOSX_DEPLOYMENT_TARGET`);
+OSXCross reads it (`wrapper/src/target.cpp`, `readSDKInfo`) and, with `OSXCROSS_CHECK_MIN_DEPLOYMENT_TARGET` set, refuses a lower target.
+The value of a release is the lowest target of the Xcode versions that first shipped the SDK of that release,
+`--min-deployment-target` or `OPEN_SDK_MIN_DEPLOYMENT_TARGET` sets another one:
+
+| Release of the SDK | Lowest target | Note |
+|---|---|---|
+| 10.9 to 10.15 | 10.6 | 1 |
+| 11.3 | 10.9 | 2 |
+| 12.3 | 10.9 | 3 |
+| 13.3, 14.3, 15.5 | 10.13 | 4 |
+| 26.0, 26.5 | 11.0 | 5 |
+
+1. Xcode Support (archived): Xcode 10.2.x (SDK macOS 10.14.4) "macOS 10.6-10.14.4", Xcode 10.3 (10.14.6) "macOS 10.6-10.14.6",
+   Xcode 11 (10.15) "macOS 10.6-10.15", Xcode 12 (10.15.6) "macOS 10.6-10.15.6". The table has no row before Xcode 10.2.
+2. Xcode Support (archived): Xcode 12.5 (SDK macOS 11.3) "macOS 10.9-11.4", Xcode 12.5.1 "macOS 10.9-11.5", Xcode 13 "macOS 10.9-11.3".
+3. Xcode Support (archived): Xcode 13.3 and 13.4 (SDK macOS 12.3) "macOS 10.9-12.3". Xcode 14.0.x shipped the SDK too, with "macOS 10.13–12.5".
+4. Xcode Support: Xcode 14.3 (SDK macOS 13.3) "macOS 10.13–13.3", Xcode 15.x (SDK 14.0 to 14.5) "macOS 10.13–14.x", Xcode 16.4 (SDK 15.5) "macOS 10.13–15".
+   No Xcode shipped the SDK of macOS 14.3 itself; those of 14.2 and 14.4 have the same lowest target.
+5. Xcode Support: Xcode 26 (SDK macOS 26) "macOS 11-26", Xcode 26.5 (SDK 26.5) "macOS 11-26.5".
+
+An arm64 program targets macOS 11.0 or later at any rate: Clang raises a lower target for arm64 (`getMinimumSupportedOSVersion`).
+A target below 10.8 needs the startup objects of [Csu](#startup-objects-csu), which an SDK made for such a minimum has in `usr/lib`.
+
+**Chosen by the generator:**
+
+- 10.6 for macOS 10.9 to 10.13: no source gives the lowest target of Xcode 5 to 10.1; 10.6 is that of Xcode 10.2 to 12 (note 1).
 
 ---
 

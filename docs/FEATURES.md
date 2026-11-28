@@ -12,6 +12,8 @@ What works with the full Open SDK, what does not, and its known limits. Back to 
 - **GCC:** OSXCross `build_gcc.sh` builds GCC with its own libstdc++, for C, C++ and Fortran.
 - The SDKs of macOS 10.9 to 10.13 also build 32-bit (i386) programs and have libstdc++ of GCC 4.2.1
   (`-stdlib=libstdc++`), as Apple's SDKs of that time.
+- Programs for older macOS releases, as with Apple's SDKs: down to 10.6 with the Open SDKs of macOS 10.9 to 10.15,  
+  10.9 with those of 11.3 and 12.3, 10.13 with those of 13.3 to 15.5, and 11.0 with those of 26.0 and 26.5 (arm64: 11.0).
 - The C library, POSIX, Mach, `pthreads`, `libdispatch`, blocks.
 - Libraries of `/usr/lib`: `zlib`, `bzip2`, `expat`, `libffi`, `libedit` (with the readline layer),  
   `libxml2`, `libxslt`, `sqlite3`, `liblzma` (stub only, without `lzma.h`), `libcurl`, `libarchive`, `libpcap`,  

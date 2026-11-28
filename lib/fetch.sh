@@ -116,6 +116,10 @@ step_fetch() {
   local name tag commit
   while read -r name tag commit; do
     [ -n "$name" ] || continue
+    if [ "$name" = Csu ] && ! csu_needed; then
+      fetch_line "$name" "$tag" "not needed"   # (the deployment targets of the SDK need no startup object)
+      continue
+    fi
     if clone_is_current "$SRC/$name" "$tag" "$commit"; then
       fetch_line "$name" "$tag" present
       continue

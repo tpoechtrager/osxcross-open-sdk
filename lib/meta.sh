@@ -55,7 +55,7 @@ EOF
   #   SupportedTargets.macosx.Archs, .LLVMTargetTripleVendor, .LLVMTargetTripleSys
   #   OSXCross, wrapper/src/target.cpp (readSDKInfo): Version, DisplayName,
   #   CanonicalName, MaximumDeploymentTarget, SupportedTargets.macosx.MinimumDeploymentTarget
-  #   (--min-deployment-target, default 11.0: the oldest release of data/manifests/)
+  #   (--min-deployment-target, default: the column min-target of data/releases.txt)
   #   OpenSDKGeneratorCommit: no program reads it; the commit of this repository
   #   (with "-modified" if tracked files have changes, or "unknown"), the same key in
   #   SDKSettings.plist, and in OpenSDK.json

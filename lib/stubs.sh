@@ -19,6 +19,8 @@ step_stubs() {
     stubs_xpc
   fi
   stubs_compiler_rt
+  stubs_keymgr
+  stubs_csu
   stubs_libunwind
   stubs_spi
   stubs_libsystem_tbd
@@ -31,17 +33,15 @@ step_stubs() {
 # step headers declare and the system call stubs (libsystem.syms; the next
 # functions add to it)
 stubs_libsystem_headers() {
-  # before macOS 11 the names of libsystem-extra.txt count only if a source of the release has them
-  local EVIDENCE_OPT=()
-  if version_lt "$SDK_VERSION" 11.0; then EVIDENCE_OPT=(--extra-evidence); fi
   python3 -I "$HELPERS/syscall_syms.py" "$SRC/xnu" "$STAGE_WORK" "$STAGE_WORK/syscalls.syms" ||
     die "the system call stubs of xnu could not be listed"
   python3 -I "$HELPERS/libsystem_syms.py" "$STAGE" "$CLANG_PATH" "$STAGE_WORK/libsystem.syms" "$SRC" \
-    --extra "$DATA/symbols/libsystem-extra.txt" --exclude "$DATA/symbols/libsystem-exclude.txt" \
-    --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" \
-    ${EVIDENCE_OPT[@]+"${EVIDENCE_OPT[@]}"} ||
+    --exclude "$DATA/symbols/libsystem-exclude.txt" \
+    --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" ||
     die "libsystem_syms.py failed (the errors of clang are in $STAGE_WORK/libsystem.errors)"
   show_log "$STAGE_WORK/libsystem.errors"
+  # the symbols without a header, those of the release (data/symbols/libsystem-extra.txt)
+  syms_by_arch "$DATA/symbols/libsystem-extra.txt" >> "$STAGE_WORK/libsystem.syms"
 }
 
 # stubs_dnssd: libsystem_dnssd is part of libSystem: its header is not in the
@@ -111,6 +111,44 @@ stubs_xpc() {
   sort "$STAGE_WORK/xpc.all" | cmp -s - "$STAGE_WORK/xpc.syms" ||
     die "the declarations of xpc/xpc.h and data/symbols/libsystem-xpc.txt differ (see $STAGE_WORK/xpc.all)"
   cat "$STAGE_WORK/xpc.syms" >> "$STAGE_WORK/libsystem.syms"
+}
+
+# stubs_keymgr: libkeymgr (/usr/lib/system/libkeymgr.dylib, INSTALL_PATH of keymgr.xcodeproj) is a library of libSystem
+# (Libsystem/optionallibs names it; the project links with -umbrella System), so its symbols are those of libSystem.B.tbd.
+# The project has no export list: it exports what keymgr.c defines (the functions of keymgr.h, __keymgr_dwarf2_register_sections,
+# __keymgr_initializer, and in the older tag the data __keymgr_global).  They are the .globl symbols of the assembler text of
+# keymgr.c, compiled for each architecture.  Only the releases with Csu (macOS 10.9 to 10.15) have it in their manifest.  gcrt1.o of Csu calls __keymgr_dwarf2_register_sections.
+stubs_keymgr() {
+  local a
+  [ -f "$SRC/keymgr/.open-sdk-tag" ] || return 0   # (not in the manifests of macOS 11.3 and later)
+  echo "keymgr"
+  for a in $TBD_ARCHS; do
+    "$CLANG_PATH" -target "$a-apple-macosx$SDK_VERSION" -isysroot "$STAGE" -I"$SRC/keymgr" -w -S -o "$STAGE_WORK/keymgr-$a.s" "$SRC/keymgr/keymgr.c" ||
+      die "keymgr.c does not compile for $a"
+    awk -v a="$a" '$1 == ".globl" { print a, $2 }' "$STAGE_WORK/keymgr-$a.s" >> "$STAGE_WORK/libsystem.syms"
+    awk '$1 == ".globl"' "$STAGE_WORK/keymgr-$a.s" | grep -q __keymgr_dwarf2_register_sections ||
+      die "keymgr.c does not define __keymgr_dwarf2_register_sections for $a"
+  done
+}
+
+# csu_needed: does a deployment target from --min-deployment-target up to the release need
+# one of the startup objects of Csu (crt1.10.6.o ...)?  Programs for 10.8 and later need none.
+csu_needed() {
+  python3 -I "$HELPERS/write_csu_objects.py" --min-target "$MIN_DEPLOYMENT_TARGET" --needed
+}
+
+# stubs_csu: the startup objects of Csu that a deployment target of the SDK needs (usr/lib/crt1.10.6.o, ...).
+# clang adds -lcrt1.10.6.o for a program of a target below 10.8, and ld64 warns "Csu support file
+# not found" if the SDK has none.  helpers/write_csu_objects.py has the rule and the build.
+stubs_csu() {
+  # (the objects depend on the minimum, which the step meta sets in SDKSettings.json; the step tarball checks)
+  stage_mark_set csu-min-target "$MIN_DEPLOYMENT_TARGET"
+  csu_needed || return 0
+  [ -f "$SRC/Csu/.open-sdk-tag" ] ||
+    die "--min-deployment-target $MIN_DEPLOYMENT_TARGET needs the startup objects of Csu, which the manifest of macOS $SDK_VERSION does not have"
+  echo "Csu"
+  python3 -I "$HELPERS/write_csu_objects.py" "$SRC/Csu" "$STAGE_LIB" --min-target "$MIN_DEPLOYMENT_TARGET" \
+    --archs "$TBD_ARCHS" --clang "$CLANG_PATH" --sysroot "$STAGE" || die "the startup objects of Csu could not be built"
 }
 
 # stubs_compiler_rt: the builtins of compiler-rt that libSystem has (128-bit

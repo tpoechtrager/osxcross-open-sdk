@@ -35,6 +35,11 @@ def read(path):
         return f.read()
 
 
+def readb(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def load(name, where=None):
     spec = importlib.util.spec_from_file_location(name, os.path.join(where or HELPERS, name + ".py"))
     mod = importlib.util.module_from_spec(spec)
@@ -337,6 +342,56 @@ class Manifest(Tmp):
         self.assertEqual(d["xnu"][1], "xnu-2")
         self.assertEqual(d["sqlite"][1:], list(m.read_manifest(m.newest_manifest())[1]))
         self.assertEqual(d["xz"][1:], list(m.read_manifest_xz(m.newest_manifest())))
+
+
+class CsuObjects(Tmp):
+    def test_the_objects_a_minimum_needs(self):
+        m = load("write_csu_objects")
+        # the rules of addStartObjectFileArgs in clang/lib/Driver/ToolChains/Darwin.cpp
+        self.assertEqual(m.needed("10.9"), [])
+        self.assertEqual(m.needed("11.0"), [])
+        self.assertEqual(m.needed("10.8"), ["gcrt1.o"])
+        self.assertEqual(m.needed("10.7"), ["crt1.10.6.o", "gcrt1.o"])
+        self.assertEqual(m.needed("10.6"), ["crt1.10.6.o", "gcrt1.o"])
+        self.assertEqual(m.needed("10.5"), ["crt1.10.5.o", "dylib1.10.5.o", "bundle1.o", "crt1.10.6.o", "gcrt1.o"])
+        self.assertEqual(sorted(m.needed("10.4")), sorted(n for n, _ in m.NEEDS))
+        self.assertEqual({n for n, _ in m.NEEDS}, set(m.RECIPES))
+
+    def test_needed_status(self):
+        for target, rc in (("10.6", 0), ("10.8", 0), ("10.9", 1), ("11.0", 1)):
+            self.assertEqual(run("write_csu_objects.py", "--min-target", target, "--needed")[0], rc, target)
+
+    def thin(self, name, cputype):
+        import struct
+        p = self.path(name)
+        with open(p, "wb") as f:
+            f.write(struct.pack("<IIIIIIII", 0xFEEDFACE, cputype, 3, 1, 0, 0, 0, 0) + b"x" * 40)
+        return p
+
+    def test_fat_file(self):
+        import struct
+        m = load("write_csu_objects")
+        out = self.path("fat.o")
+        m.fat([self.thin("a", 0x01000007), self.thin("b", 7)], out)
+        data = readb(out)
+        magic, n = struct.unpack(">II", data[:8])
+        self.assertEqual((magic, n), (0xCAFEBABE, 2))
+        archs = [struct.unpack(">IIIII", data[8 + 20 * i:28 + 20 * i]) for i in range(n)]
+        self.assertEqual([a[0] for a in archs], [7, 0x01000007])   # i386 first, as lipo sorts them
+        for cputype, _, off, size, align in archs:
+            self.assertEqual((off % 4096, align), (0, 12))
+            self.assertEqual(struct.unpack("<II", data[off:off + 8])[1], cputype)
+        m.fat([self.thin("c", 7)], out)
+        self.assertEqual(readb(out), readb(self.path("c")))
+
+    def test_licenses_list_csu_only_with_its_objects(self):
+        m = load("write_licenses")
+        sdk = self.path("sdk")
+        os.makedirs(os.path.join(sdk, "usr", "lib"))
+        self.assertFalse(m.startup_objects(sdk))
+        self.assertFalse(m.startup_objects(None))
+        self.write("sdk/usr/lib/crt1.10.6.o", "x")
+        self.assertTrue(m.startup_objects(sdk))
 
 
 class MakeLicenses(Tmp):
@@ -776,8 +831,9 @@ class DataFiles(unittest.TestCase):
                 self.assertTrue(f[1].startswith(f[0] + "-"), l)
                 names.append(f[0])
             self.assertEqual(len(names), len(set(names)), n)
-            if "libstdcxx" in names:   # (macOS 10.9 to 10.13)
-                names.remove("libstdcxx")
+            for only_old in ("libstdcxx", "Csu", "keymgr"):   # (libstdcxx: macOS 10.9 to 10.13, Csu: 10.9 to 10.15, keymgr: 10.9 to 10.15)
+                if only_old in names:
+                    names.remove(only_old)
             if names0[n in full] is None:
                 names0[n in full] = names
             self.assertEqual(names, names0[n in full], n)

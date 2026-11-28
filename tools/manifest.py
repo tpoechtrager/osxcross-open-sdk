@@ -28,9 +28,10 @@ generator itself never runs it.
       projects that the core SDK uses; --omit PROJECT leaves one out; --earlier TAG reads release.json of
       an earlier point release; --first PROJECT=TAG gives the first published tag of a project that the
       release has no tag of (newer than the release); --add PROJECT adds a project of release.json or of a
-      page (libstdcxx); --pin PROJECT=TAG takes TAG instead of the tag of release.json, for a project whose tag
-      of the release lacks a file that the SDK needs (mDNSResponder of macOS 13.3 has no dns_sd.h: the tag of
-      13.2; docs/SOURCES.md says why).  The origin of a tag is release, devtools, earlier, page, first, fixed
+      page (libstdcxx; Csu for macOS 10.9 to 10.15 and keymgr for 10.9 to 10.15, whose release.json has them);
+      --pin PROJECT=TAG takes TAG instead of the tag of release.json, for a project whose tag of the release
+      lacks a file that the SDK needs (mDNSResponder of macOS 13.3 has no dns_sd.h: the tag of 13.2;
+      docs/SOURCES.md says why).  The origin of a tag is release, devtools, earlier, page, first, fixed
       or pinned.
   manifest.py --check VERSION
       Ask git ls-remote again and report every tag (xz too) that no longer
@@ -110,6 +111,7 @@ def macos_dir(version):
 
 PAGE_URL = "https://web.archive.org/web/2020/https://opensource.apple.com/release/%s.html"
 # the projects that the core SDK uses (lib/headers.sh, host.sh, stubs.sh, helpers/libsystem_syms.py)
+# (Csu and keymgr are not in it: only macOS 10.9 to 10.15 need them, manifest.py --add)
 CORE_PROJECTS = """AvailabilityVersions Libc Libinfo Libm Libnotify Librpcsvc Libsystem architecture bootstrap_cmds
 copyfile cctools libiconv dyld libclosure libdispatch libmalloc libplatform libpthread libresolv libunwind objc4
 removefile syslog xnu developer_cmds""".split()

@@ -83,6 +83,18 @@ gen --show-config --macos 14.3 --min-deployment-target 14.3
 check "a minimum equal to the release is accepted" "$(isrc 0)"
 gen --show-config --macos 14.3 --min-deployment-target 15.0
 check "a minimum above the release is refused (rc 2)" "$(isrc 2)"
+# the default minimum is the column min-target of data/releases.txt
+for rv in "10.9 10.6" "10.15 10.6" "11.3 10.9" "12.3 10.9" "15.5 10.13" "26.0 11.0"; do
+  gen --show-config --core --macos "${rv% *}"
+  check "the minimum of macOS ${rv% *} is ${rv#* } by default" "$(has "min-deployment-target ${rv#* }")"
+done
+# a minimum below 10.9 needs the startup objects of Csu, which only the manifests of macOS 10.9 to 10.15 list
+gen --show-config --core --macos 10.13 --min-deployment-target 10.5
+check "a minimum below 10.9 is accepted where the manifest has Csu" "$(isrc 0)"
+gen --show-config --macos 14.3 --min-deployment-target 10.8
+check "a minimum below 10.9 is refused where the manifest has no Csu (rc 2)" "$(isrc 2)"
+gen --show-config --macos 14.3 --min-deployment-target 10.9
+check "a minimum of 10.9 needs no Csu" "$(isrc 0)"
 
 # the commit of the generator: the label of the tarball name, "unknown" without a checkout
 gl() { ( . "$HERE/../../lib/common.sh"; generator_label "$1" ); }

@@ -33,9 +33,11 @@
 #                        docs/LIBCXX.md)
 #   --min-deployment-target VERSION
 #                        the lowest deployment target that SDKSettings.json
-#                        names (default 11.0, the major version of the oldest
-#                        release of data/releases.txt; VERSION like 10.13 or
-#                        11.0, not above the SDK's release)
+#                        names (default: the column min-target of
+#                        data/releases.txt, 10.6 for macOS 10.9 to 10.15 up to
+#                        11.0 for 26.x; VERSION like 10.13 or 11.0, not above
+#                        the SDK's release); a target below 10.9 gives the SDK
+#                        the startup objects of Csu (crt1.10.6.o, ...)
 #   --release            every release, the full and the core SDK of each (the full SDK
 #                        where there is one), into <output-dir>/release/<COMMIT>/ with
 #                        SHA256SUMS; only from a clean commit; with --tree-hash their tree hashes
@@ -88,7 +90,8 @@
 #   host      build host tools: unifdef, decomment, migcom, small shims
 #   headers   install the C headers (xnu, Libc, libpthread, ...)
 #   stubs     create the .tbd stub libraries: libSystem (with dns_sd in the
-#             full SDK), libresolv, libiconv
+#             full SDK), libresolv, libiconv; the startup objects of Csu
+#             (crt1.10.6.o, ...) if the lowest deployment target is below 10.9
 #   cxx       libc++/libc++abi headers and stubs (the LLVM release that
 #             matches the macOS release, or --libcxx)
 #   libs      more libraries: zlib, bzip2, expat, libffi, libedit, libxml2,
@@ -283,6 +286,11 @@ check_min_target() {
   [ "$MIN_GIVEN" = 1 ] || MIN_DEPLOYMENT_TARGET=$(release_value "$SDK_VERSION" 5)
   if version_lt "$SDK_VERSION" "$MIN_DEPLOYMENT_TARGET"; then
     echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET is above the SDK's release $SDK_VERSION" >&2
+    exit 2
+  fi
+  # a target below 10.9 needs startup objects (Csu), which only the manifests of macOS 10.9 to 10.15 have
+  if csu_needed && ! printf '%s\n' "$PROJECTS" | grep -q '^Csu '; then
+    echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET needs the project Csu, which the manifest of macOS $SDK_VERSION does not have" >&2
     exit 2
   fi
 }

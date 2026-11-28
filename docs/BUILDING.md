@@ -73,7 +73,7 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 | `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 10.14, core SDK from 10.9) |
 | `--macos LIST` | several releases, comma-separated (`14.3,26.5`) or `all` (every release of `data/releases.txt`) |
 | `--release` | every release, the full SDK (where there is one) and the core SDK of each |
-| `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default: the `min-target` column of `data/releases.txt`: 11.0, for macOS 10.9 to 10.15 the release itself) |
+| `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default: the `min-target` column of `data/releases.txt`: 10.6 for macOS 10.9 to 10.15, 10.9 for 11.3 and 12.3, 10.13 for 13.3 to 15.5, 11.0 for 26.0 and 26.5; below 10.9 the SDK gets the startup objects of Csu) |
 | `--core` | the core SDK (no `libs` and `frameworks` steps) |
 | `--libcxx VERSION` | libc++ of another LLVM release (16.0.6 to 22.1.8, see [libc++](LIBCXX.md)) |
 | `--clang PATH` | the clang that builds the host tools and parses the headers |

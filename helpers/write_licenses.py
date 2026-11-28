@@ -57,6 +57,8 @@ P = [
  ("cctools", "cctools", "APSL 2.0", "mach-o/{arch,getsect,ldsyms,swap,ranlib}.h, mach-o/i386/swap.h, libmacho symbol names", "core"),
  ("bootstrap_cmds", "bootstrap_cmds", "APSL 2.0 (mig, migcom generate the MIG headers)", "none directly; generated mach/*.h headers carry xnu's notices", "core"),
  ("libiconv", "libiconv", "BSD (file notices; citrus)", "iconv.h, libcharset.h, localcharset.h, libiconv.2.tbd", "core", [], "citrus/iconv.h"),
+ ("Csu", "Csu", "APSL 1.1 (crt.c, start.s) and APSL 2.0 (file notices)", "usr/lib/crt1.10.6.o and the other startup objects (*.o), built from its sources", "core", ["../Libinfo/APPLE_LICENSE=APPLE_LICENSE-1.1 (APSL 1.1, from Libinfo)", "../xnu/APPLE_LICENSE=APPLE_LICENSE-2.0 (APSL 2.0, from xnu)"]),
+ ("keymgr", "keymgr", "GPL-2.0-or-later with an exception for linking (COPYING, file notices)", "libkeymgr symbol names in libSystem.B.tbd (from keymgr.c)", "core"),
  ("libstdcxx", "libstdcxx", "GPL-2.0-or-later with the libstdc++ runtime exception (GCC 4.2.1)", "usr/include/c++/4.2.1/ (the libstdc++ headers), libstdc++.6.0.9.tbd symbol names (exports/*.exp)", "core", ["doc/libstdcxx.txt=LICENSE.txt"], "include/c++/4.2.1/iostream"),
  ("LLVM libc++", "llvm-project/libcxx", "Apache 2.0 with LLVM exception", "usr/include/c++/v1/ (libc++ headers), libc++.1.tbd and libc++abi.tbd symbol lists from libcxx/lib/abi", "core", ["../LICENSE.TXT"]),
  ("LLVM libc++abi", "llvm-project/libcxxabi", "Apache 2.0 with LLVM exception", "cxxabi.h, __cxxabi_config.h, libc++abi.tbd symbol list", "core"),
@@ -163,7 +165,13 @@ SCL_TAG = "swift-6.4.3-RELEASE"
 SCL_COMMIT = "8ddfb630bbb581f71fba5960a821dbbd9215a70e"
 
 
-def install(src, out, variant, apache, sqlite, swift_lic, scl_lic):
+def startup_objects(sdk):
+    """Does the SDK (a directory) have startup objects of Csu in usr/lib?"""
+    lib = os.path.join(sdk or os.devnull, "usr", "lib")
+    return os.path.isdir(lib) and any(f.endswith(".o") for f in os.listdir(lib))
+
+
+def install(src, out, variant, apache, sqlite, swift_lic, scl_lic, sdk=None):
     """Copy the license texts; [(name, tag, license, what, note)], [(project, tag, commit)]"""
     apsl = os.path.join(src, "xnu/APPLE_LICENSE")
     rows = []
@@ -172,6 +180,10 @@ def install(src, out, variant, apache, sqlite, swift_lic, scl_lic):
         name, d, lic, what, var = ent[:5]
         if d == "libstdcxx" and not os.path.isdir(os.path.join(src, d)):
             continue  # only the releases of macOS 10.9 to 10.13 have libstdc++
+        if d == "Csu" and not (os.path.isdir(os.path.join(src, d)) and startup_objects(sdk)):
+            continue  # only the SDKs with a deployment target below macOS 10.8 have its objects
+        if d == "keymgr" and not os.path.isdir(os.path.join(src, d)):
+            continue  # only the releases of macOS 10.9 to 10.15 have keymgr in their manifest
         if d == "libunwind/libunwind" and not os.path.isdir(os.path.join(src, d)):
             d = "libunwind"  # libunwind before about 200 has no subdirectory
         extra = ent[5] if len(ent) > 5 else []
@@ -263,7 +275,7 @@ def main(argv):
     a = ap.parse_args(argv[1:])
     out = a.out
     os.makedirs(out, exist_ok=True)
-    rows, projects = install(a.src, out, a.variant, a.apache_license, a.sqlite, a.swift_license, a.scl_license)
+    rows, projects = install(a.src, out, a.variant, a.apache_license, a.sqlite, a.swift_license, a.scl_license, a.sdk)
     with open(os.path.join(out, "LICENSES.md"), "w") as f:
         f.write("# Licenses of the open SDK (%s)\n\n" % TITLE[a.variant])
         f.write("Every directory next to this file holds the full license text(s) taken from the source tag the SDK\n"

@@ -29,6 +29,8 @@ syslog syslog-323.50.1 42d1b9e03c9357eabb04d98fcde32a0573add2b3 release
 xnu xnu-3248.60.10 bf8b17120aa4efaffabea7bff8f4032b7db86442 release
 developer_cmds developer_cmds-62 5fbddba6e7d5fb5006f1c1df8456ea3d93cf40fe devtools
 libstdcxx libstdcxx-104.1 cf5c5f2765f1c0594409440b0d674fe408d3727c release
+Csu Csu-85 ece0e9db9c1280f3e89671deec77b3562294c45e release
+keymgr keymgr-28 60198800ed5482f8182acaff9ed24c8d02e6576c release
 # sqlite: <url> <sha256 of the archive>
 sqlite https://www.sqlite.org/2023/sqlite-amalgamation-3430200.zip a17ac8792f57266847d57651c5259001d1e4e4b46be96ec0d985c953925b2a1c
 # xz (liblzma): <git url> <tag> <commit>

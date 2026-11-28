@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Derive the exported symbol list of libSystem from the installed headers.
 
-usage: libsystem_syms.py SDKROOT CLANG OUTFILE SRCDIR --extra FILE --exclude FILE
+usage: libsystem_syms.py SDKROOT CLANG OUTFILE SRCDIR --exclude FILE
                       [--errors FILE] [--syscalls FILE]
 Runs clang's AST dump (JSON) over one translation unit per architecture that
 includes the userland headers, and records every external function/variable
-declaration (honouring asm labels such as _stat$INODE64).  --extra and
---exclude are the symbol lists of data/symbols/ that are added and taken out,
+declaration (honouring asm labels such as _stat$INODE64).  --exclude is the
+symbol list of data/symbols/ that is taken out,
 --errors gets the errors of clang (default: standard error), --syscalls the
 system call stubs (syscall_syms.py).
 Output: lines "ARCH symbol" (ARCH: an architecture of the release, OPEN_SDK_ARCHS).
@@ -194,7 +194,7 @@ def alias_pairs(srcdir):
     return res
 
 
-def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, extra, excluded):
+def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded):
     kept = {s for s in syms if has_evidence(s, corpus)}
     # functions that are inline in the headers but also have an out-of-line
     # definition in the libraries (ctype, htonl, ...)
@@ -221,7 +221,6 @@ def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, extra, exclud
                 l = l.split("#")[0].strip()
                 if l and "*" not in l:
                     kept.add(l)
-    kept |= extra
     kept -= excluded
     return kept
 
@@ -232,11 +231,7 @@ def main(argv):
     p.add_argument("clang")
     p.add_argument("out")
     p.add_argument("srcdir")
-    p.add_argument("--extra", required=True, help="data/symbols/libsystem-extra.txt")
     p.add_argument("--exclude", required=True, help="data/symbols/libsystem-exclude.txt")
-    p.add_argument("--extra-evidence", action="store_true",
-                   help="take a name of --extra only if a source of this release mentions it (the lists name "
-                        "sources of macOS 11 and later, so for older releases)")
     p.add_argument("--errors", help="the file for the errors of clang")
     p.add_argument("--syscalls", help="the system call stubs (syscall_syms.py)")
     a = p.parse_args(argv[1:])
@@ -248,14 +243,11 @@ def main(argv):
         hdrs = header_list(a.sdk)
         corpus, defs0 = corpus_of(a.srcdir)
         syscalls = set(read_symbols(a.syscalls)) if a.syscalls else set()
-        extra = set(read_symbols(a.extra))
-        if a.extra_evidence:
-            extra = {x for x in extra if has_evidence(x, corpus)}
         excluded = set(read_symbols(a.exclude))
         with open(a.out, "w") as f:
             for arch in ARCHS:
                 syms, inl = symbols(a.sdk, a.clang, hdrs, arch, errfile)
-                for s in sorted(kept_symbols(arch, syms, inl, corpus, defs0, a.srcdir, syscalls, extra, excluded)):
+                for s in sorted(kept_symbols(arch, syms, inl, corpus, defs0, a.srcdir, syscalls, excluded)):
                     f.write("%s %s\n" % (arch, s))
     finally:
         if a.errors:

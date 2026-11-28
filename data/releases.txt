@@ -9,8 +9,9 @@
 #   ProductBuildVersion  of SystemVersion.plist, "-" for none (empty); every
 #                        value names its public source below
 #   min-target           the lowest deployment target that SDKSettings.json names by default
-#                        (--min-deployment-target); 11.0 is the first release of the
-#                        arm64 Macs, and before 11.0 the release itself
+#                        (--min-deployment-target): the lowest one that the Xcode of the release
+#                        supported, sources below; the arm64 Macs start at 11.0 (Clang raises
+#                        an arm64 target to it)
 #   archs                the architectures of the SDK, comma-separated: i386,x86_64 for
 #                        macOS 10.9 to 10.13 (10.13 is the last release with an i386 SDK),
 #                        x86_64,arm64 from 11.0
@@ -21,6 +22,18 @@
 # Every build is that of the release that data/manifests/ is pinned to (for macOS
 # 10.12 to 10.15 its last point release: 10.12.6 16G29, 10.13.6 17G65, 10.14.6 18G84,
 # 10.15.6 19G73, see docs/SOURCES.md); 14.3 (23D56) was released on 2024-01-22.
+#
+# min-target: the lowest deployment target of the Xcode versions that first shipped the SDK of the release, from the
+# column Deployment Targets of "Xcode Support" (developer.apple.com/support/xcode; its rows before Xcode 14 only in
+# the archived copy https://web.archive.org/web/20241219091913/https://developer.apple.com/support/xcode):
+#   26.0, 26.5: 11.0.  Xcode 26 has "macOS 11-26", Xcode 26.5 "macOS 11-26.5".
+#   13.3, 14.3, 15.5: 10.13.  Xcode 14.3 (SDK macOS 13.3) "macOS 10.13-13.3", Xcode 15.x (SDK 14.x) "macOS 10.13-14.x",
+#     Xcode 16.4 (15.5) "macOS 10.13-15".  No Xcode shipped the SDK of 14.3 itself; those of 14.2 and 14.4 have 10.13.
+#   12.3: 10.9.  Xcode 13.3 and 13.4 (SDK macOS 12.3) "macOS 10.9-12.3" (Xcode 14.0.x shipped it later, with 10.13).
+#   11.3: 10.9.  Xcode 12.5 (SDK macOS 11.3) "macOS 10.9-11.4", Xcode 12.5.1 "macOS 10.9-11.5", Xcode 13 "macOS 10.9-11.3".
+#   10.14, 10.15: 10.6.  Xcode 10.2.x (SDK 10.14.4) "macOS 10.6-10.14.4", Xcode 10.3 (10.14.6) "macOS 10.6-10.14.6",
+#     Xcode 11 (10.15) "macOS 10.6-10.15", Xcode 12 (10.15.6) "macOS 10.6-10.15.6".
+#   10.9 to 10.13: 10.6.  The page has no row before Xcode 10.2: 10.6, as for 10.14, is the choice of the generator.
 #
 # The libc++ releases.  The default is a choice of the generator, not a statement
 # about the libc++ that a macOS release has.  What protects programs is the
@@ -37,17 +50,17 @@
 # oldest LLVM release with an entry in the table that Clang 16 to 23 can use),
 # 19.1.7 for macOS 15.x and 20.1.8 and 21.1.8 for the macOS releases of 2025 and
 # 2026.  17.0.6 to 22.1.8 are also tested (--libcxx).
-10.9  16.0.6  core       -            10.9 i386,x86_64
-10.10 16.0.6  core       -            10.10 i386,x86_64
-10.11 16.0.6  core       -            10.11 i386,x86_64
-10.12 16.0.6  core       16G29        10.12 i386,x86_64
-10.13 16.0.6  core       17G65        10.13 i386,x86_64
-10.14 16.0.6  full,core  18G84        10.14 x86_64
-10.15 16.0.6  full,core  19G73        10.15 x86_64
-11.3  16.0.6  full,core  20E232       11.0 x86_64,arm64
-12.3  16.0.6  full,core  21E230       11.0 x86_64,arm64
-13.3  16.0.6  full,core  22E252       11.0 x86_64,arm64
-14.3  16.0.6  full,core  23D56       11.0 x86_64,arm64
-15.5  19.1.7  full,core  24F74       11.0 x86_64,arm64
-26.0  20.1.8  full,core  25A354       11.0 x86_64,arm64
-26.5  21.1.8  full,core  25F71       11.0 x86_64,arm64   default
+10.9  16.0.6  core       -            10.6  i386,x86_64
+10.10 16.0.6  core       -            10.6  i386,x86_64
+10.11 16.0.6  core       -            10.6  i386,x86_64
+10.12 16.0.6  core       16G29        10.6  i386,x86_64
+10.13 16.0.6  core       17G65        10.6  i386,x86_64
+10.14 16.0.6  full,core  18G84        10.6  x86_64
+10.15 16.0.6  full,core  19G73        10.6  x86_64
+11.3  16.0.6  full,core  20E232       10.9  x86_64,arm64
+12.3  16.0.6  full,core  21E230       10.9  x86_64,arm64
+13.3  16.0.6  full,core  22E252       10.13 x86_64,arm64
+14.3  16.0.6  full,core  23D56        10.13 x86_64,arm64
+15.5  19.1.7  full,core  24F74        10.13 x86_64,arm64
+26.0  20.1.8  full,core  25A354       11.0  x86_64,arm64
+26.5  21.1.8  full,core  25F71        11.0  x86_64,arm64   default

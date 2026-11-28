@@ -81,6 +81,10 @@ crt13=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/s
 check "  98 for i386 (macOS 10.13), without the 128-bit builtins, with the x87 ones" "$(is "$(echo "$crt13" | grep -c '^i386 ') $(echo "$crt13" | grep -cE '^i386 .*ti[0-9a-z]*$') $(echo "$crt13" | grep -c '^i386 ___divxc3$')" "98 0 1")"
 check "  no tf variants" "$(echo "$crt" | grep -qE '(tf|tc3)' && echo no || echo ok)"
 check "  and no duplicates" "$(is "$(echo "$crt" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
+ex265=$(lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
+ex1012=$(TBD_ARCHS=x86_64 SDK_VERSION=10.12 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
+check "libsystem-extra.txt: 49 symbols for each architecture of 26.5" "$(is "$(echo "$ex265" | grep -c '^x86_64 ') $(echo "$ex265" | grep -c '^arm64 ')" "49 49")"
+check "  42 for x86_64 of macOS 10.12, with _os_log_create, without ___exp10" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$')" "42 1 0")"
 unw=$(lib syms_by_arch "$ROOT/data/symbols/libunwind.txt")
 check "libunwind.txt: 3 symbols for each architecture" "$(is "$(echo "$unw" | grep -c '^x86_64 ') $(echo "$unw" | grep -c '^arm64 ')" "3 3")"
 check "  and no duplicates" "$(is "$(echo "$unw" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
