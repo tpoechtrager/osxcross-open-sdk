@@ -616,6 +616,10 @@ The SDK has the objects that Apple's open source project Csu builds, in `usr/lib
 **Not in the Open SDK:** `lazydylib1.o` (only `-lazy_library` of a program asks for it; neither Clang nor ld64 adds it for a deployment target) and `crt0.o`  
 (for `-static` programs, installed in `/usr/local/lib`, not in the SDK).
 
+**Checks:** a `-pg` program for the target 10.6 links with the SDKs of macOS 10.9 and 10.13 (i386 and x86_64) and runs;  
+`tests/run.sh` builds the test programs for the lowest target of the SDK (and with `--target` for others), runs them on a Mac, and fails on the warning `Csu support file ... not found`;  
+`tests/sdk-check.sh` looks for the objects.
+
 ---
 
 ### libc++ release of each macOS release

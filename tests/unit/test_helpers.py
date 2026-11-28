@@ -1132,6 +1132,39 @@ class SdkCheckVersionTest(unittest.TestCase):
         self.assertIn("SystemVersion.plist ProductVersion is 26.5", out)
 
 
+class SdkCheckStartupObjects(Tmp):
+    """tests/sdk-check.py: an SDK for a target below 10.8 has crt1.10.6.o with the architectures of the SDK"""
+
+    def check(self, low, archs, objects):
+        mod = load("sdk-check", os.path.join(ROOT, "tests"))
+        sdk = self.path("MacOSX10.9.sdk")
+        os.makedirs(os.path.join(sdk, "usr", "lib"), exist_ok=True)
+        os.makedirs(os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu"), exist_ok=True)
+        with open(os.path.join(sdk, "SDKSettings.json"), "w") as f:
+            json.dump({"SupportedTargets": {"macosx": {"MinimumDeploymentTarget": low, "Archs": archs}}}, f)
+        for name, kind in objects.items():
+            with open(os.path.join(sdk, "usr", "lib", name), "wb") as f:
+                f.write(kind)
+        rep = mod.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            mod.check_startup_objects(sdk, rep)
+        return rep.errors
+
+    def test_objects(self):
+        i386 = b"\xce\xfa\xed\xfe\x07\0\0\0" + b"\0" * 32
+        x64 = b"\xcf\xfa\xed\xfe\x07\0\0\x01" + b"\0" * 32
+        fat = b"\xca\xfe\xba\xbe\0\0\0\2" + b"\0\0\0\7" + b"\0" * 16 + b"\x01\0\0\7" + b"\0" * 16
+        both = ["i386", "x86_64", "x86_64h"]
+        self.assertEqual(self.check("10.9", both, {}), 0)
+        self.assertEqual(self.check("10.6", both, {}), 1)
+        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": fat}), 0)
+        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": x64}), 1)
+        self.assertEqual(self.check("10.6", ["x86_64", "x86_64h"], {"crt1.10.6.o": x64}), 0)
+        self.assertEqual(self.check("10.6", ["x86_64"], {"crt1.10.6.o": b"text"}), 1)
+        self.assertEqual(self.check("10.5", both, {"crt1.10.6.o": fat}), 3)
+        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": i386}), 1)
+
+
 GL_XML = """<registry><comment>
 Copyright 2013-2026 The Khronos Group Inc.
 SPDX-License-Identifier: Apache-2.0

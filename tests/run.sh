@@ -30,8 +30,12 @@
 #                   asks for a newer macOS than the Mac has is skipped.
 #   --flavor NAME   build OSXCross with this flavor, llvm or stable, also if the checkout has a target
 #   --gcc           also build with the GCC of the OSXCross (not --without-osxcross; C and C++ programs)
+#   --target VERSION  the deployment target (default: the lowest one of the SDK; "release": the release of the SDK).
+#                   The programs that need a higher target (libc++ needs 10.7) are left out
 #
-# The deployment target is the lowest one of the SDK (SDKSettings.json: 11.0, for macOS 10.9 to 10.15 the release itself).
+# The deployment target is the lowest one of the SDK (SDKSettings.json: 10.6 for macOS 10.9 to 10.15 up to 11.0).
+# A link that prints "Csu support file ... not found" (the startup objects of an SDK for a target below 10.8) fails,
+# and so does a program whose load command names another target (arm64: 11.0 at least).
 # The exit status is 0 if every program built (and ran, with --ssh; then at least one must run and
 # the connection must work).
 set -u
@@ -40,7 +44,7 @@ REPO=$(cd "$HERE/.." && pwd)
 PROG=$HERE/programs
 # shellcheck source=tests/lib/osxcross.sh
 . "$HERE/lib/osxcross.sh"
-MODE=osxcross; TARGET_DIR=; SDKARG=; LLVM=; OUT=; KEEP=0; CORE=0; ARCHS=; SSH=; GCC=0; FLAVOR=
+MODE=osxcross; TARGET_DIR=; SDKARG=; LLVM=; OUT=; KEEP=0; CORE=0; ARCHS=; SSH=; GCC=0; FLAVOR=; TARGET=
 
 while [ $# -gt 0 ]; do
   case $1 in
@@ -55,6 +59,7 @@ while [ $# -gt 0 ]; do
     --arch) ARCHS=$2; shift 2;;
     --ssh) SSH=$2; shift 2;;
     --gcc) GCC=1; shift;;
+    --target) TARGET=$2; shift 2;;
     -h|--help) awk 'NR >= 3 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0;;
     *) echo "run.sh: unknown option $1" >&2; exit 2;;
   esac
@@ -117,6 +122,13 @@ SDKVER=$(sed -n 's/.*"Version": "\([^"]*\)".*/\1/p' "$SDKDIR/SDKSettings.json" |
 [ -f "$SDKDIR/OpenSDK.json" ] && grep -q '"variant": "core"' "$SDKDIR/OpenSDK.json" && CORE=1
 DEPTARGET=$(sdk_min_target "$SDKDIR")
 [ -n "$DEPTARGET" ] || DEPTARGET=11.0
+case $TARGET in
+  "") ;;
+  release) DEPTARGET=$SDKVER;;
+  [0-9]*.[0-9]*) DEPTARGET=$TARGET;;
+  *) echo "run.sh: --target expects a version like 10.9 or release, not '$TARGET'" >&2; exit 2;;
+esac
+echo "deployment target: $DEPTARGET"
 # the architectures: those of the SDK, as far as the compilers can build for them
 asked=$ARCHS
 [ -n "$ARCHS" ] || ARCHS=$(sdk_archs "$SDKDIR")
@@ -157,59 +169,61 @@ build() {
 
 total=0; failed=0; ran=0; runfailed=0; sshfailed=0
 # name file lang flags libs variant(core|full) since(first release that has it, or -) not-for-arch(i386 or -)
+# target(lowest deployment target that the program builds for, or -: libc++ needs 10.7, the atomic library calls 10.9,
+# @autoreleasepool the Objective-C runtime of 10.7, ARC the libarclite of the toolchain below 10.11)
 PROGRAMS="
-hello       hello.c       c    -                          -                                     core   -  -
-posix       posix.c       c    -                          -                                     core   -  -
-cxx17       cxx.cpp       c++  -std=c++17                 -                                     core   -  -
-cxx23       cxx.cpp       c++  -std=c++23                 -                                     core   -  -
-libstdcxx   cxx_libstdcxx.cpp c++ -stdlib=libstdc++,-std=c++98 -                                   core   -  -
-avail       avail.c       c    -                          -                                     core   11.0  -
-avail2      avail2.c      c    -                          -                                     core   -  -
-resolv      resolv.c      c    -                          -lresolv                              core   -  -
-ext         ext.c         c    -                          -lz,-lbz2,-lexpat,-lffi,-ledit,-lxml2 full   -  -
-ext2        ext2.c        c    -                          -lutil,-lpcap,-larchive,-lpam,-lxslt,-lexslt,-lcurl,-lxml2 full   -  -
-ext3        ext3.c        c    -                          -lncurses,-lpanel,-lform,-lmenu,-lsqlite3 full   -  -
-pcap        pcap.c        c    -                          -lpcap                                full   -  -
-lzma        lzma.c        c    -                          -llzma                                full   -  -
-objc        objc.m        objc -                          -lobjc                                full   -  -
-arc         arc.m         objc -fobjc-arc                 -lobjc                                full   -  -
-foundation  foundation.c  c    -                          -framework,Foundation                 full   -  -
-fw_cf       fw_cf.c       c    -                          -framework,CoreFoundation             full   -  -
-fw_cf_new   fw_cf_new.c   c    -                          -framework,CoreFoundation             full   11.0  -
-fw_cf_typed fw_cf_typed.c c    -                          -framework,CoreFoundation             full   -  -
-fw_cf_typedxx fw_cf_typed.c c++ -xc++                      -framework,CoreFoundation             full   -  -
-fw_doc_new  fw_doc_new.c  c    -                          -framework,CoreFoundation,-framework,CoreGraphics,-framework,CoreServices,-framework,AudioToolbox full   -  -
-fw_media    fw_media.c    c    -                          -framework,CoreFoundation,-framework,AVFoundation,-framework,CoreMedia,-framework,ImageIO,-framework,Vision,-framework,MetalKit full   -  -
-fw_misc     fw_misc.c     c    -                          -framework,CoreFoundation,-framework,DiskArbitration,-framework,SystemConfiguration,-framework,IOKit full   -  -
-fw_sec      fw_sec.c      c    -                          -framework,CoreFoundation,-framework,Security full   -  -
-fw_objc     fw_objc.m     objc -                          -framework,CoreFoundation,-lobjc      full   -  -
-fw_carbon   fw_carbon.c   c    -                          -framework,CoreFoundation,-framework,Carbon full   -  -
-fw_doc_more fw_doc_more.c c    -                          -framework,CoreFoundation,-framework,WebKit,-framework,OpenDirectory full   -  -
-fw_uti      fw_uti.c      c    -                          -framework,CoreFoundation,-framework,UniformTypeIdentifiers full   11.0  -
-libcalls    libcalls.c    c    -                          -                                     core   11.0  -
-compiler_rt compiler_rt.c c    -nodefaultlibs             -lSystem                              core   -  i386
-libunwind_ext libunwind_ext.c c -                         -                                     core   11.0  -
-oslog       oslog.c       c    -                          -                                     core   11.0  -
-oslogcxx    oslog.c       c++  -xc++                      -                                     core   11.0  -
-commoncrypto commoncrypto.c c  -                          -                                     full   -  -
-launchd     launchd.c     c    -                          -                                     full   -  -
-xpc_session  xpc_session.c c   -                          -                                     full   14.0  -
-readline    readline.c    c    -                          -lreadline                            full   -  -
-iopm        iopm.c        c    -                          -framework,CoreFoundation,-framework,IOKit full   -  -
-iokit_families iokit_families.c c -                       -framework,CoreFoundation,-framework,IOKit full   -  -
-iokit_usb    iokit_usb.c   c    -                          -framework,CoreFoundation,-framework,IOKit full   -  -
-iokit_userserver iokit_userserver.c c -                     -framework,CoreFoundation,-framework,IOKit full   12.0  -
-darwin      darwin.c      c    -                          -                                     core   10.12  -
-dispatch    dispatch.c    c    -                          -                                     core   10.10  -
-iconv       iconv.c       c    -                          -liconv                               core   -  -
-fsevents    fsevents.c    c    -                          -framework,CoreServices,-framework,CoreFoundation full   -  -
-xpc_conn    xpc_conn.c    c    -                          -                                     full   -  -
-opengl      opengl.c      c    -                          -framework,OpenGL                     full   -  -
+hello       hello.c       c    -                          -                                     core   -  -  -
+posix       posix.c       c    -                          -                                     core   -  -  -
+cxx17       cxx.cpp       c++  -std=c++17,-stdlib=libc++                 -                                     core   -  -  10.7
+cxx23       cxx.cpp       c++  -std=c++23,-stdlib=libc++                 -                                     core   -  -  10.7
+libstdcxx   cxx_libstdcxx.cpp c++ -stdlib=libstdc++,-std=c++98 -                                   core   -  -  -
+avail       avail.c       c    -                          -                                     core   11.0  -  -
+avail2      avail2.c      c    -                          -                                     core   -  -  -
+resolv      resolv.c      c    -                          -lresolv                              core   -  -  -
+ext         ext.c         c    -                          -lz,-lbz2,-lexpat,-lffi,-ledit,-lxml2 full   -  -  -
+ext2        ext2.c        c    -                          -lutil,-lpcap,-larchive,-lpam,-lxslt,-lexslt,-lcurl,-lxml2 full   -  -  -
+ext3        ext3.c        c    -                          -lncurses,-lpanel,-lform,-lmenu,-lsqlite3 full   -  -  -
+pcap        pcap.c        c    -                          -lpcap                                full   -  -  -
+lzma        lzma.c        c    -                          -llzma                                full   -  -  -
+objc        objc.m        objc -                          -lobjc                                full   -  -  10.7
+arc         arc.m         objc -fobjc-arc                 -lobjc                                full   -  -  10.11
+foundation  foundation.c  c    -                          -framework,Foundation                 full   -  -  -
+fw_cf       fw_cf.c       c    -                          -framework,CoreFoundation             full   -  -  -
+fw_cf_new   fw_cf_new.c   c    -                          -framework,CoreFoundation             full   11.0  -  -
+fw_cf_typed fw_cf_typed.c c    -                          -framework,CoreFoundation             full   -  -  -
+fw_cf_typedxx fw_cf_typed.c c++ -xc++                      -framework,CoreFoundation             full   -  -  -
+fw_doc_new  fw_doc_new.c  c    -                          -framework,CoreFoundation,-framework,CoreGraphics,-framework,CoreServices,-framework,AudioToolbox full   -  -  -
+fw_media    fw_media.c    c    -                          -framework,CoreFoundation,-framework,AVFoundation,-framework,CoreMedia,-framework,ImageIO,-framework,Vision,-framework,MetalKit full   -  -  -
+fw_misc     fw_misc.c     c    -                          -framework,CoreFoundation,-framework,DiskArbitration,-framework,SystemConfiguration,-framework,IOKit full   -  -  -
+fw_sec      fw_sec.c      c    -                          -framework,CoreFoundation,-framework,Security full   -  -  -
+fw_objc     fw_objc.m     objc -                          -framework,CoreFoundation,-lobjc      full   -  -  -
+fw_carbon   fw_carbon.c   c    -                          -framework,CoreFoundation,-framework,Carbon full   -  -  -
+fw_doc_more fw_doc_more.c c    -                          -framework,CoreFoundation,-framework,WebKit,-framework,OpenDirectory full   -  -  -
+fw_uti      fw_uti.c      c    -                          -framework,CoreFoundation,-framework,UniformTypeIdentifiers full   11.0  -  -
+libcalls    libcalls.c    c    -                          -                                     core   11.0  -  -
+compiler_rt compiler_rt.c c    -nodefaultlibs             -lSystem                              core   -  i386  10.9
+libunwind_ext libunwind_ext.c c -                         -                                     core   11.0  -  -
+oslog       oslog.c       c    -                          -                                     core   11.0  -  -
+oslogcxx    oslog.c       c++  -xc++                      -                                     core   11.0  -  -
+commoncrypto commoncrypto.c c  -                          -                                     full   -  -  -
+launchd     launchd.c     c    -                          -                                     full   -  -  -
+xpc_session  xpc_session.c c   -                          -                                     full   14.0  -  -
+readline    readline.c    c    -                          -lreadline                            full   -  -  -
+iopm        iopm.c        c    -                          -framework,CoreFoundation,-framework,IOKit full   -  -  -
+iokit_families iokit_families.c c -                       -framework,CoreFoundation,-framework,IOKit full   -  -  -
+iokit_usb    iokit_usb.c   c    -                          -framework,CoreFoundation,-framework,IOKit full   -  -  -
+iokit_userserver iokit_userserver.c c -                     -framework,CoreFoundation,-framework,IOKit full   12.0  -  -
+darwin      darwin.c      c    -                          -                                     core   10.12  -  -
+dispatch    dispatch.c    c    -                          -                                     core   10.10  -  -
+iconv       iconv.c       c    -                          -liconv                               core   -  -  -
+fsevents    fsevents.c    c    -                          -framework,CoreServices,-framework,CoreFoundation full   -  -  -
+xpc_conn    xpc_conn.c    c    -                          -                                     full   -  -  -
+opengl      opengl.c      c    -                          -framework,OpenGL                     full   -  -  -
 "
 
 built=
 for arch in $ARCHS; do
-  while read -r name file lang flags libs variant since notarch; do
+  while read -r name file lang flags libs variant since notarch target; do
     [ -n "$name" ] || continue
     # (release of the SDK that first has what the program uses: the sources of macOS 10.9 to 10.15 do not have os_log,
     # __exp10, the dynamic FDE functions of libunwind and __availability_version_check, those of 10.14 and 10.15 not the
@@ -217,6 +231,7 @@ for arch in $ARCHS; do
     # before macOS 12; i386 has no __int128)
     if [ "$since" != - ] && ! version_ge "$SDKVER" "$since"; then continue; fi
     [ "$notarch" != "$arch" ] || continue
+    if [ "$target" != - ] && ! version_ge "$DEPTARGET" "$target"; then continue; fi
     # (libstdc++: the SDKs of macOS 10.9 to 10.13 only)
     [ "$name" != libstdcxx ] || [ -d "$SDKDIR/usr/include/c++/4.2.1" ] || continue
     [ "$variant" = full ] && [ "$CORE" = 1 ] && continue
@@ -229,7 +244,9 @@ for arch in $ARCHS; do
     flags=${flags//,/ }
     total=$((total + 1))
     ext=
-    if build "$arch" "$lang" "$flags" "$PROG/$file" "$OUT/$name-$arch" "$libs" > "$OUT/$name-$arch.log" 2>&1; then
+    # (ld64 only warns about a missing startup object of Csu and links for macOS 10.8: that is a failure too)
+    if build "$arch" "$lang" "$flags" "$PROG/$file" "$OUT/$name-$arch" "$libs" > "$OUT/$name-$arch.log" 2>&1 &&
+       ! grep -q 'Csu support file' "$OUT/$name-$arch.log"; then
       echo "build ok    $name $arch"; built="$built $name-$arch"
     else
       echo "build FAIL  $name $arch"; head -n 3 "$OUT/$name-$arch.log" | sed 's/^/    /'; failed=$((failed + 1))
@@ -237,8 +254,11 @@ for arch in $ARCHS; do
     if [ "$GCC" = 1 ] && [ "$MODE" = osxcross ] && [ "$lang" != objc ] && [ -x "$TARGET_DIR/bin/$arch-apple-$DARWIN-gcc" ]; then
       g=$arch-apple-$DARWIN-gcc; [ "$lang" = "c++" ] && g=$arch-apple-$DARWIN-g++
       total=$((total + 1))
+      # (-stdlib is an option of Clang)
+      gflags=${flags//-stdlib=libc++/}
       # shellcheck disable=SC2086
-      if env -i HOME="$HOME" PATH="$TARGET_DIR/bin:$LLVM:/usr/bin:/bin" MACOSX_DEPLOYMENT_TARGET=$DEPTARGET $SDKROOT_ENV "$g" $flags -O1 -w -o "$OUT/$name-$arch-gcc" "$PROG/$file" $libs > "$OUT/$name-$arch-gcc.log" 2>&1; then
+      if env -i HOME="$HOME" PATH="$TARGET_DIR/bin:$LLVM:/usr/bin:/bin" MACOSX_DEPLOYMENT_TARGET=$DEPTARGET $SDKROOT_ENV "$g" $gflags -O1 -w -o "$OUT/$name-$arch-gcc" "$PROG/$file" $libs > "$OUT/$name-$arch-gcc.log" 2>&1 &&
+         ! grep -q 'Csu support file' "$OUT/$name-$arch-gcc.log"; then
         echo "build ok    $name $arch (GCC)"
       else
         echo "build FAIL  $name $arch (GCC)"; head -n 3 "$OUT/$name-$arch-gcc.log" | sed 's/^/    /'; failed=$((failed + 1))
@@ -257,6 +277,15 @@ minos_of() {
   "$od" --macho --private-headers "$1" 2>/dev/null |
     awk '$1 == "cmd" { c = $2 } c == "LC_BUILD_VERSION" && $1 == "minos" { print $2; exit } c == "LC_VERSION_MIN_MACOSX" && $1 == "version" { print $2; exit }'
 }
+
+# the load command of every program (LC_VERSION_MIN_MACOSX or LC_BUILD_VERSION) names the deployment target
+# (an arm64 program: at least 11.0, which Clang raises it to)
+for p in $built; do
+  want=$DEPTARGET
+  if [ "${p##*-}" = arm64 ] && ! version_ge "$want" 11.0; then want=11.0; fi
+  have=$(minos_of "$OUT/$p")
+  if [ "$have" != "$want" ]; then echo "target FAIL $p: the program has $have, not $want"; failed=$((failed + 1)); fi
+done
 
 if [ -n "$SSH" ]; then
   # the programs of the architecture of the Mac; ssh with the options of the user

@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shlex
+import struct
 import subprocess
 import sys
 
@@ -79,6 +80,49 @@ def check_versions(sdk, rep):
             rep.error("the directory is MacOSX%s.sdk, but %s is %s" % (want, name, v))
 
 
+def macho_archs(path):
+    """The architectures of a Mach-O object or fat file (cputype of i386 and x86_64), or None"""
+    with open(path, "rb") as f:
+        head = f.read(4096)
+    names = {7: "i386", 0x01000007: "x86_64"}
+    if head[:4] == b"\xca\xfe\xba\xbe":
+        n = struct.unpack(">I", head[4:8])[0]
+        return sorted(names.get(struct.unpack(">I", head[8 + 20 * i:12 + 20 * i])[0], "?") for i in range(n))
+    if head[:4] in (b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"):
+        return [names.get(struct.unpack("<I", head[4:8])[0], "?")]
+    return None
+
+
+def check_startup_objects(sdk, rep):
+    """An SDK for a deployment target below 10.8 has the startup objects of Csu (the rule of the driver of Clang:
+    crt1.10.6.o below 10.8, crt1.10.5.o, dylib1.10.5.o and bundle1.o below 10.6, crt1.o and dylib1.o below 10.5)"""
+    try:
+        with open(os.path.join(sdk, "SDKSettings.json")) as f:
+            t = json.load(f)["SupportedTargets"]["macosx"]
+        low = tuple(int(x) for x in t["MinimumDeploymentTarget"].split(".")[:2])
+        archs = sorted(a for a in t["Archs"] if a in ("i386", "x86_64"))
+    except (OSError, ValueError, KeyError) as e:
+        rep.error("startup objects: %s" % e)
+        return
+    want = []
+    if low < (10, 8):
+        want.append("crt1.10.6.o")
+    if low < (10, 6):
+        want += ["crt1.10.5.o", "dylib1.10.5.o", "bundle1.o"]
+    if low < (10, 5):
+        want += ["crt1.o", "dylib1.o"]
+    if want:
+        rep.info("startup objects: %s" % " ".join(want))
+    for name in want:
+        p = os.path.join(sdk, "usr", "lib", name)
+        if not os.path.isfile(p):
+            rep.error("missing startup object usr/lib/" + name)
+        elif macho_archs(p) != archs:
+            rep.error("usr/lib/%s has the architectures %s, not %s" % (name, macho_archs(p), archs))
+    if want and not os.path.isdir(os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu")):
+        rep.error("no license of Csu, which the startup objects come from")
+
+
 def check_files(sdk, rep, core):
     for rel in ("OpenSDK.json", "SDKSettings.json", "SDKSettings.plist", "README.LICENSE.txt",
                 "System/Library/CoreServices/SystemVersion.plist", "usr/include/stdio.h", "usr/include/mach/mach.h",
@@ -130,6 +174,7 @@ def check_files(sdk, rep, core):
     except (OSError, ValueError, KeyError) as e:
         rep.error("generator commit: %s" % e)
     check_versions(sdk, rep)
+    check_startup_objects(sdk, rep)
     real = os.path.realpath(sdk)
     n = 0
     for d, dirs, files in os.walk(sdk):

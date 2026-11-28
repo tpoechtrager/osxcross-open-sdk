@@ -184,10 +184,13 @@ The full SDKs of macOS 10.14 to 13.3 pass both checks, and their x86_64 programs
   i386 programs run there too). A program that asks for a newer macOS than the Mac has (its `LC_BUILD_VERSION` or `LC_VERSION_MIN_MACOSX`) is not run:
   "run skipped ... (needs macOS X)".
 - OSXCross takes 10.6 as the default deployment target for these SDKs, with libstdc++ as the C++ library, which the SDKs of macOS 10.9 to 10.13
-  have: its `build.sh` works with them. `tests/run.sh` sets `MACOSX_DEPLOYMENT_TARGET` to the lowest one of the SDK.
+  have: its `build.sh` works with them. `tests/run.sh` sets `MACOSX_DEPLOYMENT_TARGET` to the lowest one of the SDK;
+  `--target VERSION` (or `--target release`, the release of the SDK) builds for another target, and leaves out the programs that need a higher one
+  (libc++ needs 10.7). A link that prints `Csu support file ... not found` (a missing startup object) fails, and so does a program
+  whose `LC_VERSION_MIN_MACOSX` or `LC_BUILD_VERSION` names another target than the requested one (arm64: 11.0 at least).
 
 **`tests/projects.sh`** builds the projects of [TESTED.md](TESTED.md) for the architectures of the SDK that OSXCross lists  
-(`--arch`), for its lowest deployment target (`--target`), and, with `--ssh HOST`, runs the x86_64 and i386 programs  
+(`--arch`), for the deployment target of TESTED.md (`--target`: 11.0, for an SDK before macOS 11.0 its release), and, with `--ssh HOST`, runs the x86_64 and i386 programs  
 and tests of the projects on a Mac.
 - The sources (URL, SHA-256), recipes and tests are in the script; downloads are kept in `build/projects/dl`.
 - `--list` shows the projects of the groups, `--only "NAME ..."` builds some of them (and what they need).

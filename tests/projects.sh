@@ -18,7 +18,8 @@
 #   --flavor NAME     build OSXCross with this flavor, llvm or stable, also if the checkout has a target
 #   --llvm DIR        bin directory of the clang that the wrappers of OSXCross run, also to build OSXCross
 #                     (default: the one of the PATH)
-#   --target VERSION  deployment target (default: the lowest one of the SDK, MinimumDeploymentTarget)
+#   --target VERSION  deployment target (default: 11.0, for an SDK before macOS 11.0 its release; the lowest
+#                     one of the SDK is MinimumDeploymentTarget)
 #   --arch "A B"      architectures: x86_64, arm64 and i386 (default: those of the SDK that OSXCross lists; arm64 is built, never run;
 #                     i386 needs an SDK of macOS 10.9 to 10.13 and an OSXCross that lists i386, the flavor
 #                     stable or latest, and runs on a Mac that runs the i386 test program)
@@ -1440,9 +1441,12 @@ setup_osxcross || exit 1
 LLVMBIN=$(cd "$LLVMBIN" && pwd)
 TOOLPATH=$OSX/bin:$LLVMBIN:/usr/bin:/bin:/usr/sbin:/sbin
 verify_sdk || exit 1
-# the defaults come from the SDK: its lowest deployment target, and its architectures that OSXCross lists
-[ -n "$TARGET" ] || TARGET=$(sdk_min_target "$SDK")
-[ -n "$TARGET" ] || TARGET=11.0
+# the defaults: the deployment target of docs/TESTED.md (11.0; the release of an SDK before macOS 11.0; the lowest target of
+# the SDK, which is lower, is --target), and the architectures of the SDK that OSXCross lists
+if [ -z "$TARGET" ]; then
+  TARGET=$SDKVER
+  [ "${SDKVER%%.*}" -lt 11 ] 2>/dev/null || TARGET=11.0
+fi
 if [ -z "$ARCHS" ]; then
   for a in $(sdk_archs "$SDK"); do
     if osxcross_has_arch "$OSX" "$a"; then ARCHS="$ARCHS $a"; else echo "note: $a is left out: $OSX does not list it"; fi
