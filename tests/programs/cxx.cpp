@@ -11,7 +11,7 @@
 #include <sstream>
 #include <unistd.h>
 #include <regex>
-#if __cplusplus >= 201703L
+#if __cplusplus >= 201703L && __MAC_OS_X_VERSION_MIN_REQUIRED >= 101500  // <filesystem>: macOS 10.15
 #include <filesystem>
 #include <fstream>
 #endif
@@ -47,7 +47,7 @@ int main() {
   std::smatch sm;
   std::string line = "key=value42";
   if (!std::regex_match(line, sm, std::regex("(\\w+)=(\\w+?)(\\d+)")) || sm[3] != "42") return 3;
-#if __cplusplus >= 201703L
+#if __cplusplus >= 201703L && __MAC_OS_X_VERSION_MIN_REQUIRED >= 101500
   namespace fs = std::filesystem;
   fs::path d = fs::temp_directory_path() / ("cxxfs." + std::to_string(::getpid()));
   fs::create_directories(d / "sub");

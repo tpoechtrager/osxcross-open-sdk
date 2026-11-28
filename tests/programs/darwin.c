@@ -92,7 +92,9 @@ int main(void) {
 
   os_unfair_lock lk = OS_UNFAIR_LOCK_INIT;
   os_unfair_lock_lock(&lk);
+#if __MAC_OS_X_VERSION_MIN_REQUIRED >= 101400  // os_unfair_lock_assert_owner: macOS 10.14
   os_unfair_lock_assert_owner(&lk);
+#endif
   os_unfair_lock_unlock(&lk);
   void *frames[16];
   int nf = backtrace(frames, 16);

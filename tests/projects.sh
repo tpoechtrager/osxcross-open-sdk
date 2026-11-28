@@ -18,15 +18,17 @@
 #   --flavor NAME     build OSXCross with this flavor, llvm or stable, also if the checkout has a target
 #   --llvm DIR        bin directory of the clang that the wrappers of OSXCross run, also to build OSXCross
 #                     (default: the one of the PATH)
-#   --target VERSION  deployment target (default 11.0)
-#   --arch "A B"      architectures: x86_64 arm64 (default both; arm64 is built, never run)
+#   --target VERSION  deployment target (default: the lowest one of the SDK, MinimumDeploymentTarget)
+#   --arch "A B"      architectures: x86_64, arm64 and i386 (default: those of the SDK that OSXCross lists; arm64 is built, never run;
+#                     i386 needs an SDK of macOS 10.9 to 10.13 and an OSXCross that lists i386, the flavor
+#                     stable or latest, and runs on a Mac that runs the i386 test program)
 #   --only "A B"      only these projects (and what they need); --list shows the names
 #   --group NAME      main (default), compilers (llvm, compiler-rt, cctools-port: very large), games
 #                     (Cube 2: Sauerbraten; needs 7z) or all
 #   --jobs N          parallel jobs per architecture (default: CPUs / number of architectures)
 #   --work DIR        the downloads (kept as a cache) and one directory per run (default: build/projects
 #                     of this repository)
-#   --ssh HOST        copy the x86_64 programs and tests to the Mac HOST (a directory of its own below
+#   --ssh HOST        copy the x86_64 (and i386) programs and tests to the Mac HOST (a directory of its own below
 #                     ~/oc-projects.noindex), run them and delete it; nothing is installed there
 #   --keep            keep the directory of the run (WORK/run.PID.XXXXXX); without it, it is deleted
 #                     at the end unless something failed
@@ -51,7 +53,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 . "$REPO/tests/lib/osxcross.sh"
 
 
-OSX=; SDKTAR=; FLAVOR=; LLVMBIN=; TARGET=11.0; ARCHS="x86_64 arm64"; ONLY=; SEL=main
+OSX=; SDKTAR=; FLAVOR=; LLVMBIN=; TARGET=; ARCHS=; ONLY=; SEL=main
 JOBS=; WORK=; SSH=; KEEP=0; VERBOSE=0
 
 die() { echo "projects.sh: $*" >&2; exit 2; }
@@ -205,13 +207,7 @@ done
 [ -f "$SDKTAR" ] || die "--sdk SDK_TARBALL is needed: the SDK to test (see --help)"
 SDKTAR=$(cd "$(dirname "$SDKTAR")" && pwd)/$(basename "$SDKTAR")
 case $FLAVOR in ''|llvm|stable) ;; *) die "--flavor is llvm or stable";; esac
-for a in $ARCHS; do case $a in x86_64|arm64) ;; *) die "unknown architecture $a";; esac; done
-NARCH=$(echo "$ARCHS" | wc -w | tr -d ' ')
-if [ -z "$JOBS" ]; then
-  JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
-  JOBS=$((JOBS / NARCH))
-  [ "$JOBS" -ge 1 ] || JOBS=1
-fi
+for a in $ARCHS; do case $a in x86_64|arm64|i386) ;; *) die "unknown architecture $a";; esac; done
 if [ -z "$LLVMBIN" ]; then
   c=$(command -v clang) && LLVMBIN=$(dirname "$c")
 fi
@@ -465,6 +461,7 @@ norm_version() { echo "$1" | sed -e 's/\(\.0\)*$//'; }
 # verify_sdk: the configuration of the target, and the SDK of the tarball selected with SDKROOT
 verify_sdk() {
   osxcross_conf "$OSX" || return 1
+  osxcross_check_tapi "$OSX" || return 1
   DARWIN=$OSXCROSS_TARGET
   # the SDK of the tarball is unpacked into the work directory and selected with SDKROOT (OSXCross takes
   # SDKROOT before the SDK of the target): one target can build with any SDK
@@ -489,7 +486,10 @@ macho_versions() {
   arch_vars "$1"
   out=$("$OSX/bin/$CMW-otool" -l "$2" 2>/dev/null | awk '
     /cmd LC_BUILD_VERSION/ { f = 1; next }
-    f && $1 == "minos" { m = $2 }
+    /cmd LC_VERSION_MIN_MACOSX/ { f = 2; next }   # (ld64 writes it for a deployment target before 10.14)
+    # "version" is the deployment target only in LC_VERSION_MIN_MACOSX; LC_BUILD_VERSION names a tool version so
+    f == 1 && $1 == "minos" { m = $2 }
+    f == 2 && $1 == "version" { m = $2 }
     f && $1 == "sdk" { s = $2 }
     f && /^Load command/ { exit }
     END { if (m != "" && s != "") print m, s }') || return 1
@@ -549,7 +549,7 @@ proj_env() {
   INST=$RUN/inst/$ARCH/$NAME
   PFX=$RUN/pfx/$ARCH
   if is_dep "$NAME"; then PREFIX=$PFX; else PREFIX=$INST; fi
-  RDIR=$RROOT/$NAME
+  RDIR=$RROOT/$ARCH/$NAME
   export PATH=$TOOLPATH
   export MACOSX_DEPLOYMENT_TARGET=$TARGET
   CC=$HOST-clang; CXX=$HOST-clang++; AR=$HOST-ar; RANLIB=$HOST-ranlib; NM=$HOST-nm; STRIP=$HOST-strip
@@ -619,6 +619,16 @@ remote_init() {
   ssh -n -o BatchMode=yes "$SSH" "mkdir -p '$RHOME/oc-projects.noindex' && touch '$RHOME/oc-projects.noindex/.metadata_never_index' && mkdir -p '$RROOT'" || return 1
   # a test of x86_64 programs needs an x86_64 Mac
   [ "$(ssh -n -o BatchMode=yes "$SSH" 'uname -m')" = x86_64 ] || { echo "$SSH is no x86_64 Mac" >&2; return 1; }
+  # i386 programs are tested if the Mac runs the i386 test program of verify_compiler (macOS 10.15 and
+  # later do not run i386)
+  MAC_ARCHS=x86_64
+  case " $ARCHS " in *" i386 "*)
+    if scp -q "$RUN/cctest.i386/t" "$SSH:$RROOT/i386-test" && ssh -n -o BatchMode=yes "$SSH" "'$RROOT/i386-test'"; then
+      MAC_ARCHS="x86_64 i386"
+    else
+      echo "$SSH does not run the i386 test program: the i386 programs are built, not tested"
+    fi;;
+  esac
 }
 remote_done() {
   [ -n "$SSH" ] && [ -n "${RROOT:-}" ] || return 0
@@ -708,7 +718,7 @@ run_project() {
     return
   fi
   psay "$name: built in $(( $(date +%s) - t0 )) s"
-  if [ "$arch" = x86_64 ] && [ -n "$SSH" ] && [ "$(type -t "test_$fnn")" = function ]; then
+  if [ -n "$SSH" ] && case " $MAC_ARCHS " in *" $arch "*) true;; *) false;; esac && [ "$(type -t "test_$fnn")" = function ]; then
     psay "$name: test on $SSH"
     (
       set +u -ex
@@ -1304,8 +1314,10 @@ build_llvm() {
   # a cross build: LLVM builds its own tools (llvm-tblgen ...) for the build host in a second CMake run, which
   # must not see the compilers of the target in the environment
   unset CC CXX AR RANLIB NM STRIP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS OTOOL LIPO INSTALL_NAME_TOOL CC_FOR_BUILD CXX_FOR_BUILD
-  # clang-repl's test of the linker flag --long-plt (an ELF flag) fails in try_compile with this cross setup: it is set
-  cmake_install "$SRC/llvm" -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD="X86;AArch64" \
+  # clang-repl's test of the linker flag --long-plt (an ELF flag) fails in try_compile with this cross setup: it is set.
+  # dsymutil includes CoreFoundation/CoreFoundation.h, which only the full SDK has: left out with the core SDK
+  local nodsym=; [ "$VARIANT" = full ] || nodsym=-DLLVM_TOOL_DSYMUTIL_BUILD=OFF
+  cmake_install "$SRC/llvm" -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD="X86;AArch64" $nodsym \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_DOCS=OFF \
     -DCLANG_INCLUDE_TESTS=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
     -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_LIBEDIT=OFF -DCLANG_ENABLE_ARCMT=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
@@ -1428,11 +1440,29 @@ setup_osxcross || exit 1
 LLVMBIN=$(cd "$LLVMBIN" && pwd)
 TOOLPATH=$OSX/bin:$LLVMBIN:/usr/bin:/bin:/usr/sbin:/sbin
 verify_sdk || exit 1
+# the defaults come from the SDK: its lowest deployment target, and its architectures that OSXCross lists
+[ -n "$TARGET" ] || TARGET=$(sdk_min_target "$SDK")
+[ -n "$TARGET" ] || TARGET=11.0
+if [ -z "$ARCHS" ]; then
+  for a in $(sdk_archs "$SDK"); do
+    if osxcross_has_arch "$OSX" "$a"; then ARCHS="$ARCHS $a"; else echo "note: $a is left out: $OSX does not list it"; fi
+  done
+  ARCHS=${ARCHS# }
+  [ -n "$ARCHS" ] || die "OSXCross lists none of the architectures of the SDK"
+fi
+NARCH=$(echo "$ARCHS" | wc -w | tr -d ' ')
+if [ -z "$JOBS" ]; then
+  JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  JOBS=$((JOBS / NARCH))
+  [ "$JOBS" -ge 1 ] || JOBS=1
+fi
 for a in $ARCHS; do verify_compiler "$a" || exit 1; done
+case " $ARCHS " in *" i386 "*) osxcross_has_arch "$OSX" i386 ||
+  die "i386 needs an OSXCross of the flavor stable or latest (cctools ld64 with libtapi): $OSX does not list it";; esac
 for tool in cmake ninja make gcc perl curl tar; do command -v "$tool" >/dev/null 2>&1 || die "$tool is needed on the build host"; done
 echo "OSXCross: $OSX, flavor $OSXCROSS_BUILD_FLAVOR, deployment target $TARGET, $JOBS jobs per architecture"
 echo "work directory: $WORK (downloads in $DL, this run in $RUN)"
-RROOT=
+RROOT=; MAC_ARCHS=
 if [ -n "$SSH" ]; then remote_init || die "cannot use $SSH"; fi
 trap 'remote_done; finish' EXIT
 
@@ -1457,7 +1487,11 @@ end=$(date +%s)
 # the table
 fails=0
 echo
-printf '%-15s %-10s %-6s %-10s\n' Project x86_64 test arm64
+row=$(printf '%-15s' Project)
+for a in $ARCHS; do
+  case $a in arm64) row="$row $(printf '%-10s' "$a")";; *) row="$row $(printf '%-10s %-6s' "$a" test)";; esac
+done
+echo "$row"
 for n in $SELECTED; do
   row=$(printf '%-15s' "$n")
   for a in $ARCHS; do
@@ -1469,7 +1503,7 @@ for n in $SELECTED; do
       tool) cell="no tool";;
       *) cell="FAIL $b"; fails=$((fails + 1));;
     esac
-    if [ "$a" = x86_64 ]; then
+    if [ "$a" != arm64 ]; then
       [ "$t" = FAIL ] && fails=$((fails + 1))
       row="$row $(printf '%-10s %-6s' "$cell" "$t")"
     else

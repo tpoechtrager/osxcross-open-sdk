@@ -12,6 +12,13 @@
 #                                SDKTAR; a target built before for the same commit is used again.
 #                                Prints the target.
 #   osxcross_conf TARGET         sets OSXCROSS_* from TARGET/bin/osxcross-conf (in a clean environment)
+#   osxcross_has_arch TARGET ARCH
+#                                succeeds if the OSXCross TARGET can build for ARCH (OSXCROSS_SUPPORTED_ARCHS of its
+#                                osxcross-conf); i386 is only in the list of the flavors stable and latest (cctools ld64
+#                                with libtapi), the llvm flavor links with ld64.lld, which cannot link i386
+#   sdk_archs SDK                prints the architectures of the SDK that Clang knows as targets (i386 x86_64 arm64),
+#                                from SupportedTargets.macosx.Archs of its SDKSettings.json
+#   sdk_min_target SDK           prints its MinimumDeploymentTarget
 #   sdk_select SDK DEST          SDK is a tarball of make-open-sdk.sh (unpacked into DEST) or an SDK
 #                                directory; sets SDK (the directory), SDKVER and VARIANT (full, core)
 #                                from its OpenSDK.json
@@ -59,6 +66,40 @@ osxcross_conf() {
   local conf
   conf=$(env -i PATH="$1/bin:/usr/bin:/bin" "$1/bin/osxcross-conf") || return 1
   eval "$conf"
+}
+
+osxcross_has_arch() {
+  local conf
+  conf=$(env -i PATH="$1/bin:/usr/bin:/bin" "$1/bin/osxcross-conf") || return 1
+  case " $(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_SUPPORTED_ARCHS="\(.*\)"$/\1/p') " in
+    *" $2 "*) return 0;;
+    *) return 1;;
+  esac
+}
+
+# fails if the OSXCross target links with cctools ld64 (every flavor but llvm) built without libtapi: that ld64 cannot
+# read the .tbd stubs, and the Open SDK has no dylibs
+osxcross_check_tapi() {
+  local conf flavor dir darwin arch
+  conf=$(env -i PATH="$1/bin:/usr/bin:/bin" "$1/bin/osxcross-conf") || return 1
+  flavor=$(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_BUILD_FLAVOR="\(.*\)"$/\1/p')
+  [ "$flavor" = llvm ] && return 0
+  dir=$(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_CCTOOLS_PATH="\(.*\)"$/\1/p')
+  darwin=$(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_TARGET="\(.*\)"$/\1/p')
+  arch=$(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_DEFAULT_ARCH="\(.*\)"$/\1/p')
+  # cctools ld64 prints this line only if it is built with libtapi
+  "$dir/$arch-apple-$darwin-ld" -v 2>&1 | grep -q '^TAPI support using' && return 0
+  echo "the ld64 of the OSXCross in $1 (flavor ${flavor:-unknown}) has no libtapi and cannot read the .tbd stubs of the Open SDK; rebuild OSXCross with libtapi" >&2
+  return 1
+}
+
+sdk_archs() {
+  tr -d '\n' < "$1/SDKSettings.json" | sed -n 's/.*"Archs": *\[\([^]]*\)\].*/\1/p' | tr -d '"' | tr ', ' '\n\n' |
+    grep -xE 'i386|x86_64|arm64' | paste -sd ' ' -
+}
+
+sdk_min_target() {
+  sed -n 's/.*"MinimumDeploymentTarget": "\([^"]*\)".*/\1/p' "$1/SDKSettings.json" | head -n 1
 }
 
 sdk_select() {
