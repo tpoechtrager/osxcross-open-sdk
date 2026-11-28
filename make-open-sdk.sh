@@ -19,9 +19,10 @@
 #
 # Options:
 #   --macos VERSION      the SDK of another macOS release (default 26.5; the
-#                        numbers of Xcode's SDKs: 11.3 12.3 13.3 14.3 15.5 26.0 ...;
-#                        the full SDK is made for 14.3 and later, --core for 11.3
-#                        and later; data/releases.txt, --list-releases).
+#                        numbers of Xcode's SDKs: 10.15 11.3 12.3 13.3 14.3 15.5 26.0 ...;
+#                        the core SDK (--core) is made for every release, the full
+#                        SDK for those whose variants in data/releases.txt include
+#                        full; --list-releases).
 #                        A list (14.3,26.5) or "all" makes several SDKs one after
 #                        the other, each in <work-dir>/<VERSION>[-core] (the sources
 #                        are not shared); one that fails does not stop the others,
@@ -39,8 +40,8 @@
 #                        where there is one), into <output-dir>/release/<COMMIT>/ with
 #                        SHA256SUMS; only from a clean commit; with --tree-hash their tree hashes
 #   --core               only C, C++ and POSIX (the steps libs and frameworks
-#                        are left out; macOS 11.3 and later); without it (macOS
-#                        14.3 and later) the SDK also has the
+#                        are left out); without it (the releases with a full SDK)
+#                        the SDK also has the
 #                        libraries of /usr/lib and the frameworks
 #                        CoreFoundation, DiskArbitration, SystemConfiguration,
 #                        Security, IOKit and OpenGL, and link stubs without headers
@@ -287,12 +288,12 @@ check_min_target() {
 }
 
 # check_full_release: the variants of a release are in data/releases.txt (the
-# full SDK from macOS 14.3 on, the core SDK for every release).  Called after
+# full SDK for some releases, the core SDK for every release).  Called after
 # load_manifest, like check_min_target.
 check_full_release() {
   [ "$VARIANT" = core ] && return 0
   if ! releases full | grep -qxF "$SDK_VERSION"; then
-    echo "make-open-sdk.sh: the full SDK is made for macOS $(releases full | head -n 1) and later; use --core for macOS $SDK_VERSION" >&2
+    echo "make-open-sdk.sh: the full SDK is made for macOS $(releases full | tr '\n' ' ')only; use --core for macOS $SDK_VERSION" >&2
     exit 2
   fi
 }

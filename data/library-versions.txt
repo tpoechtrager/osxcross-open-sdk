@@ -1,0 +1,15 @@
+# The versions of the stub libraries of data/libraries.txt that differ in an older
+# macOS release: the current and the compatibility version that the project of the
+# release's manifest sets (paths inside that project).  A library without a line
+# for a release has the versions of data/libraries.txt there.
+# tools/check_libraries.py --macos RELEASE compares both tables with the sources of
+# a release.  Columns:
+#   name       a library of data/libraries.txt
+#   releases   the releases of data/releases.txt that the line is for (comma-separated)
+#   current    the current version (tag:<project> as in data/libraries.txt)
+#   compat     the compatibility version
+#   source     where the values are written
+#
+# name        releases     current  compat  source
+libz.1        10.14,10.15  1.2.11   1       zlib/zlib.xcconfig (DYLIB_*_VERSION)
+libbz2.1.0    10.14,10.15  1.0.5    1       bzip2/xcodeconfig/libs.xcconfig (DYLIB_CURRENT_VERSION; no compatibility version: default 1)

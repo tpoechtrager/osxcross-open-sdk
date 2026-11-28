@@ -40,6 +40,14 @@ copy_tree() { cp -RPp "$1/." "$2/"; }
 # only the projects of some releases have)
 copy_optional() { [ ! -f "$1" ] || cp "$1" "$2"; }
 
+# existing_paths DIR PATH...: the PATHs (relative to DIR) that DIR has, separated by spaces (a list of
+# headers of the newest release, cut down to those that the project of an older release has)
+existing_paths() {
+  local d=$1 p r=; shift
+  for p in "$@"; do [ ! -e "$d/$p" ] || r="$r${r:+ }$p"; done
+  echo "$r"
+}
+
 # sha256_of FILE: the SHA-256 of FILE (hex)
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -155,18 +163,25 @@ data_lines() { sed 's/#.*//' "$1" | awk 'NF'; }
 # symbol_list FILE: the symbols of a symbol list or export list, one per line
 symbol_list() { data_lines "$1" | awk '{ print $1 }'; }
 
-# doc_symbols FILE: the symbols of a list of tools/doc_symbols.py (data/symbols/doc/)
-# that came with macOS SDK_VERSION or earlier (column 3; "-": no release known, always)
-doc_symbols() {
-  data_lines "$1" | awk -v v="$SDK_VERSION" -v file="$1" '
+# release_symbols FILE COLUMN: the symbols (column 1) of the lines of FILE whose column COLUMN, the
+# macOS release that brought the symbol ("-": none known, always), is not after the release
+# SDK_VERSION.  A release counts with its point releases (the manifests have the tags of the newest
+# one), so only MAJOR.MINOR are compared, as helpers/clang_scan.py does (release_key).  A line needs a
+# field after COLUMN (the source); a short line or another value in COLUMN is an error.
+release_symbols() {
+  data_lines "$1" | awk -v v="$SDK_VERSION" -v c="$2" -v file="$1" '
     function lower(a, b,   x, y, i) {
       split(a, x, "."); split(b, y, ".")
-      for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 < y[i] + 0
+      for (i = 1; i <= 2; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 < y[i] + 0
       return 0 }
-    NF < 4 || $3 !~ /^(-|[0-9]+(\.[0-9]+)*)$/ { print "make-open-sdk.sh: " file ": bad line: " $0 > "/dev/stderr"; bad = 1; next }
-    $3 == "-" || !lower(v, $3) { print $1 }
+    NF <= c || $c !~ /^(-|[0-9]+(\.[0-9]+)*)$/ { print "make-open-sdk.sh: " file ": bad line: " $0 > "/dev/stderr"; bad = 1; next }
+    $c == "-" || !lower(v, $c) { print $1 }
     END { exit bad }'
 }
+
+# doc_symbols FILE: the symbols of a list of tools/doc_symbols.py (data/symbols/doc/)
+# that came with macOS SDK_VERSION or earlier (column 3; "-": no release known, always)
+doc_symbols() { release_symbols "$1" 3; }
 
 # data/releases.txt: release_value RELEASE COLUMN (2: the default libc++,
 # 3: the variants, 4: ProductBuildVersion, 5: the lowest deployment target, 6: the
@@ -192,31 +207,44 @@ install_own_files() {
 }
 
 # data/libraries.txt: install name, current and compatibility version of the
-# stub libraries.  lib_field NAME COLUMN, lib_current NAME.
+# stub libraries; data/library-versions.txt: the versions of a release whose project sets
+# others.  lib_field NAME COLUMN (of data/libraries.txt), lib_version NAME COLUMN (3: current,
+# 4: compatibility; of the release SDK_VERSION), lib_current NAME, lib_compat NAME.
 lib_field() { data_lines "$DATA/libraries.txt" | awk -v n="$1" -v c="$2" '$1 == n { print $c }'; }
+lib_version() {
+  local v
+  # (column 3 and 4 of data/libraries.txt are column 3 and 4 of data/library-versions.txt)
+  v=$(data_lines "$DATA/library-versions.txt" |
+    awk -v n="$1" -v r="$SDK_VERSION" -v c="$2" '$1 == n && index("," $2 ",", "," r ",") { print $c; exit }')
+  [ -n "$v" ] || v=$(lib_field "$1" "$2")
+  echo "$v"
+}
+lib_compat() { lib_version "$1" 4; }
 
 # tag_version PROJECT: the number of the tag of PROJECT in the manifest
-# ("libffi-40" gives 40), at most three components
+# ("libffi-40" gives 40), at most three components, and only those that the version of a
+# Mach-O library holds (X.Y.Z with Y and Z up to 255): the first component above 255 after
+# the first one ends it ("Security-58286.270.3.0.1" gives 58286)
 tag_version() {
   local t
   t=$(echo "$PROJECTS" | awk -v p="$1" '$1 == p { print $2 }')
   [ -n "$t" ] || die "the manifest of macOS $SDK_VERSION has no project $1"
-  echo "${t#"$1"-}" | cut -d. -f1-3
+  echo "${t#"$1"-}" | awk -F. '{ v = $1; for (i = 2; i <= 3 && i <= NF && $i + 0 <= 255; i++) v = v "." $i; print v }'
 }
 
 lib_current() {
   local v
-  v=$(lib_field "$1" 3)
+  v=$(lib_version "$1" 3)
   case $v in tag:*) tag_version "${v#tag:}";; *) echo "$v";; esac
 }
 
 # mk_lib_tbd NAME OUTFILE SYMFILE [MK_TBD-OPTION...]: the .tbd of a library of
-# data/libraries.txt
+# data/libraries.txt, for the architectures TBD_ARCHS
 mk_lib_tbd() {
   local name=$1 out=$2 syms=$3 inst cur compat; shift 3
-  inst=$(lib_field "$name" 2); cur=$(lib_current "$name"); compat=$(lib_field "$name" 4)
+  inst=$(lib_field "$name" 2); cur=$(lib_current "$name"); compat=$(lib_compat "$name")
   [ -n "$inst" ] && [ -n "$cur" ] && [ -n "$compat" ] || die "data/libraries.txt has no complete line for $name"
-  python3 -I "$HELPERS/write_tbd.py" "$out" "$inst" "$cur" "$syms" --compat "$compat" ${1+"$@"}
+  python3 -I "$HELPERS/write_tbd.py" "$out" "$inst" "$cur" "$syms" --compat "$compat" --archs "$TBD_ARCHS" ${1+"$@"}
 }
 
 # set_notice_date COMMIT: NOTICE_DATE, the date in the notices of changed headers
@@ -290,11 +318,13 @@ syms_by_arch() {
   done
 }
 
-# header_syms OUT CLANG-FLAGS HEADER...: the symbols that the HEADERs of the stage
-# declare, as "ARCH SYMBOL" lines (helpers/header_syms.py)
+# header_syms OUT CLANG-FLAGS [--keep=PATHS] HEADER...: the symbols that the HEADERs of the stage
+# declare for TBD_ARCHS, as "ARCH SYMBOL" lines, without those that are newer than the release
+# (helpers/header_syms.py)
 header_syms() {
   local out=$1 flags=$2; shift 2
-  python3 -I "$HELPERS/header_syms.py" --flags="$flags" "$STAGE" "$CLANG_PATH" "$out" "$@"
+  python3 -I "$HELPERS/header_syms.py" --flags="$flags" --archs="$TBD_ARCHS" --macos="$SDK_VERSION" \
+    "$STAGE" "$CLANG_PATH" "$out" "$@"
 }
 
 # has_step NAME: is the step in the list of steps to run?

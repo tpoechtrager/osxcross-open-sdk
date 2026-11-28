@@ -64,12 +64,23 @@ libs_expat() {
 }
 
 libs_libffi() {
+  local F=$SRC/libffi
   echo "libffi"
   # PUBLIC_HEADERS_FOLDER_PATH[sdk=macosx*] = /usr/include/ffi (libffi.xcodeproj)
   mkdir -p "$STAGE_INC/ffi"
-  cp "$SRC"/libffi/darwin/include/*.h "$STAGE_INC/ffi/"
-  # tramp.h is a Public header in libffi.xcodeproj
-  ext_tbd libffi "" - ffi/ffi.h ffi/tramp.h
+  if [ -d "$F/darwin/include" ]; then
+    cp "$F"/darwin/include/*.h "$STAGE_INC/ffi/"
+    # tramp.h is a Public header in libffi.xcodeproj (newer than the libffi of macOS 10.15)
+    # shellcheck disable=SC2046
+    ext_tbd libffi "" - $(existing_paths "$STAGE_INC" ffi/ffi.h ffi/tramp.h)
+  else
+    # the libffi of macOS 10.14 (libffi-18.1): the Public headers of libffi.xcodeproj are
+    # include/*.h and powerpc/ppc-darwin.h (PUBLIC_HEADERS_FOLDER_PATH ../include/ffi of
+    # INSTALL_PATH /usr/lib), the symbols those of its EXPORTED_SYMBOLS_FILE libffi-exports.sym
+    cp "$F"/include/*.h "$F/powerpc/ppc-darwin.h" "$STAGE_INC/ffi/"
+    syms_for_archs "$F/libffi-exports.sym" > "$STAGE_WORK/libffi.syms"
+    mk_lib_tbd libffi "$STAGE_LIB/libffi.tbd" "$STAGE_WORK/libffi.syms"
+  fi
 }
 
 # as libedit/xcodescripts/install_misc.sh installs it: histedit.h,
@@ -127,8 +138,16 @@ libs_libpcap() {
   echo "libpcap"
   mkdir -p "$STAGE_INC/pcap"
   cp "$SRC/libpcap/libpcap/pcap.h" "$SRC/libpcap/libpcap/pcap-bpf.h" "$SRC/libpcap/libpcap/pcap-namedb.h" "$STAGE_INC/"
-  cp "$SRC"/libpcap/libpcap/pcap/*.h "$STAGE_INC/pcap/"; rm -f "$STAGE_INC/pcap/pcap-ng.h"
-  ext_tbd libpcap.A "" - pcap.h pcap-namedb.h pcap/bpf.h pcap/namedb.h
+  # the headers of pcap/ that the Headers phase of libpcap.xcodeproj has (Private, PRIVATE_HEADERS_FOLDER_PATH
+  # /usr/include/pcap; older tags have more files in pcap/), without pcap-ng.h
+  local h
+  for h in "$SRC"/libpcap/libpcap/pcap/*.h; do
+    if grep -qF "/* ${h##*/} in Headers */" "$SRC/libpcap/libpcap.xcodeproj/project.pbxproj"; then cp "$h" "$STAGE_INC/pcap/"; fi
+  done
+  rm -f "$STAGE_INC/pcap/pcap-ng.h"
+  # -DINET6: the library is built with it (libpcap/config.h); the namedb.h of libpcap-67 declares
+  # pcap_nametoaddrinfo only then
+  ext_tbd libpcap.A "-DINET6=1" - pcap.h pcap-namedb.h pcap/bpf.h pcap/namedb.h
   ln -sf libpcap.A.tbd "$STAGE_LIB/libpcap.tbd"
 }
 
@@ -162,20 +181,34 @@ libs_libxslt() {
     die "libxslt has no Pregenerated Files/include/libxslt/xsltconfig.h"
   cp "$SRC/libxslt/Pregenerated Files/include/libexslt/exsltconfig.h" "$STAGE_INC/libexslt/" ||
     die "libxslt has no Pregenerated Files/include/libexslt/exsltconfig.h"
-  syms_for_archs "$SRC/libxslt/Pregenerated Files/libxslt.exp" > "$STAGE_WORK/libxslt.syms"
-  mk_lib_tbd libxslt.1 "$STAGE_LIB/libxslt.1.tbd" "$STAGE_WORK/libxslt.syms"
-  ln -sf libxslt.1.tbd "$STAGE_LIB/libxslt.tbd"
-  syms_for_archs "$SRC/libxslt/Pregenerated Files/libexslt.exp" > "$STAGE_WORK/libexslt.syms"
-  mk_lib_tbd libexslt.0 "$STAGE_LIB/libexslt.0.tbd" "$STAGE_WORK/libexslt.syms"
-  ln -sf libexslt.0.tbd "$STAGE_LIB/libexslt.tbd"
+  libxslt_tbd libxslt.1 libxslt
+  libxslt_tbd libexslt.0 libexslt
+}
+
+# libxslt_tbd NAME DIR: the stub of libxslt or libexslt: the symbols of the project's export
+# list (Pregenerated Files/<DIR>.exp, EXPORTED_SYMBOLS_FILE in Configurations/<DIR>.xcconfig);
+# a project without one (the libxslt of macOS 10.14 and 10.15) exports what its public
+# headers (<DIR>/*.h) declare
+libxslt_tbd() {
+  local name=$1 dir=$2 exp="$SRC/libxslt/Pregenerated Files/$2.exp"
+  if [ -f "$exp" ]; then
+    syms_for_archs "$exp" > "$STAGE_WORK/$name.syms"
+    mk_lib_tbd "$name" "$STAGE_LIB/$name.tbd" "$STAGE_WORK/$name.syms"
+  else
+    # shellcheck disable=SC2046
+    ext_tbd "$name" "" - $(cd "$STAGE_INC" && ls "$dir"/*.h | tr '\n' ' ')
+  fi
+  ln -sf "$name.tbd" "$STAGE_LIB/$dir.tbd"
 }
 
 libs_libcurl() {
   echo "libcurl"
   mkdir -p "$STAGE_INC/curl"
   (cd "$SRC/curl/curl/include/curl" && cp *.h "$STAGE_INC/curl/"); rm -f "$STAGE_INC/curl/stdcheaders.h"
-  ext_tbd libcurl.4 "" - curl/curl.h curl/easy.h curl/multi.h curl/urlapi.h curl/options.h curl/header.h \
-    curl/websockets.h curl/mprintf.h
+  # (the headers that curl of the release has: urlapi.h and the later ones are newer than macOS 10.14)
+  # shellcheck disable=SC2046
+  ext_tbd libcurl.4 "" - $(existing_paths "$STAGE_INC" curl/curl.h curl/easy.h curl/multi.h curl/urlapi.h \
+    curl/options.h curl/header.h curl/websockets.h curl/mprintf.h)
   ln -sf libcurl.4.tbd "$STAGE_LIB/libcurl.tbd"
 }
 
@@ -187,8 +220,9 @@ libs_ncurses() {
   echo "form"
   echo "menu"
   rm -rf "$B"; mkdir -p "$B"
-  # Apple's own bootstrap script generates curses.h and term.h with awk and sh
-  (cd "$N" && run_logged "$B.log" plain_env PROJECT_DIR="$N" BUILT_PRODUCTS_DIR="$B" \
+  # Apple's own bootstrap script generates curses.h and term.h with awk and sh (PROJECT_DIR relative:
+  # MKkey_defs.sh of ncurses before 13.3 writes the paths it is called with into curses.h)
+  (cd "$N" && run_logged "$B.log" plain_env PROJECT_DIR=. BUILT_PRODUCTS_DIR="$B" \
      bash -e xcodescripts/bootstrap_headers.sh)
   cp "$N"/ncurses/include/tic.h "$N"/ncurses/menu/eti.h "$N"/ncurses/panel/panel.h \
      "$N"/ncurses/include/ncurses_dll.h "$N"/ncurses/include/unctrl.h "$N"/ncurses/include/nc_tparm.h \
@@ -226,8 +260,7 @@ libs_lzma() {
   FETCH_QUIET=1 fetch_xz
   api=$SRC/xz/src/liblzma/api
   keep=$(cd "$api" && ls lzma/*.h | tr '\n' ' ')
-  python3 -I "$HELPERS/header_syms.py" --flags="-I'$api'" --keep="$keep" "$STAGE" "$CLANG_PATH" \
-    "$STAGE_WORK/liblzma.5.syms" lzma.h
+  header_syms "$STAGE_WORK/liblzma.5.syms" "-I'$api'" --keep="$keep" lzma.h
   mk_lib_tbd liblzma.5 "$STAGE_LIB/liblzma.5.tbd" "$STAGE_WORK/liblzma.5.syms"
   ln -sf liblzma.5.tbd "$STAGE_LIB/liblzma.tbd"
 }

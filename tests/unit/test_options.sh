@@ -41,11 +41,11 @@ check "  full SDK by default" "$(has 'variant full')"
 gen --show-config --core --macos 14.3 --libcxx=17.0.6
 check "  --core, --macos, --libcxx=value" "$( [ "$(has 'variant core')$(has 'macos 14.3')$(has 'libcxx 17.0.6')" = okokok ] && echo ok || echo no)"
 check "  the steps of --core have no libs" "$( case $out in (*"steps fetch host headers stubs cxx meta tarball"*) echo ok;; (*) echo no;; esac)"
-gen --show-config --macos 13.3;     check "the full SDK of macOS 13.3 is refused (rc 2)" "$(isrc 2)"
+gen --show-config --macos 10.13;     check "the full SDK of macOS 10.13 is refused (rc 2)" "$(isrc 2)"
 check "  and the message names --core" "$(has 'use --core')"
-gen --show-config --macos 13.3 --core; check "the core SDK of macOS 13.3 is taken" "$(isrc 0)"
+gen --show-config --macos 10.13 --core; check "the core SDK of macOS 10.13 is taken" "$(isrc 0)"
 gen --show-config --macos 14.3;     check "the full SDK of macOS 14.3 is taken" "$(isrc 0)"
-gen --list-releases;                check "--list-releases marks the releases that have only the core SDK" "$(has "13.3"$'\t'"libc++ 16.0.6"$'\t'"(core SDK only)")"
+gen --list-releases;                check "--list-releases marks the releases that have only the core SDK" "$(has "10.13"$'\t'"libc++ 16.0.6"$'\t'"(core SDK only)")"
 # the variables of OSXCross' tools.sh do not matter
 genenv SDK_VERSION=11.3 TARBALL_DIR=/nonexistent/tarballs WORK=/nonexistent/work LIBCXX_VERSION=16.0.6 CLANG=/nonexistent/clang -- --show-config
 check "the variables of OSXCross are ignored" "$( [ "$(has 'macos 26.5')$(has 'libcxx 21.1.8')" = okok ] && case $out in (*nonexistent*) echo no;; (*) echo ok;; esac || echo no)"
@@ -154,12 +154,12 @@ check "--macos LIST: the config of every SDK" "$( [ "$(has 'macos 14.3')$(has 'm
 gen --show-config --macos all --core -w w
 check "--macos all --core: a work directory <version>-core for each release" "$( [ "$(has "work $T/w/11.3-core")$(has "work $T/w/26.5-core")" = okok ] && echo ok || echo no)"
 gen --show-config --macos all -w w
-check "--macos all: core where there is no full SDK, else full" "$( [ "$(has "work $T/w/13.3-core")$(has "work $T/w/14.3
+check "--macos all: core where there is no full SDK, else full" "$( [ "$(has "work $T/w/10.13-core")$(has "work $T/w/14.3
 ")" = okok ] && echo ok || echo no)"
 gen --show-config --macos 26.5,26.5 -w w
 check "a list of one release is a single run (work directory as before)" "$( [ "$(has "work $T/w
 ")" = ok ] && echo ok || echo no)"
-gen --macos 14.3,13.3;              check "--macos LIST: a full SDK that does not exist is refused (rc 2)" "$(isrc 2)"
+gen --macos 14.3,10.13;              check "--macos LIST: a full SDK that does not exist is refused (rc 2)" "$(isrc 2)"
 gen --macos 14.3,;                  check "--macos LIST: an empty entry is refused (rc 2)" "$(isrc 2)"
 gen --macos 14.3,9.9;               check "--macos LIST: an unknown release is refused (rc 1)" "$(isrc 1)"
 gen --macos all --libcxx 16.0.6;    check "--libcxx needs one release (rc 2)" "$(isrc 2)"

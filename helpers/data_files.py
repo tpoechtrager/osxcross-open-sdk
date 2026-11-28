@@ -90,3 +90,22 @@ def read_libraries(path):
         if len(w) >= 4:
             res[w[0]] = (w[1], w[2], w[3], " ".join(w[4:]))
     return res
+
+
+def read_library_versions(path):
+    """data/library-versions.txt: {(name, release): (current, compatibility, source)}."""
+    res = {}
+    for w in lines(path):
+        if len(w) >= 4:
+            for r in w[1].split(","):
+                res.setdefault((w[0], r), (w[2], w[3], " ".join(w[4:])))
+    return res
+
+
+def library_values(data, name, release):
+    """(install name, current, compatibility version) of the library NAME in RELEASE: the line of
+    data/library-versions.txt (in the directory DATA) for the release, else that of data/libraries.txt."""
+    install, current, compat, _ = read_libraries(os.path.join(data, "libraries.txt"))[name]
+    current, compat, _ = read_library_versions(os.path.join(data, "library-versions.txt")).get(
+        (name, release), (current, compat, ""))
+    return install, current, compat

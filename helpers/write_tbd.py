@@ -3,9 +3,10 @@
 """Write a TAPI text stub (tbd v4).
 
 usage: write_tbd.py OUT INSTALL_NAME CURRENT_VERSION SYMFILE [--compat V] [--reexport-symbols SYMFILE]
-       [--reexport-library INSTALL_NAME]...
-SYMFILE lines: "<arch> <symbol>" with arch x86_64 or arm64 (arm64e/x86_64h
-share the symbols of arm64/x86_64).
+       [--reexport-library INSTALL_NAME]... [--archs "ARCH..."]
+SYMFILE lines: "<arch> <symbol>" with arch i386, x86_64 or arm64 (arm64e/x86_64h
+share the symbols of arm64/x86_64); --archs: the architectures of the stub (default:
+clang_scan.ARCHS), lines of other architectures are ignored.
 """
 import argparse
 import os
@@ -30,13 +31,13 @@ def wrap(items, indent, width=96, first_prefix=""):
     lines.append(cur)
     return ("\n" + " " * indent).join(lines)
 
-def read_arch_symbols(path):
-    """{arch: set of symbols} of a file of "<arch> <symbol>" lines"""
-    syms = {a: set() for a in ARCHS}
+def read_arch_symbols(path, archs):
+    """{arch: set of symbols} of a file of "<arch> <symbol>" lines, for the architectures ARCHS"""
+    syms = {a: set() for a in archs}
     with open(path) as f:
         for l in f:
             p = l.split()
-            if len(p) == 2:
+            if len(p) == 2 and p[0] in syms:
                 syms[p[0]].add(p[1])
     return syms
 
@@ -52,12 +53,14 @@ def main(argv):
                     help="symbols re-exported from another library")
     ap.add_argument("--reexport-library", dest="relibs", action="append", default=[], metavar="INSTALL_NAME",
                     help="re-export a whole library (tbd reexported-libraries), may be repeated")
+    ap.add_argument("--archs", help="the architectures of the stub (split at spaces)")
     args = ap.parse_args(argv[1:])
+    archs = tuple(args.archs.split()) if args.archs else ARCHS
     out, install, cur, compat, resyms = args.out, args.install, args.current, args.compat, args.resyms
-    syms = read_arch_symbols(args.symfile)
-    objc = {a: set() for a in ARCHS}
-    eh = {a: set() for a in ARCHS}
-    for a_ in ARCHS:
+    syms = read_arch_symbols(args.symfile, archs)
+    objc = {a: set() for a in archs}
+    eh = {a: set() for a in archs}
+    for a_ in archs:
         for n in list(syms[a_]):
             if n.startswith("_OBJC_CLASS_$_"):
                 objc[a_].add(n[len("_OBJC_CLASS_$_"):]); syms[a_].discard(n)
@@ -67,11 +70,11 @@ def main(argv):
                 syms[a_].discard(n)
     tmap = {"i386": ["i386-macos"], "x86_64": ["x86_64-macos"], "arm64": ["arm64-macos", "arm64e-macos"]}
     # group: symbols common to all arches (a release with one architecture has only this group), then per arch
-    allt = [t for a in ARCHS for t in tmap[a]]
+    allt = [t for a in archs for t in tmap[a]]
 
     def common(d):
-        r = set(d[ARCHS[0]])
-        for a in ARCHS[1:]:
+        r = set(d[archs[0]])
+        for a in archs[1:]:
             r &= d[a]
         return r
     both = common(syms)
@@ -89,23 +92,23 @@ def main(argv):
         o.append("  - targets:         [ %s ]" % ", ".join(targets))
         o.append("    %s:%s[ %s ]" % (key, " " * (17 - len(key)), wrap([q(n) for n in sorted(names)], 21)))
     block(allt, both)
-    if len(ARCHS) > 1:
-        for a in ARCHS:
+    if len(archs) > 1:
+        for a in archs:
             block(tmap[a], syms[a] - both)
     for key, d in (("objc-classes", objc), ("objc-eh-types", eh)):
         c = common(d)
         block(allt, c, key)
-        if len(ARCHS) > 1:
-            for a in ARCHS:
+        if len(archs) > 1:
+            for a in archs:
                 block(tmap[a], d[a] - c, key)
     if resyms:
         # symbols re-exported from another library (as tapi writes them)
-        rs = read_arch_symbols(resyms)
+        rs = read_arch_symbols(resyms, archs)
         rb = common(rs)
         o.append("reexports:")
         groups = [(allt, rb)]
-        if len(ARCHS) > 1:
-            groups += [(tmap[a], rs[a] - rb) for a in ARCHS]
+        if len(archs) > 1:
+            groups += [(tmap[a], rs[a] - rb) for a in archs]
         for tg, names in groups:
             if names:
                 o.append("  - targets:         [ %s ]" % ", ".join(tg))

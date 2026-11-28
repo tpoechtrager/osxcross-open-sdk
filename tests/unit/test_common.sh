@@ -21,10 +21,12 @@ is() { [ "$1" = "$2" ] && echo ok || { echo "   got '$1', want '$2'" >&2; echo n
 lib() (
   SELF=$ROOT HELPERS=$ROOT/helpers DATA=$ROOT/data SDK_VERSION=${SDK_VERSION:-26.5} STAGE=$T/stage
   PROJECTS="Libsystem Libsystem-1356.100.2.0.1 0123
-libffi libffi-40 4567"
+libffi libffi-40 4567
+Security Security-58286.270.3.0.1 89ab"
   . "$ROOT/lib/common.sh"
   . "$ROOT/lib/fetch.sh"
   . "$ROOT/lib/multi.sh"
+  . "$ROOT/lib/frameworks.sh"
   "$@"
 )
 
@@ -38,6 +40,17 @@ check "tag_version of a short tag" "$(is "$(lib tag_version libffi)" 40)"
 check "tag_version of a project that is not in the manifest fails" "$(lib tag_version nothere >/dev/null 2>&1 && echo no || echo ok)"
 check "lib_current of a tag: entry" "$(is "$(lib lib_current libSystem.B)" 1356.100.2)"
 check "lib_current of a number" "$(is "$(lib lib_current libz.1)" 1.2.12)"
+check "tag_version ends at a component above 255" "$(is "$(lib tag_version Security)" 58286)"
+check "lib_current of a release with a line in data/library-versions.txt" "$(is "$(SDK_VERSION=10.15 lib lib_current libz.1)" 1.2.11)"
+check "lib_compat of a release without one" "$(is "$(SDK_VERSION=10.15 lib lib_compat libexpat.1)" 7)"
+mkdir -p "$T/ex/a"; : > "$T/ex/a/one.h"; : > "$T/ex/two.h"
+check "existing_paths keeps the order and leaves out what is missing" "$(is "$(lib existing_paths "$T/ex" two.h a/no.h a/one.h)" "two.h a/one.h")"
+check "framework_archs of a framework of every release" "$(is "$(TBD_ARCHS="x86_64 arm64" lib framework_archs CoreFoundation)" "x86_64 arm64")"
+check "framework_archs of a framework that is newer than the release" "$(is "$(SDK_VERSION=10.15 TBD_ARCHS=x86_64 lib framework_archs UniformTypeIdentifiers)" "")"
+check "  and of the first release that has it" "$(is "$(SDK_VERSION=11.3 TBD_ARCHS="x86_64 arm64" lib framework_archs UniformTypeIdentifiers)" "x86_64 arm64")"
+check "framework_archs of a framework without a line fails" "$(TBD_ARCHS=x86_64 lib framework_archs NoSuch >/dev/null 2>&1 && echo no || echo ok)"
+printf '# head\n_x - doc\n_y 10.15 doc\n_z 11.0 webkit\n' > "$T/rel.txt"
+check "release_symbols of column 2" "$(is "$(SDK_VERSION=10.15 lib release_symbols "$T/rel.txt" 2 | tr '\n' ' ')" "_x _y ")"
 check "lib_field reads the install name" "$(is "$(lib lib_field libz.1 2)" /usr/lib/libz.1.dylib)"
 
 printf '# head\n_a   # source\n\n  _b\n# _c\n' > "$T/syms.txt"
@@ -53,9 +66,10 @@ for bad in '_a' '_a ppc' '_a all 10.13 x' '_a x86_64,ppc' '_a all,arm64'; do
   printf '%s\n' "$bad" > "$T/badarch.txt"
   check "syms_by_arch refuses the line '$bad'" "$(lib syms_by_arch "$T/badarch.txt" >/dev/null 2>&1 && echo no || echo ok)"
 done
-printf '# head\n_a func 10.0 p/a\n_b data 26.0 p/b gnustep-gui\n_c func - p/c\n_d func 14.4 p/d\n_e data 14.3.1 p/e\n' > "$T/doc.txt"
-check "doc_symbols leaves out the symbols of later releases" "$(is "$(SDK_VERSION=14.3 lib doc_symbols "$T/doc.txt" | tr '\n' ' ')" "_a _c ")"
-check "doc_symbols of 26.5" "$(is "$(lib doc_symbols "$T/doc.txt" | tr '\n' ' ')" "_a _b _c _d _e ")"
+printf '# head\n_a func 10.0 p/a\n_b data 26.0 p/b gnustep-gui\n_c func - p/c\n_d func 14.4 p/d\n_e data 14.3.1 p/e\n_f data 10.15.6 p/f\n' > "$T/doc.txt"
+check "doc_symbols leaves out the symbols of later releases" "$(is "$(SDK_VERSION=14.3 lib doc_symbols "$T/doc.txt" | tr '\n' ' ')" "_a _c _e _f ")"
+check "  a release counts with its point releases" "$(is "$(SDK_VERSION=10.15 lib doc_symbols "$T/doc.txt" | tr '\n' ' ')" "_a _c _f ")"
+check "doc_symbols of 26.5" "$(is "$(lib doc_symbols "$T/doc.txt" | tr '\n' ' ')" "_a _b _c _d _e _f ")"
 printf '_a func\n' > "$T/baddoc.txt"
 check "doc_symbols refuses a short line" "$(lib doc_symbols "$T/baddoc.txt" >/dev/null 2>&1 && echo no || echo ok)"
 printf '_a func x.1 p/a\n' > "$T/baddoc.txt"
@@ -150,8 +164,8 @@ check "a single release is a list of one" "$(is "$(lib expand_macos_list 14.3 fu
 check "all with --core: every release is core" "$(is "$(lib expand_macos_list all core | cut -d' ' -f2 | sort -u)" core)"
 check "all: core for the releases without a full SDK, else full" "$(is "$(lib expand_macos_list all full | tr '\n' ' ')" "10.9 core 10.10 core 10.11 core 10.12 core 10.13 core 10.14 core 10.15 core 11.3 core 12.3 core 13.3 core 14.3 full 15.5 full 26.0 full 26.5 full ")"
 check "all has every release of data/releases.txt" "$(is "$(lib expand_macos_list all full | wc -l | tr -d ' ')" "$(lib releases | wc -l | tr -d ' ')")"
-check "a named release without a full SDK fails (2)" "$(lib expand_macos_list 14.3,13.3 full >/dev/null 2>&1; [ $? = 2 ] && echo ok || echo no)"
-check "  but not with --core" "$(is "$(lib expand_macos_list 14.3,13.3 core | wc -l | tr -d ' ')" 2)"
+check "a named release without a full SDK fails (2)" "$(lib expand_macos_list 14.3,10.13 full >/dev/null 2>&1; [ $? = 2 ] && echo ok || echo no)"
+check "  but not with --core" "$(is "$(lib expand_macos_list 14.3,10.13 core | wc -l | tr -d ' ')" 2)"
 check "an unknown release fails (1)" "$(lib expand_macos_list 14.3,9.9 core >/dev/null 2>&1; [ $? = 1 ] && echo ok || echo no)"
 for bad in "" "," "14.3," ",14.3" 14.3,,26.5 "14.3 26.5" x 14.3,x ALL 14; do
   check "the list '$bad' is refused (2)" "$(lib expand_macos_list "$bad" full >/dev/null 2>&1; [ $? = 2 ] && echo ok || echo no)"

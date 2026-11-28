@@ -16,6 +16,7 @@ hides), but the headers of the SDK include them (mach/vm_statistics.h, mach/mach
 Then the definitions of ISO C99 (7.16, 7.15, 5.2.4.2.2) are supplied in a directory of their own."""
 import atexit
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -98,6 +99,70 @@ def target_args(clang, arch):
 
 # the architectures of the symbol lists ("ARCH SYMBOL" lines)
 ARCHS = tuple(os.environ.get("OPEN_SDK_ARCHS", "x86_64 arm64").split())
+
+
+def release_key(version):
+    """(major, minor) of a macOS version such as "10.15" or "10.15.4": a release counts with its
+    point releases (the manifest of macOS 10.15 has the tags of 10.15.6).  10.16 is 11.0 (Clang 12 and
+    later write it so)."""
+    v = tuple(int(x) for x in (version.split(".") + ["0"])[:2])
+    return (11, 0) if v == (10, 16) else v
+
+
+# A top-level node of clang's text AST dump ("|-FunctionDecl 0x..." or "`-VarDecl 0x...") and an
+# availability attribute directly below one ("| `-AvailabilityAttr 0x... <range> [Inherited] [Implicit]
+# macos 11.0 ...").
+_TEXT_TOP = re.compile(r"[|`]-[A-Za-z]")
+_TEXT_AVAIL = re.compile(r"[| ] [|`]-AvailabilityAttr 0x[0-9a-f]+ ")
+
+
+def _skip_range(s):
+    """S without the source range at its start ("<col:35, col:69>", "<<invalid sloc>>",
+    "<<scratch space>:2:1, col:5>": the angle brackets nest)."""
+    if not s.startswith("<"):
+        return s
+    depth = 0
+    for i, c in enumerate(s):
+        depth += {"<": 1, ">": -1}.get(c, 0)
+        if depth == 0:
+            return s[i + 1:]
+    return ""
+
+
+def macos_introduced(text_dump):
+    """The macOS release that each top-level node of a text AST dump (clang -Xclang -ast-dump) is
+    introduced in by its availability attribute, as release_key, in the order of the nodes
+    (None: no such attribute).  The JSON dump of Clang before 22 does not have the arguments of an
+    attribute; the text dump of the same command line has the same nodes in the same order."""
+    res = []
+    for line in text_dump.splitlines():
+        if _TEXT_TOP.match(line):
+            res.append(None)
+        elif res and _TEXT_AVAIL.match(line):
+            words = _skip_range(line[_TEXT_AVAIL.match(line).end():]).split()
+            while words and words[0] in ("Inherited", "Implicit"):
+                words.pop(0)
+            if len(words) >= 2 and words[0] in ("macos", "macosx") and re.match(r"\d+(\.\d+)*$", words[1]) \
+                    and words[1] != "0":
+                res[-1] = release_key(words[1])
+    return res
+
+
+def newer_than_release(clang, cmd, nodes, release):
+    """For every top-level node of the JSON dump NODES of clang's command line CMD (without the
+    -ast-dump option): is it introduced in a macOS release after RELEASE (its availability
+    attribute)?  Such a declaration came into a header of an older release from a newer source
+    (a fixed tag, an added patch); the release does not have it."""
+    r = subprocess.run([clang] + cmd + ["-fno-color-diagnostics", "-Xclang", "-ast-dump"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("clang_scan.py: the text AST dump failed:\n%s" % r.stderr[:3000])
+    intro = macos_introduced(r.stdout)
+    if len(intro) != len(nodes):
+        raise SystemExit("clang_scan.py: the text AST dump has %d top-level nodes, the JSON dump %d"
+                         % (len(intro), len(nodes)))
+    rel = release_key(release)
+    return [v is not None and v > rel for v in intro]
 
 
 def exported_name(n):

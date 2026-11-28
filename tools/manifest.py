@@ -28,7 +28,10 @@ generator itself never runs it.
       projects that the core SDK uses; --omit PROJECT leaves one out; --earlier TAG reads release.json of
       an earlier point release; --first PROJECT=TAG gives the first published tag of a project that the
       release has no tag of (newer than the release); --add PROJECT adds a project of release.json or of a
-      page (libstdcxx).  The origin of a tag is release, devtools, earlier, page, first or fixed.
+      page (libstdcxx); --pin PROJECT=TAG takes TAG instead of the tag of release.json, for a project whose tag
+      of the release lacks a file that the SDK needs (mDNSResponder of macOS 13.3 has no dns_sd.h: the tag of
+      13.2; docs/SOURCES.md says why).  The origin of a tag is release, devtools, earlier, page, first, fixed
+      or pinned.
   manifest.py --check VERSION
       Ask git ls-remote again and report every tag (xz too) that no longer
       points to the commit of the manifest.
@@ -144,8 +147,9 @@ def read_release_tags(tag):
 
 
 def cmd_new(version, base, release_json, out, tag=None, pages=(), devtools=None, core=False, add=(), earlier=(), omit=(),
-            first=()):
+            first=(), pin=()):
     first = dict(f.split("=", 1) for f in first)
+    pin = dict(f.split("=", 1) for f in pin)
     base = base or newest_manifest()
     sqlite, xz = read_manifest(base)[1], read_manifest_xz(base)
     if sqlite is None or xz is None:
@@ -168,7 +172,7 @@ def cmd_new(version, base, release_json, out, tag=None, pages=(), devtools=None,
     base_tags = {row[0]: row[1] for row in read_projects(base)}
     dev = read_page(devtools) if devtools else {}
     # where a tag comes from, tried in this order (the origin column of the manifest)
-    sources = ([("release", rel), ("devtools", {n: dev[n] for n in ("cctools", "developer_cmds") if n in dev})]
+    sources = ([("pinned", pin), ("release", rel), ("devtools", {n: dev[n] for n in ("cctools", "developer_cmds") if n in dev})]
                + [("earlier", read_release_tags(n)) for n in earlier]
                + [("page", read_page(n)) for n in pages]
                + [("first", first), ("fixed", base_tags)])
@@ -190,7 +194,9 @@ def cmd_new(version, base, release_json, out, tag=None, pages=(), devtools=None,
             % (tag or macos_dir(version), devtools or "-"),
             "# opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) %s; fixed: in none of them,"
             % (" ".join(pages) or "-"),
-            "# the last published tag (the tag of the macOS 11.3 manifest); earlier: release.json of the earlier point release(s) %s." % (" ".join(earlier) or "-"),
+            "# the last published tag (the tag of the base manifest %s); earlier: release.json of the earlier releases %s."
+            % (os.path.basename(base), " ".join(earlier) or "-"),
+            ] + (["# pinned: chosen instead of the tag of release.json (docs/SOURCES.md says why)."] if pin else []) + [
             "# <project> <tag> <commit> <origin>"]
     for (name, tag, origin), commit in zip(rows, commits):
         text.append("%s %s %s %s" % (name, tag, commit, origin))
@@ -241,6 +247,7 @@ def main(argv):
     p.add_argument("--earlier", action="append", default=[], help="a tag of an earlier point release (release.json is read), repeatable")
     p.add_argument("--omit", action="append", default=[], help="a project that the release does not have (libplatform before 10.12)")
     p.add_argument("--first", action="append", default=[], metavar="PROJECT=TAG", help="the first published tag of a project that the release has no tag of (origin first: newer than the release)")
+    p.add_argument("--pin", action="append", default=[], metavar="PROJECT=TAG", help="TAG instead of the tag of release.json (origin pinned)")
     p.add_argument("--core", action="store_true", help="only the projects of the core SDK")
     p.add_argument("--add", action="append", default=[], help="a project to add (libstdcxx)")
     p.add_argument("--tag", help="the tag of distribution-macOS (default macos-VERSION without the dot)")
@@ -249,7 +256,7 @@ def main(argv):
     global PAGE_DIR
     PAGE_DIR = a.page_dir
     if a.mode == "new":
-        cmd_new(a.version, a.base, a.release_json, a.out, a.tag, a.page, a.devtools, a.core, a.add, a.earlier, a.omit, a.first)
+        cmd_new(a.version, a.base, a.release_json, a.out, a.tag, a.page, a.devtools, a.core, a.add, a.earlier, a.omit, a.first, a.pin)
     elif a.mode == "check":
         return cmd_check(a.version)
     else:

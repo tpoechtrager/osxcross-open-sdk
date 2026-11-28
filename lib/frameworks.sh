@@ -13,12 +13,30 @@
 # OpenDirectory, AVFoundation, CoreMedia, ImageIO, Vision, MetalKit: only the .tbd, with the symbols of
 # Apple's documentation (fw_doc).
 # ---------------------------------------------------------------------------
+# framework_archs NAME: the architectures of the framework NAME in the release (data/frameworks.txt):
+# those of TBD_ARCHS that it has; nothing if it is newer than the release
+framework_archs() {
+  local first archs a r=
+  first=$(data_lines "$DATA/frameworks.txt" | awk -v n="$1" '$1 == n { print $2 }')
+  archs=$(data_lines "$DATA/frameworks.txt" | awk -v n="$1" '$1 == n { print $3 }')
+  [ -n "$first" ] && [ -n "$archs" ] || die "data/frameworks.txt has no line for $1"
+  if [ "$first" != - ] && version_lt "$SDK_VERSION" "$first"; then return 0; fi
+  for a in $TBD_ARCHS; do
+    case ,$archs, in *,all,*|*,"$a",*) r="$r${r:+ }$a";; esac
+  done
+  echo "$r"
+}
+
 # fw_tbd NAME HEADER... (a framework of data/libraries.txt; headers relative to Headers/):
 # the symbols that HEADERs declare, without those of data/symbols/NAME-exclude.txt, and
 # with those of data/symbols/NAME-extra.txt and, if there is a list, those of data/symbols/doc/NAME.txt
 fw_tbd() {
   local name=$1; shift
-  local args="" h; for h in "$@"; do args="$args $name/$h"; done
+  local args="" h archs
+  archs=$(framework_archs "$name")
+  [ -n "$archs" ] || die "data/frameworks.txt: $name is newer than macOS $SDK_VERSION, but its headers are in the sources of the release"
+  local TBD_ARCHS=$archs   # (the architectures of the framework, for the functions below)
+  for h in "$@"; do args="$args $name/$h"; done
   # shellcheck disable=SC2086
   header_syms "$STAGE_WORK/fw-$name.syms" "-F$STAGE_FW" $args
   if [ -f "$DATA/symbols/$name-exclude.txt" ]; then
@@ -43,10 +61,16 @@ fw_tbd() {
 # only the .tbd (a framework of data/libraries.txt), a link stub for programs that
 # declare what they use themselves: the symbols of data/symbols/doc/NAME.txt (made
 # by tools/doc_symbols.py from Apple's documentation; none for Carbon) that came with
-# macOS SDK_VERSION or earlier, and those of data/symbols/NAME-extra.txt
+# macOS SDK_VERSION or earlier, and those of data/symbols/NAME-extra.txt.  Nothing for a
+# framework that is newer than the release (data/frameworks.txt).
 fw_doc() {
-  local name=$1; shift
-  rm -rf "$STAGE_FW/$name.framework"; mkdir -p "$STAGE_FW/$name.framework"
+  local name=$1 archs; shift
+  archs=$(framework_archs "$name")
+  rm -rf "$STAGE_FW/$name.framework"
+  [ -n "$archs" ] || return 0
+  local TBD_ARCHS=$archs   # (the architectures of the framework, for the functions below)
+  echo "$name"
+  mkdir -p "$STAGE_FW/$name.framework"
   : > "$STAGE_WORK/fw-$name.list"
   if [ -f "$DATA/symbols/doc/$name.txt" ]; then
     doc_symbols "$DATA/symbols/doc/$name.txt" > "$STAGE_WORK/fw-$name.list" ||
@@ -94,14 +118,21 @@ iokit_families() {
     run_unifdef -UKERNEL -o "$H/storage/$h.h" "$SRC/IOBDStorageFamily/$h.h"
   done
   # IOHIDFamily: the phases "Copy IOKit HID" and "Copy IOKit HIDSystem" of the target InstallHeaders
-  cp "$SRC"/IOHIDFamily/IOHIDFamily/{IOHIDDeviceKeys,IOHIDDeviceTypes,IOHIDEventServiceKeys,IOHIDEventServiceTypes,IOHIDKeys,IOHIDProperties,IOHIDUsageTables}.h \
-     "$SRC/IOHIDFamily/IOHIDLib/IOHIDLibObsolete.h" "$H/hid/"
+  # (IOHIDDeviceKeys.h, IOHIDDeviceTypes.h, IOHIDEventServiceKeys.h and IOHIDEventServiceTypes.h:
+  # IOHIDFamily of macOS 10.15 and later)
+  cp "$SRC"/IOHIDFamily/IOHIDFamily/{IOHIDKeys,IOHIDProperties,IOHIDUsageTables}.h "$SRC/IOHIDFamily/IOHIDLib/IOHIDLibObsolete.h" "$H/hid/"
+  for h in IOHIDDeviceKeys IOHIDDeviceTypes IOHIDEventServiceKeys IOHIDEventServiceTypes; do
+    copy_optional "$SRC/IOHIDFamily/IOHIDFamily/$h.h" "$H/hid/"
+  done
   cp "$SRC"/IOHIDFamily/IOHIDSystem/IOKit/hidsystem/{IOHIDParameter,IOHIDShared,IOHIDTypes,IOLLEvent,ev_keymap}.h "$H/hidsystem/"
   # IOKitUser: the phases "Copy HID Headers", "Copy HIDSystem Headers" and "Copy Files B" of the target IOKit
   cp "$SRC"/IOKitUser/hid.subproj/{IOHIDBase,IOHIDDevice,IOHIDDevicePlugIn,IOHIDElement,IOHIDLib,IOHIDManager,IOHIDQueue,IOHIDTransaction,IOHIDValue}.h "$H/hid/"
   # hidsystem/IOHIDEventSystemClient.h and IOHIDServiceClient.h are not installed: IOKitUser builds their functions
   # from hid.subproj/IOHIDEventSystemClient.c and IOHIDServiceClient.c, which are empty in the open source releases
-  cp "$SRC"/IOKitUser/hidsystem.subproj/{IOHIDLib,IOHIDUserDevice,event_status_driver}.h "$H/hidsystem/"
+  # (hidsystem.subproj/IOHIDUserDevice.h: IOKitUser of macOS 10.15 and later; before, the header is in
+  # hid.subproj and a phase "Copy HID Private Headers" installs it)
+  cp "$SRC"/IOKitUser/hidsystem.subproj/{IOHIDLib,event_status_driver}.h "$H/hidsystem/"
+  copy_optional "$SRC/IOKitUser/hidsystem.subproj/IOHIDUserDevice.h" "$H/hidsystem/"
   cp "$SRC/IOKitUser/graphics.subproj/IOGraphicsLib.h" "$H/graphics/"
   # IOGraphics: the copy phases of the targets IOGraphics Headers and IONDRVSupport Headers
   cp "$SRC"/IOGraphics/IOGraphicsFamily/IOKit/graphics/{IOAccelClientConnect,IOAccelSurfaceConnect,IOAccelTypes,IOFramebufferShared,IOGraphicsEngine,IOGraphicsInterface,IOGraphicsInterfaceTypes,IOGraphicsTypes}.h "$H/graphics/"
@@ -181,7 +212,10 @@ step_frameworks() {
   echo "IOKit"
   H=$STAGE_FW/IOKit.framework/Headers; rm -rf "$STAGE_FW/IOKit.framework"; mkdir -p "$H/ps" "$H/pwr_mgt"
   local fl; fl=$(python3 -I "$HELPERS/xnu_headers.py" "$SRC/xnu" --print-flags)
+  # (the headers that the xnu of the release has: IOMapTypes.h is newer than macOS 10.15, IORPC.h and
+  # IOUserServer.h than 10.14)
   for h in IOBSD IODataQueueShared IOKitKeys IOKitServer IOMapTypes IOMessage IOReturn IORPC IOSharedLock IOTypes IOUserServer OSMessageNotification; do
+    [ -f "$SRC/xnu/iokit/IOKit/$h.h" ] || continue
     # shellcheck disable=SC2086
     run_unifdef $fl -o "$H/$h.h" "$SRC/xnu/iokit/IOKit/$h.h"
   done
@@ -191,7 +225,9 @@ step_frameworks() {
   done
   cp "$SRC"/IOKitUser/{IOCFBundle,IOCFPlugIn,IOCFSerialize,IOCFURLAccess,IOCFUnserialize,IODataQueueClient,IOKitLib,iokitmig}.h "$H/"
   cp "$SRC"/IOKitUser/ps.subproj/{IOPowerSources,IOPSKeys,IOUPSPlugIn}.h "$H/ps/"
-  cp "$SRC"/IOKitUser/pwr_mgt.subproj/{IOPMLib,IOPMKeys,IOPMAssertionCategories}.h "$H/pwr_mgt/"
+  cp "$SRC"/IOKitUser/pwr_mgt.subproj/{IOPMLib,IOPMKeys}.h "$H/pwr_mgt/"
+  # (IOPMLib.h includes it where the tag has it)
+  copy_optional "$SRC/IOKitUser/pwr_mgt.subproj/IOPMAssertionCategories.h" "$H/pwr_mgt/"
   iokit_families "$H"
   # iokitmig.h (a MIG interface) includes iokitmig_c.h, which MIG makes while IOKit is built
   # and which is not in the sources: it is copied above but not scanned for symbols.
@@ -224,7 +260,12 @@ step_frameworks() {
     install_own_file usr/include/libDER/DERItem.h
   fi
   H=$STAGE_FW/Security.framework/Headers; rm -rf "$STAGE_FW/Security.framework"; mkdir -p "$H"
-  python3 -I "$HELPERS/security_headers.py" "$SRC/Security/header_symlinks" "$H"
+  python3 -I "$HELPERS/security_headers.py" "$SRC/Security" "$H"
+  # the deprecation macros of the legacy form that a header names and the availability headers lack
+  # (CMSDecoder.h of macOS 10.14: helpers/legacy_availability.py)
+  for h in $(python3 -I "$HELPERS/legacy_availability.py" "$STAGE_INC" "$H"/*.h); do
+    add_notice "$h" "the deprecation macros that AvailabilityInternalLegacy.h lacks defined before the first include"
+  done
   # SecProtocolOptions.h and SecProtocolMetadata.h include each other before they declare
   # their type, so clang reports an error in C if SecProtocolMetadata.h comes first: the
   # scan names SecProtocolOptions.h first.
@@ -254,7 +295,6 @@ step_frameworks() {
   local fw
   for fw in Foundation CoreGraphics AppKit CoreText CoreVideo QuartzCore Metal CoreAudio AudioToolbox ApplicationServices \
     Carbon WebKit UniformTypeIdentifiers OpenDirectory AVFoundation CoreMedia ImageIO Vision MetalKit; do
-    echo "$fw"
     fw_doc "$fw"
   done
 

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -39,6 +40,11 @@ def load(name, where=None):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def version_lt(a, b):
+    """lib/common.sh version_lt"""
+    return [int(x) for x in a.split(".")] < [int(x) for x in b.split(".")]
 
 
 class Tmp(unittest.TestCase):
@@ -105,6 +111,17 @@ class MkTbd(Tmp):
         run("write_tbd.py", a, "/usr/lib/libx.dylib", "1", syms, "--compat", "1")
         run("write_tbd.py", b, "/usr/lib/libx.dylib", "1", syms, "--compat", "1")
         self.assertEqual(read(a), read(b))
+
+    def test_architectures_of_the_option(self):
+        # --archs: only those architectures, the lines of others are ignored
+        syms = self.write("s", "i386 _old\nx86_64 _a\narm64 _a\n")
+        out = self.path("o.tbd")
+        rc, _, err = run("write_tbd.py", out, "/usr/lib/libx.dylib", "1", syms, "--compat", "1", "--archs", "x86_64")
+        self.assertEqual(rc, 0, err)
+        t = read(out)
+        self.assertIn("targets:         [ x86_64-macos ]", t)
+        self.assertNotIn("_old", t)
+        self.assertNotIn("arm64", t)
 
 
 class Scrub(Tmp):
@@ -417,16 +434,46 @@ class MakeLicenses(Tmp):
 
 class SecurityHeaders(Tmp):
     def test_follows_the_includes(self):
-        self.write("hs/Security/Security.h", "#include <Security/A.h>\n")
-        self.write("hs/Security/A.h", "#include <Security/B.h>\n#include <Security/Missing.h>\n")
-        self.write("hs/Security/B.h", "generic\n")
-        self.write("hs/macOS/Security/B.h", "macOS\n")
-        self.write("hs/Security/Unused.h", "\n")
+        self.write("sec/header_symlinks/Security/Security.h", "#include <Security/A.h>\n")
+        self.write("sec/header_symlinks/Security/A.h", "#include <Security/B.h>\n#include <Security/Missing.h>\n")
+        self.write("sec/header_symlinks/Security/B.h", "generic\n")
+        self.write("sec/header_symlinks/macOS/Security/B.h", "macOS\n")
+        self.write("sec/header_symlinks/Security/Unused.h", "\n")
         os.makedirs(self.path("dest"))
-        rc, _, err = run("security_headers.py", self.path("hs"), self.path("dest"))
+        rc, _, err = run("security_headers.py", self.path("sec"), self.path("dest"))
         self.assertEqual(rc, 0, err)
         self.assertEqual(sorted(os.listdir(self.path("dest"))), ["A.h", "B.h", "Security.h"])
         self.assertEqual(read(self.path("dest/B.h")), "macOS\n")
+
+    def test_public_headers_of_the_xcode_project(self):
+        # a tag without header_symlinks: the Public headers of the target Security_osx
+        self.write("sec/header_symlinks/README.txt", "\n")
+        self.write("sec/base/Security.h", "#include <Security/A.h>\n#include <Security/P.h>\n#include <Security/I.h>\n")
+        self.write("sec/lib/A.h", "\n")
+        self.write("sec/lib/P.h", "\n")
+        self.write("sec/lib/I.h", "\n")
+        self.write("sec/Security.xcodeproj/project.pbxproj", """// !$*UTF8*$!
+{
+\tobjects = {
+\t\tR /* root */ = {isa = PBXGroup; children = (G1, G2, ); sourceTree = "<group>"; };
+\t\tG1 = {isa = PBXGroup; children = (F1, ); path = base; sourceTree = "<group>"; };
+\t\tG2 = {isa = PBXGroup; children = (F2, F3, ); name = "lib files"; path = lib; sourceTree = "<group>"; };
+\t\tF1 /* Security.h */ = {isa = PBXFileReference; path = Security.h; sourceTree = "<group>"; };
+\t\tF2 = {isa = PBXFileReference; name = A.h; path = A.h; sourceTree = "<group>"; };
+\t\tF3 = {isa = PBXFileReference; path = lib/P.h; sourceTree = SOURCE_ROOT; };
+\t\tB1 = {isa = PBXBuildFile; fileRef = F1; settings = {ATTRIBUTES = (Public, ); }; };
+\t\tB2 = {isa = PBXBuildFile; fileRef = F2; settings = {ATTRIBUTES = (Public, ); }; };
+\t\tB3 = {isa = PBXBuildFile; fileRef = F3; settings = {ATTRIBUTES = (Private, ); }; };
+\t\tH1 = {isa = PBXHeadersBuildPhase; files = (B1, B2, B3, ); };
+\t\tT1 = {isa = PBXNativeTarget; buildPhases = (H1, ); name = Security_osx; };
+\t\tT2 = {isa = PBXNativeTarget; buildPhases = (); name = Security_ios; };
+\t};
+}
+""")
+        os.makedirs(self.path("dest"))
+        rc, _, err = run("security_headers.py", self.path("sec"), self.path("dest"))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(sorted(os.listdir(self.path("dest"))), ["A.h", "Security.h"])
 
 
 class GenSymbols(Tmp):
@@ -507,6 +554,22 @@ class CheckLibraries(Tmp):
         # every library of the table has a check
         names = set(data_files.read_libraries(os.path.join(DATA, "libraries.txt")))
         self.assertTrue(set(m.CHECKS) <= names)
+
+    def test_values_of_a_release(self):
+        m = load("check_libraries", TOOLS)
+        self.assertEqual(m.tag_number("58286.270.3.0.1"), "58286")
+        self.assertEqual(m.tag_number("1356.100.2.0.1"), "1356.100.2")
+        # the versions of data/library-versions.txt for the release, tag: from its manifest
+        self.write("src/zlib/zlib.xcconfig", "DYLIB_CURRENT_VERSION = 1.2.11\nDYLIB_COMPATIBILITY_VERSION = 1\n")
+        self.write("src/libffi/libffi.xcodeproj/project.pbxproj", "PRODUCT_NAME = ffi;\n")
+        res = m.check(self.path("src"), "10.14")
+        self.assertFalse([r for r in res if r.startswith(("libz.1:", "libffi:"))], res)
+        res = m.check(self.path("src"), "26.5")
+        self.assertTrue([r for r in res if r.startswith("libz.1:")])
+        # a release with only the core SDK: only the libraries of the core SDK
+        res = m.check(self.path("src"), "10.13")
+        self.assertFalse([r for r in res if r.split(":")[0] not in m.CORE], res)
+        self.assertEqual(m.check(self.path("src"), "9.9"), ["unknown release 9.9 (data/releases.txt)"])
 
 
 class DocSymbols(Tmp):
@@ -709,7 +772,7 @@ class DataFiles(unittest.TestCase):
                     continue
                 self.assertEqual(len(f), 4, l)
                 self.assertRegex(f[2], r"^[0-9a-f]{40}$", l)
-                self.assertIn(f[3], ("release", "fixed", "devtools", "page", "earlier", "first"))
+                self.assertIn(f[3], ("release", "fixed", "devtools", "page", "earlier", "first", "pinned"))
                 self.assertTrue(f[1].startswith(f[0] + "-"), l)
                 names.append(f[0])
             self.assertEqual(len(names), len(set(names)), n)
@@ -774,6 +837,31 @@ class DataFiles(unittest.TestCase):
             self.assertRegex(build, r"^([0-9]{2}[A-Z][0-9]+[a-z]?)?$", v)
         for v, c in llvm.items():
             self.assertRegex(c, r"^[0-9a-f]{40}$")
+
+    def test_library_versions(self):
+        libs = data_files.read_libraries(os.path.join(DATA, "libraries.txt"))
+        rels = {r[0] for r in data_files.read_releases(os.path.join(DATA, "releases.txt"))}
+        for (name, rel), (cur, compat, src) in data_files.read_library_versions(
+                os.path.join(DATA, "library-versions.txt")).items():
+            self.assertIn(name, libs)
+            self.assertIn(rel, rels)
+            self.assertTrue(src, name)
+        self.assertEqual(data_files.library_values(DATA, "libz.1", "10.15"), ("/usr/lib/libz.1.dylib", "1.2.11", "1"))
+        self.assertEqual(data_files.library_values(DATA, "libz.1", "26.5")[1], libs["libz.1"][1])
+
+    def test_frameworks_table(self):
+        # every framework of data/libraries.txt has a line, the frameworks with headers or own code of the step
+        # (lib/frameworks.sh does not ask the table whether to make them) are older than every release
+        libs = data_files.read_libraries(os.path.join(DATA, "libraries.txt"))
+        fws = {w[0]: w[1:] for w in data_files.lines(os.path.join(DATA, "frameworks.txt"))}
+        self.assertEqual(set(fws), {n for n, v in libs.items() if v[0].startswith("/System/Library/Frameworks/")})
+        oldest = data_files.read_releases(os.path.join(DATA, "releases.txt"))[0][0]
+        for n in ("CoreFoundation", "IOKit", "DiskArbitration", "Security", "SystemConfiguration", "OpenGL",
+                  "CoreServices", "Cocoa"):
+            self.assertTrue(fws[n][0] == "-" or not version_lt(oldest, fws[n][0]), n)
+        for n, (first, archs) in fws.items():
+            self.assertRegex(first, r"^(-|\d+\.\d+)$", n)
+            self.assertTrue(archs == "all" or set(archs.split(",")) <= {"i386", "x86_64", "arm64"}, n)
 
     def test_libraries_table(self):
         names = set()
@@ -872,6 +960,79 @@ class DataFiles(unittest.TestCase):
             for fn in files:
                 have.add(os.path.relpath(os.path.join(root, fn), os.path.join(DATA, "headers")))
         self.assertEqual(copied, have)
+
+
+class Availability(Tmp):
+    TEXT = """TranslationUnitDecl 0x1 <<invalid sloc>> <invalid sloc>
+|-TypedefDecl 0x2 <<invalid sloc>> <invalid sloc> implicit __int128_t '__int128'
+| `-BuiltinType 0x3 '__int128'
+|-FunctionDecl 0x4 <a.h:1:1, col:71> col:12 f 'int (void)' extern
+| `-AvailabilityAttr 0x5 <col:35, col:69> macos 11.0 0 0 "" "" 0
+|-FunctionDecl 0x6 prev 0x4 <line:2:1, col:18> col:12 f 'int (void)' extern
+| `-AvailabilityAttr 0x7 <line:1:35, col:69> Inherited macos 11.0 0 0 "" "" 0
+|-VarDecl 0x8 <<scratch space>:2:1, col:12> col:12 g 'int' extern
+| `-AvailabilityAttr 0x9 <<scratch space>:3:30, col:62> macosx 10.4 0 0 "" "" 0
+|-ObjCInterfaceDecl 0xa <line:7:55, line:8:2> line:7:66 Bar
+| `-AvailabilityAttr 0xb <col:16, col:51> macos 10.16 0 0 "" "" 0
+`-FunctionDecl 0xc <line:9:1, col:110> col:5 h 'int (void)'
+  |-AvailabilityAttr 0xd <col:28, col:59> ios 5.0 0 0 "" "" 0
+  `-AvailabilityAttr 0xe <col:78, col:108> macos 0 0 0 Unavailable "" "" 0
+"""
+
+    def test_text_dump(self):
+        m = load("clang_scan")
+        self.assertEqual(m.macos_introduced(self.TEXT), [None, (11, 0), (11, 0), (10, 4), (11, 0), None])
+
+    def test_release_key(self):
+        m = load("clang_scan")
+        self.assertEqual(m.release_key("10.15.4"), (10, 15))
+        self.assertEqual(m.release_key("10.16"), (11, 0))
+        self.assertEqual(m.release_key("26"), (26, 0))
+        # a release counts with its point releases
+        self.assertFalse(m.release_key("10.15.6") > m.release_key("10.15"))
+
+    def test_header_scan_leaves_out_later_declarations(self):
+        clang = shutil.which("clang")
+        if not clang:
+            self.skipTest("no clang")
+        sdk = self.path("sdk")
+        self.write("sdk/usr/include/x.h", "int old_f(void) __attribute__((availability(macos,introduced=10.9)));\n"
+                   "int new_f(void) __attribute__((availability(macos,introduced=11.0)));\nint plain_f(void);\n"
+                   "extern int new_v __attribute__((availability(macosx,introduced=10.16)));\n")
+        out = self.path("out")
+        rc, _, err = run("header_syms.py", sdk, clang, out, "--archs", "x86_64", "--macos", "10.15", "x.h")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(read(out), "x86_64 _old_f\nx86_64 _plain_f\n")
+        rc, _, err = run("header_syms.py", sdk, clang, out, "--archs", "x86_64", "--macos", "11.3", "x.h")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(read(out), "x86_64 _new_f\nx86_64 _new_v\nx86_64 _old_f\nx86_64 _plain_f\n")
+
+
+class LegacyAvailability(Tmp):
+    def test_defines_only_what_is_missing(self):
+        inc = self.path("inc")
+        self.write("inc/AvailabilityInternalLegacy.h",
+                   "#define __AVAILABILITY_INTERNAL__MAC_10_5_DEP__MAC_10_12_MSG(_msg) x\n")
+        h = self.write("h/a.h", "/* c */\n#include <b.h>\n"
+                       "int f(void) __OSX_AVAILABLE_BUT_DEPRECATED_MSG(__MAC_10_5, __MAC_10_12, __IPHONE_NA, __IPHONE_NA, \"x\");\n"
+                       "int g(void) __OSX_AVAILABLE_BUT_DEPRECATED_MSG(__MAC_10_5, __MAC_10_13, __IPHONE_NA, __IPHONE_NA,\n"
+                       "  \"y\");\nint k(void) __OSX_AVAILABLE_BUT_DEPRECATED(__MAC_10_0, __MAC_10_14_4, __IPHONE_NA, __IPHONE_NA);\n")
+        same = self.write("h/b.h", "#include <c.h>\nint z(void);\n")
+        rc, out, err = run("legacy_availability.py", inc, h, same)
+        self.assertEqual((rc, out.split()), (0, [h]), err)
+        t = read(h)
+        self.assertTrue(t.startswith("/* c */\n#ifndef __AVAILABILITY_INTERNAL__MAC_10_0_DEP__MAC_10_14_4\n"
+                                     "#define __AVAILABILITY_INTERNAL__MAC_10_0_DEP__MAC_10_14_4 "
+                                     "__attribute__((availability(macosx,introduced=10.0,deprecated=10.14.4)))\n#endif\n"
+                                     "#ifndef __AVAILABILITY_INTERNAL__MAC_10_5_DEP__MAC_10_13_MSG\n"
+                                     "#define __AVAILABILITY_INTERNAL__MAC_10_5_DEP__MAC_10_13_MSG(_msg) "
+                                     "__attribute__((availability(macosx,introduced=10.5,deprecated=10.13,message=_msg)))\n"
+                                     "#endif\n#include <b.h>\n"), t)
+        self.assertNotIn("DEP__MAC_10_12_MSG\n#define", t)
+        self.assertEqual(read(same), "#include <c.h>\nint z(void);\n")
+        # again: nothing is added twice
+        rc, out, err = run("legacy_availability.py", inc, h)
+        self.assertEqual((rc, out), (0, ""), err)
 
 
 if __name__ == "__main__":

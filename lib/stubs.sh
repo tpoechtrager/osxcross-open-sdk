@@ -100,11 +100,14 @@ stubs_launchd() {
 # own xpc/xpc.h (data/headers, full SDK) declares what Apple's documentation
 # and WebKit's XPCSPI.h name; data/symbols/libsystem-xpc.txt gives the
 # source of every symbol, and the declarations of the header must be
-# exactly the names of the list.
+# exactly the names of the list that came with the release (column 2; the scan leaves out
+# the declarations of later releases).
 stubs_xpc() {
   install_own_file usr/include/xpc/xpc.h
   header_syms "$STAGE_WORK/xpc.all" "" xpc/xpc.h
-  syms_for_archs "$DATA/symbols/libsystem-xpc.txt" | sort > "$STAGE_WORK/xpc.syms"
+  release_symbols "$DATA/symbols/libsystem-xpc.txt" 2 > "$STAGE_WORK/xpc.list" ||
+    die "data/symbols/libsystem-xpc.txt has bad lines"
+  syms_for_archs "$STAGE_WORK/xpc.list" | sort > "$STAGE_WORK/xpc.syms"
   sort "$STAGE_WORK/xpc.all" | cmp -s - "$STAGE_WORK/xpc.syms" ||
     die "the declarations of xpc/xpc.h and data/symbols/libsystem-xpc.txt differ (see $STAGE_WORK/xpc.all)"
   cat "$STAGE_WORK/xpc.syms" >> "$STAGE_WORK/libsystem.syms"
