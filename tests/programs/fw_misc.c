@@ -12,7 +12,7 @@ int main(void) {
   printf("SystemConfiguration host name length=%zu\n", strlen(buf));
   SCNetworkReachabilityRef r = SCNetworkReachabilityCreateWithName(NULL, "localhost"); SCNetworkReachabilityFlags fl = 0; Boolean ok = r && SCNetworkReachabilityGetFlags(r, &fl);
   printf("SCNetworkReachability ok=%d reachable=%d\n", ok, (fl & kSCNetworkReachabilityFlagsReachable) != 0);
-  io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"));
+  io_service_t svc = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("IOPlatformExpertDevice"));
   CFTypeRef model = svc ? IORegistryEntryCreateCFProperty(svc, CFSTR("model"), NULL, 0) : NULL; printf("IOKit service=%d model=%s\n", svc != 0, model ? "yes" : "none");
   CFTypeRef ps = IOPSCopyPowerSourcesInfo(); printf("IOPS info=%s\n", ps ? "yes" : "none");
   return 0;

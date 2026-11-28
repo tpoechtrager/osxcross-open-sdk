@@ -175,7 +175,7 @@ objc        objc.m        objc -                          -lobjc                
 arc         arc.m         objc -fobjc-arc                 -lobjc                                full   -  -
 foundation  foundation.c  c    -                          -framework,Foundation                 full   -  -
 fw_cf       fw_cf.c       c    -                          -framework,CoreFoundation             full   -  -
-fw_cf_new   fw_cf_new.c   c    -                          -framework,CoreFoundation             full   -  -
+fw_cf_new   fw_cf_new.c   c    -                          -framework,CoreFoundation             full   11.0  -
 fw_cf_typed fw_cf_typed.c c    -                          -framework,CoreFoundation             full   -  -
 fw_cf_typedxx fw_cf_typed.c c++ -xc++                      -framework,CoreFoundation             full   -  -
 fw_doc_new  fw_doc_new.c  c    -                          -framework,CoreFoundation,-framework,CoreGraphics,-framework,CoreServices,-framework,AudioToolbox full   -  -
@@ -184,7 +184,8 @@ fw_misc     fw_misc.c     c    -                          -framework,CoreFoundat
 fw_sec      fw_sec.c      c    -                          -framework,CoreFoundation,-framework,Security full   -  -
 fw_objc     fw_objc.m     objc -                          -framework,CoreFoundation,-lobjc      full   -  -
 fw_carbon   fw_carbon.c   c    -                          -framework,CoreFoundation,-framework,Carbon full   -  -
-fw_doc_more fw_doc_more.c c    -                          -framework,CoreFoundation,-framework,WebKit,-framework,UniformTypeIdentifiers,-framework,OpenDirectory full   -  -
+fw_doc_more fw_doc_more.c c    -                          -framework,CoreFoundation,-framework,WebKit,-framework,OpenDirectory full   -  -
+fw_uti      fw_uti.c      c    -                          -framework,CoreFoundation,-framework,UniformTypeIdentifiers full   11.0  -
 libcalls    libcalls.c    c    -                          -                                     core   11.0  -
 compiler_rt compiler_rt.c c    -nodefaultlibs             -lSystem                              core   -  i386
 libunwind_ext libunwind_ext.c c -                         -                                     core   11.0  -
@@ -192,11 +193,12 @@ oslog       oslog.c       c    -                          -                     
 oslogcxx    oslog.c       c++  -xc++                      -                                     core   11.0  -
 commoncrypto commoncrypto.c c  -                          -                                     full   -  -
 launchd     launchd.c     c    -                          -                                     full   -  -
-xpc_session  xpc_session.c c   -                          -                                     full   -  -
+xpc_session  xpc_session.c c   -                          -                                     full   14.0  -
 readline    readline.c    c    -                          -lreadline                            full   -  -
 iopm        iopm.c        c    -                          -framework,CoreFoundation,-framework,IOKit full   -  -
 iokit_families iokit_families.c c -                       -framework,CoreFoundation,-framework,IOKit full   -  -
 iokit_usb    iokit_usb.c   c    -                          -framework,CoreFoundation,-framework,IOKit full   -  -
+iokit_userserver iokit_userserver.c c -                     -framework,CoreFoundation,-framework,IOKit full   12.0  -
 darwin      darwin.c      c    -                          -                                     core   10.12  -
 dispatch    dispatch.c    c    -                          -                                     core   10.10  -
 iconv       iconv.c       c    -                          -liconv                               core   -  -
@@ -210,7 +212,9 @@ for arch in $ARCHS; do
   while read -r name file lang flags libs variant since notarch; do
     [ -n "$name" ] || continue
     # (release of the SDK that first has what the program uses: the sources of macOS 10.9 to 10.15 do not have os_log,
-    # __exp10, the dynamic FDE functions of libunwind and __availability_version_check; i386 has no __int128)
+    # __exp10, the dynamic FDE functions of libunwind and __availability_version_check, those of 10.14 and 10.15 not the
+    # CoreFoundation functions of fw_cf_new, UniformTypeIdentifiers and the XPC sessions, and IOUserServer.h is C++ only
+    # before macOS 12; i386 has no __int128)
     if [ "$since" != - ] && ! version_ge "$SDKVER" "$since"; then continue; fi
     [ "$notarch" != "$arch" ] || continue
     # (libstdc++: the SDKs of macOS 10.9 to 10.13 only)

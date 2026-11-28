@@ -28,15 +28,25 @@ int main(void) {
   if (!p || pcap_compile(p, &prog, "tcp port 80", 1, PCAP_NETMASK_UNKNOWN) != 0) return 1;
   printf("pcap filter insns %u\n", prog.bf_len); pcap_freecode(&prog); pcap_close(p);
 
-  struct archive *a = archive_write_new(); archive_write_add_filter_none(a); archive_write_set_format_pax_restricted(a);
+  struct archive *a = archive_write_new(); archive_write_set_format_pax_restricted(a);   /* (no compression: the default) */
   static char mem[8192]; size_t used = 0; archive_write_open_memory(a, mem, sizeof mem, &used);
   struct archive_entry *e = archive_entry_new(); archive_entry_set_pathname(e, "x.txt"); archive_entry_set_size(e, 5);
   archive_entry_set_filetype(e, AE_IFREG); archive_entry_set_perm(e, 0644); archive_write_header(a, e); archive_write_data(a, "hello", 5);
-  archive_entry_free(e); archive_write_close(a); archive_write_free(a);
-  struct archive *r = archive_read_new(); archive_read_support_format_all(r); archive_read_support_filter_all(r);
+  archive_entry_free(e); archive_write_close(a);
+#if ARCHIVE_VERSION_NUMBER >= 3000000
+  archive_write_free(a);
+#else   /* libarchive 2.8 (macOS 10.14 and 10.15): free came with 3.0 */
+  archive_write_finish(a);
+#endif
+  struct archive *r = archive_read_new(); archive_read_support_format_all(r);
   if (archive_read_open_memory(r, mem, used) != ARCHIVE_OK) return 2;
   if (archive_read_next_header(r, &e) != ARCHIVE_OK) return 3;
-  printf("libarchive entry %s (%s)\n", archive_entry_pathname(e), archive_version_string()); archive_read_free(r);
+  printf("libarchive entry %s (%s)\n", archive_entry_pathname(e), archive_version_string());
+#if ARCHIVE_VERSION_NUMBER >= 3000000
+  archive_read_free(r);
+#else
+  archive_read_finish(r);
+#endif
 
   pam_handle_t *h = NULL; struct pam_conv conv = {0, 0};
   int pr = pam_start("login", "nobody", &conv, &h); printf("libpam pam_start rc=%d (%s)\n", pr, pr == PAM_SUCCESS ? "ok" : pam_strerror(h, pr)); if (h) pam_end(h, pr);

@@ -1,4 +1,6 @@
 /* libpcap: the functions of pcap/bpf.h and pcap/namedb.h (tcpdump uses them) and a filter that is run on a packet. */
+/* (the namedb.h of libpcap-67, macOS 10.14, declares pcap_nametoaddrinfo only with INET6, as tcpdump's config.h defines it) */
+#define INET6 1
 #include <pcap.h>
 #include <pcap-namedb.h>
 #include <netdb.h>

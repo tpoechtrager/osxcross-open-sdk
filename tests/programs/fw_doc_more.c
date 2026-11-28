@@ -1,5 +1,6 @@
-/* WebKit, UniformTypeIdentifiers, OpenDirectory (data/symbols/doc/): no headers, a program declares the
-   names itself; the constants are objects of these frameworks, the functions are those of Open Directory's C interface */
+/* WebKit, OpenDirectory (data/symbols/doc/): no headers, a program declares the names itself; the constants
+   are objects of these frameworks, the functions are those of Open Directory's C interface
+   (UniformTypeIdentifiers: fw_uti.c) */
 #include <CoreFoundation/CoreFoundation.h>
 #include <stdio.h>
 
@@ -8,8 +9,6 @@ typedef const struct __ODNode *ODNodeRef;
 typedef const struct __ODRecord *ODRecordRef;
 
 extern const CFStringRef WKErrorDomain, WKWebsiteDataTypeCookies;
-extern const CFStringRef UTTagClassFilenameExtension;
-extern const void *const UTTypePNG;
 extern const CFStringRef kODRecordTypeUsers, kODAttributeTypeRecordName, kODAttributeTypeUniqueID;
 extern ODSessionRef ODSessionCreate(CFAllocatorRef, CFDictionaryRef, CFErrorRef *);
 extern ODNodeRef ODNodeCreateWithNodeType(CFAllocatorRef, ODSessionRef, unsigned int, CFErrorRef *);
@@ -25,8 +24,6 @@ static void show(const char *label, CFStringRef s) {
 int main(void) {
   show("WKErrorDomain", WKErrorDomain);
   show("WKWebsiteDataTypeCookies", WKWebsiteDataTypeCookies);
-  show("UTTagClassFilenameExtension", UTTagClassFilenameExtension);
-  printf("UTTypePNG: %s\n", UTTypePNG ? "yes" : "no");
   show("kODRecordTypeUsers", kODRecordTypeUsers);
   ODSessionRef s = ODSessionCreate(0, 0, 0);
   printf("ODSessionCreate: %s\n", s ? "yes" : "no");

@@ -67,9 +67,13 @@ int main(void) {
     }
     IOObjectRelease(uit);
   }
+  int access = -1;
+#ifdef __MAC_10_15   /* (IOHIDCheckAccess came with macOS 10.15) */
+  access = (int)IOHIDCheckAccess(kIOHIDRequestTypeListenEvent);
+#endif
   printf("iokit_families ok: %ld USB interfaces with %s, "
          "%ld HID devices, %ld of %ld block storage drivers with statistics, "
          "key code of caps lock %d, HID access %d\n", nusb, kUSBInterfaceNumber,
-         ndev, nstat, ndrv, NX_KEYTYPE_CAPS_LOCK, (int)IOHIDCheckAccess(kIOHIDRequestTypeListenEvent));
+         ndev, nstat, ndrv, NX_KEYTYPE_CAPS_LOCK, access);
   return ndrv > 0 && nstat > 0 ? 0 : 3;
 }
