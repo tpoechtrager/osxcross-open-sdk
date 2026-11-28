@@ -1,6 +1,7 @@
 # osxcross-open-sdk: pinned sources for macOS 11.3
-# release: tag from release.json of distribution-macOS macos-113; fixed: not in
-# release.json, the tag of the previous manifest is kept.
+# release: tag from release.json of distribution-macOS macos-113; devtools: from the archived page - of
+# opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) -; fixed: in none of them,
+# the last published tag (the tag of the macOS 11.3 manifest); earlier: release.json of the earlier point release(s) -.
 # <project> <tag> <commit> <origin>
 AvailabilityVersions AvailabilityVersions-138.7 e106352b737e65fe0c9f73b958716183aeac2dfe fixed
 Libc Libc-1439.100.3 e671b19eb8af192598d7d6ca6396040365c60e92 release
@@ -9,11 +10,41 @@ Libm Libm-2026 17a5f9daa3f5679f7536b26f133b40cc078753c3 fixed
 Libnotify Libnotify-279.40.4 bb9dc077610c559103a2720036e184e3897b46b4 release
 Librpcsvc Librpcsvc-26 9d7ef347aeb5b575dbd29a934804797f440e02ac release
 Libsystem Libsystem-1292.100.5 61dc38979e8014df45d8b2b4f0ba834f742e3d9b release
+launchd launchd-842.92.1 49a9c79b2949192dfca697b1054245cdfb645788 fixed
 architecture architecture-279 cb36ef911c3fd569c1926338b35c8a14ac0d9106 release
 bootstrap_cmds bootstrap_cmds-121.100.1 fb2f0712a779c1ae3dd471c9841639f796d1016d release
 copyfile copyfile-173.40.2 bc4a9c801a5b4d032d8132b83a0759a0101cf468 release
 cctools cctools-1024.3 483f452caad0ebe3fbe198d3f8c2b1bea848df6c fixed
 libiconv libiconv-59 3660cb135006dda8edc12a94fcfae33f8565eedc release
+zlib zlib-76 805f40328df88e7dfa8793521d24165b8aec581b release
+bzip2 bzip2-44 d42bcb38c77b936afd5d9bdc7301da490709b48a release
+expat expat-26 37469d253ca9764e7d0b901429c566a3d7d7c2e6 release
+libffi libffi-27 491d23ac598f0304b5f258f35743cfcabd6558e6 release
+libedit libedit-55 487ddf227bc2d5c6ddfaa7b88683611e3f923e53 release
+libxml2 libxml2-34.9 5809e9164980d9e3bd6bb206ca8d00acb65514aa release
+CF CF-1153.18 dc54c6bb1c1e5e0b9486c1d26dd5bef110b20bf3 fixed
+CarbonHeaders CarbonHeaders-18.1 214a9ae7ab3c0c78ddb50328ca226e6313c4c782 fixed
+CommonCrypto CommonCrypto-60178.100.1 4a1a4ff48af3f1738420ff16c4806b4e8929187b release
+DiskArbitration DiskArbitration-342.100.1 c54eddfb07fcc4c36ccbc8eaac06952898d389b5 release
+configd configd-1109.101.1 ded9f1b1b3839c3278475de360917fe2961b3f05 release
+IOKitUser IOKitUser-1845.100.19 0f11f09c5ce93a00319eec9f51307e49e8d17629 release
+IOStorageFamily IOStorageFamily-260.100.1 5c6c20cfb2404345b0e078b10422de992a622b7c release
+IOCDStorageFamily IOCDStorageFamily-59 aa8bb6c8bd35ded4b04547034bb0325632c5212a release
+IODVDStorageFamily IODVDStorageFamily-43 6581764be7a2965e7e301fb39db60499bfff1908 release
+IOBDStorageFamily IOBDStorageFamily-20.100.1 1f7755793005d139bdac1ae1dc8e0dbda5c3149e release
+IOHIDFamily IOHIDFamily-1633.100.36 b01d6b4100b0107aa96ed111b84b401a5da0fbcc release
+IOGraphics IOGraphics-585.1 f1d8cdb7e21218fa7b7f61dd3d75d062744f7fa3 release
+IOUSBFamily IOUSBFamily-560.4.2 aa1bde6708ab287ab8d5098287a957f5d34df372 fixed
+IOSerialFamily IOSerialFamily-93.200.2 94490b5d7710a383a086b512bab597ce3b257bcc fixed
+Security Security-59754.100.106 c0ec4ac767db157046099a6aba5312100a6d4e78 release
+ncurses ncurses-57 179d5ea7b69ba798d17f8af41d5435ed47a4da22 release
+libutil libutil-58.40.2 82b4f3ed687a5226c3404dc290c84f1897874c08 release
+libpcap libpcap-131 6787a10c95d7272b08a6f32b5bd7f6a6c8dd14a0 fixed
+libarchive libarchive-83.100.2 f51242d62f86f0c6833f1511b3f63378a4d8545a release
+OpenPAM OpenPAM-28.40.1 166760ac4287096482cfbf17410977fd4a7f81a8 release
+libxslt libxslt-17.4 5a161e0e17b773eeec412140e73715d71e7d7679 release
+curl curl-121.100.3 55194dc17ba047d2d83f89e1f401d0193f111b17 release
+mDNSResponder mDNSResponder-1310.100.10 a5bf3262cb5a2fb66d7e17276b170154726d50fc release
 dyld dyld-851.27 b9372ee53a6bfbd9da79c8c5176f90cb2a03cba6 release
 libclosure libclosure-79 7ba2e29dc4ddb0d92b7694350102e03dd5b82ead release
 libdispatch libdispatch-1271.100.5 2642f7b0f8377c110f24ab53216ffd5d80bd2fd0 release

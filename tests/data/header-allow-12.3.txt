@@ -1,0 +1,6 @@
+# Headers of the Open SDK of macOS 12.3 that do not compile on their own, in addition to header-allow.txt.
+# Every entry was checked against the real SDK of macOS 13.1 used as a test (nothing is taken from it): the same header,
+# compiled the same way (C and C++, x86_64), fails exactly like this one ("same"). The pcap headers of libpcap-110 need
+# <sys/types.h> first (u_int, u_short).
+pcap-bpf.h                               # same
+pcap/bpf.h                               # same

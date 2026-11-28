@@ -1,7 +1,7 @@
 # osxcross-open-sdk: pinned sources for macOS 10.14
 # release: tag from release.json of distribution-macOS macos-10146; devtools: from the archived page developer-tools-102 of
 # opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) macos-10146; fixed: in none of them,
-# the last published tag (the tag of the macOS 11.3 manifest); earlier: release.json of the earlier point release(s) macos-10145 macos-10144 macos-10143 macos-10142 macos-10141 macos-1014.
+# the last published tag (the tag of the base manifest macos-143.txt); earlier: release.json of the earlier releases macos-10145 macos-10144 macos-10143 macos-10142 macos-10141 macos-1014 macos-10123.
 # <project> <tag> <commit> <origin>
 AvailabilityVersions AvailabilityVersions-138.7 e106352b737e65fe0c9f73b958716183aeac2dfe fixed
 Libc Libc-1272.250.1 c175362543a5e715f0152c5f0164f12951346375 release
@@ -10,11 +10,41 @@ Libm Libm-2026 17a5f9daa3f5679f7536b26f133b40cc078753c3 fixed
 Libnotify Libnotify-172.200.21 e7671ea3488eb5b7dcc5187ca59a612e64ba718d release
 Librpcsvc Librpcsvc-26 9d7ef347aeb5b575dbd29a934804797f440e02ac release
 Libsystem Libsystem-1252.250.1 2de440c7a9a0849f972994004d36e98bbbdee117 release
+launchd launchd-842.92.1 49a9c79b2949192dfca697b1054245cdfb645788 fixed
 architecture architecture-272.230.1 522ef5ff3db717cc4cdd6597c49d907aad407899 release
 bootstrap_cmds bootstrap_cmds-99.260.1 df328dc7b4a9f8093469a9dcb6a9aad8adf30a68 release
 copyfile copyfile-146.250.1 c0dd3a8b56f550528573173aad65041c15dd6709 release
 cctools cctools-927.0.2 f9c43f136062acd9ebf133052bf3724486d0d799 devtools
 libiconv libiconv-51.200.6 00af278b7b0c138d741b5fd58b17ba0b87c5868f release
+zlib zlib-70.200.4 1670d0dafb1f0ce009d544b373ef85cd7d98d117 release
+bzip2 bzip2-38.200.3 8b935963b634d57061ecddcdbdbe47f1e87638a7 release
+expat expat-16.1.1 a550ea9a8bc7a98299d3168e956474ed293e46d3 release
+libffi libffi-18.1 c9ac45f5c6acbeeb12438aea063734bb68c35a87 release
+libedit libedit-50.200.2 d0645b4375a964057fefcf2d82986b052dcba53e release
+libxml2 libxml2-32.10 e66025bdab40027239f6207019ec0861246fbeac release
+CF CF-1153.18 dc54c6bb1c1e5e0b9486c1d26dd5bef110b20bf3 fixed
+CarbonHeaders CarbonHeaders-18.1 214a9ae7ab3c0c78ddb50328ca226e6313c4c782 fixed
+CommonCrypto CommonCrypto-60118.250.2 878937e469969b56fa2d356a7af6a1420a555d5d release
+DiskArbitration DiskArbitration-297.250.4 51d7caa75730caaa8b5deaa5441d8eb60da6847d release
+configd configd-963.270.3 2a830fa4b7db049c3771d27e6e4ae11edf56598c release
+IOKitUser IOKitUser-1483.260.4 cf46734c2aa316f03fd290dd9ba9eea5fc680c0b release
+IOStorageFamily IOStorageFamily-218.260.1 fbed675860d2337128736a05c47e93ab12d7daf4 release
+IOCDStorageFamily IOCDStorageFamily-58 3b8d6dfb6bb996c1ac7fb6afeaf3408874356bb4 release
+IODVDStorageFamily IODVDStorageFamily-42 e899bca2f3a50b3344337cfb598cf8e452d04843 release
+IOBDStorageFamily IOBDStorageFamily-19 877fc01fc21f68e04ddc551274879622e09fcc25 release
+IOHIDFamily IOHIDFamily-1090.270.6 1c547c5c9ff3e99a82fe369702cb1d9a77fb1cc9 release
+IOGraphics IOGraphics-530.66 91a4e6cbda7ed3102961a3fb58a543610450c6d4 release
+IOUSBFamily IOUSBFamily-560.4.2 aa1bde6708ab287ab8d5098287a957f5d34df372 fixed
+IOSerialFamily IOSerialFamily-93.200.2 94490b5d7710a383a086b512bab597ce3b257bcc earlier
+Security Security-58286.270.3.0.1 23f6bac56012b9fa8eaccf3122629edbbd74ef63 release
+ncurses ncurses-53.200.3 9b5f42454fa6a32eb677913a836b632192f7fb59 release
+libutil libutil-51.200.4 c230f803c9a7e192d96b65a66b3fb5b3bada7df2 release
+libpcap libpcap-67 b926b1f10d66dd6f8c941f7f877762eb6d053474 earlier
+libarchive libarchive-54.250.1 d89a6fa7ab5cf8ff12b644bb323574779e3c8d56 release
+OpenPAM OpenPAM-22.200.1 38f59f999801c8d3fb2012ada9f29aa4fed84424 release
+libxslt libxslt-16.5 9991712ad5ce62b5a331d689084ed648b4c15c40 release
+curl curl-105.200.2 14e720d1ad61cd9c10f0bda94ea787cf74daa53b release
+mDNSResponder mDNSResponder-878.270.2 b57182ba1e446eb5ec722359c8e67f8244796b0f release
 dyld dyld-655.1.1 4b6558a50e2ec117273396599cee84317da12375 release
 libclosure libclosure-73 e68c4d2a2024b805cbda143c958e927e8dfab3ef release
 libdispatch libdispatch-1008.270.1 977d25ecec8aa517165b37425bbb94df6025688d release

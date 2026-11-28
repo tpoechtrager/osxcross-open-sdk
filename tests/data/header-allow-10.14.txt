@@ -2,6 +2,13 @@
 # Every entry was checked against a real SDK of macOS 10.14 used as a test (nothing is taken from it): the same header,
 # compiled the same way (C and C++, x86_64), fails or compiles exactly like this one ("same"), or the real SDK
 # has no such header ("absent"). They need another header first (<sys/types.h>, <sys/_types.h>, ...) or a macro.
+curl/curlrules.h                         # same
+ffi/ffi_common.h                         # same
+ffi/ppc-ffitarget.h                      # same
+pcap-bpf.h                               # same
+pcap/bpf.h                               # same
+pcap/sll.h                               # same
+pcap/usb.h                               # same
 pexpert/arm/protos.h                     # absent: kernel-only header of xnu (pexpert)
 pexpert/arm64/boot.h                     # absent: kernel-only header of xnu (pexpert)
 sys/_select.h                            # same
