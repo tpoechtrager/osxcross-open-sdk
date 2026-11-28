@@ -78,24 +78,35 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 **Files:**
 
 - `data/libraries.txt`
+- `data/library-versions.txt`
 
 **Details:**
 
 Every `.tbd` gives the install name of its library (the path at which a program looks for it at run time,  
 `/usr/lib/libSystem.B.dylib`, for example) and its current and compatibility version.  
-`data/libraries.txt` has one line per library with these values and, in its last column, the file that states them.
+`data/libraries.txt` has one line per library with these values and, in its last column, the file that states them.  
+An older release whose project sets other versions has a line in `data/library-versions.txt` with them and their file:  
+`libz.1` is 1.2.11 in the `zlib/zlib.xcconfig` of macOS 10.14 and 10.15 (`zlib-70.200.4`, `zlib-76`),  
+`libbz2.1.0` 1.0.5 in their `bzip2/xcodeconfig/libs.xcconfig` (`bzip2-38.200.3`, `bzip2-44`).
 
-**Sources** (one per library, named in its line):
+**Sources** (one per library, named in its line; for every release the file of the tag of its manifest):
 
 - the xcconfig files, Xcode projects and Makefiles of the apple-oss projects  
   (`Libsystem/Libsystem.xcconfig`, `libiconv/libiconv.xcodeproj`, `libpcap/Makefile`, ...)
 - LLVM's install-property tests and `CMakeLists.txt` (libc++, libc++abi)
 - dyld's source (Foundation)
 
-**Chosen by the generator:** the lowest possible value (`1.0.0` for the frameworks whose versions no open source gives);  
-the sections below do not repeat this.
+**Chosen by the generator:**
 
-**Checks:** `tools/check_libraries.py` checks the table against the sources.
+- the lowest possible value (`1.0.0` for the frameworks whose versions no open source gives);  
+  the sections below do not repeat this.
+- a current version that is the number of a tag (`tag:<project>`) whose second or third component is above 255  
+  (`Security-58286.270.3.0.1`, `configd-963.270.3` of macOS 10.14): only the components before it (58286, 963).  
+  The version of a Mach-O library is X.Y.Z with Y and Z up to 255, and no open source says what Apple's build made of these tags.
+- libffi of macOS 10.14 ([libffi-18.1](https://github.com/apple-oss-distributions/libffi/tree/libffi-18.1)) sets no version in `libffi.xcodeproj`:  
+  the current version is its tag, as for libresolv, and the compatibility version the default 1.
+
+**Checks:** `tools/check_libraries.py --macos RELEASE SRC` checks both tables against the clones of a release.
 
 ---
 
@@ -341,20 +352,40 @@ macOS has no GNU readline: `readline/readline.h` and `libreadline.tbd` are libed
 - the apple-oss project of `data/manifests/` that builds the library ([zlib](https://github.com/apple-oss-distributions/zlib/tree/zlib-100.120.1), [bzip2](https://github.com/apple-oss-distributions/bzip2/tree/bzip2-49), [libxml2](https://github.com/apple-oss-distributions/libxml2/tree/libxml2-39.10), [libxslt](https://github.com/apple-oss-distributions/libxslt/tree/libxslt-21.13), [expat](https://github.com/apple-oss-distributions/expat/tree/expat-47), [ncurses](https://github.com/apple-oss-distributions/ncurses/tree/ncurses-79), [libffi](https://github.com/apple-oss-distributions/libffi/tree/libffi-40),  
   [libedit](https://github.com/apple-oss-distributions/libedit/tree/libedit-65), [libutil](https://github.com/apple-oss-distributions/libutil/tree/libutil-73), [libarchive](https://github.com/apple-oss-distributions/libarchive/tree/libarchive-167.120.3), [libresolv](https://github.com/apple-oss-distributions/libresolv/tree/libresolv-96), ...): its installed headers and its export list where it has one  
   (`libz.exp`, `unexports`, `libutil.exports`, `libxslt.exp`, ...)
+- the libraries of macOS 10.14 and 10.15 that differ: [libffi-18.1](https://github.com/apple-oss-distributions/libffi/tree/libffi-18.1) (`libffi.xcodeproj`,  
+  `libffi-exports.sym`), [libxslt-16.5](https://github.com/apple-oss-distributions/libxslt/tree/libxslt-16.5) and [libxslt-16.9](https://github.com/apple-oss-distributions/libxslt/tree/libxslt-16.9)  
+  (`Configurations/libxslt.xcconfig`, `libxslt.xcodeproj`)
+- [Clang's documentation of the `availability` attribute](https://clang.llvm.org/docs/AttributeReference.html#availability)
 
 **Details:**
 
 The symbols of each library of `/usr/lib` other than libSystem (`libz.tbd`, `libxml2.tbd`, ...):  
 the functions and variables that the headers installed from its project declare (clang AST),  
-narrowed to the project's export list where it has one. Per library:
+narrowed to the project's export list where it has one.  
+The scans of these headers (and of the frameworks, `helpers/header_syms.py`) leave out a declaration whose availability attribute  
+names a later macOS release than that of the Open SDK (`API_AVAILABLE(macos(11.0))`, clang's `AvailabilityAttr`):
+- Such a declaration comes from a source that is newer than the release: a fixed tag, or the additions to CF-1153.18 of `data/CF/`  
+  (`CFBundleIsArchitectureLoadable` in the `CoreFoundation.tbd` of macOS 10.15). The release does not export it.
+- A release counts with its point releases (its manifest has the tags of the newest one): only major and minor are compared, so a name of 10.15.4  
+  is in the Open SDK of macOS 10.15. The lists of Apple's documentation (`data/symbols/doc/`) are read the same way.
+- The header keeps the declaration: with a lower deployment target clang warns about its use.
+
+Per library:
 - libxml2: the whole export list of the project, `Pregenerated Files/libxml2.exp` (`EXPORTED_SYMBOLS_FILE` in  
   `Configurations/libxml2.xcconfig`), not the headers.
 - expat: the headers, scanned with `-DXML_DTD=1 -DXML_GE=1` (`OTHER_TAPI_FLAGS` in `expat.xcodeproj`).
 - ncurses: the headers, scanned with `-DTAPI` (`COMMON_TAPI_FLAGS` in `xcodeconfig/base.xcconfig`).  
   With it `curses.h` declares each function a second time with the `$NCURSES60` name (`ifTAPI` in `curses.head`);  
   programs that use the 15.0 ABI (`NCURSES_EXPORT_ABI60` in the same header) reference these names.
-- libffi: `ffi.h` and `tramp.h` (a Public header in `libffi.xcodeproj`).
-- libpcap: `pcap.h`, `pcap-namedb.h` and the headers of `pcap/` that they include with functions, `pcap/pcap.h`,  
+- libffi: `ffi.h` and `tramp.h` (a Public header in `libffi.xcodeproj`; libffi-27 of macOS 11.3 and the libffi of 10.15 have no `tramp.h`).  
+  libffi of macOS 10.14 (`libffi-18.1`): the Public headers of `libffi.xcodeproj` (`include/*.h` and `powerpc/ppc-darwin.h`, installed in  
+  `/usr/include/ffi`), and the symbols of its `EXPORTED_SYMBOLS_FILE`, `libffi-exports.sym`.
+- libxslt, libexslt: the export lists `Pregenerated Files/libxslt.exp` and `libexslt.exp`; the libxslt of macOS 10.14 and 10.15 has none  
+  (its `Configurations/libxslt.xcconfig` sets no `EXPORTED_SYMBOLS_FILE`): the Public headers of `libxslt.xcodeproj` that the Open SDK installs.
+- libcurl: the headers of the list that the tag of curl has (`urlapi.h` and the later ones are newer than macOS 10.14).
+- libpcap: the headers of `pcap/` are those of its Xcode project's Headers phase (Private, `PRIVATE_HEADERS_FOLDER_PATH` `/usr/include/pcap`;  
+  older tags have more files in `pcap/`).  
+  The symbols (scanned with `-DINET6=1`, as `libpcap/config.h` defines it): `pcap.h`, `pcap-namedb.h` and the headers of `pcap/` that they include with functions, `pcap/pcap.h`,  
   `pcap/bpf.h` and `pcap/namedb.h`. The functions of the last two are built into the library: `bpf_dump.c`, `bpf_filter.c`,  
   `bpf_image.c`, `etherent.c` and `nametoaddr.c` are in the sources of the target of [`libpcap.xcodeproj`](https://github.com/apple-oss-distributions/libpcap/blob/libpcap-146/libpcap.xcodeproj/project.pbxproj)  
   and in `COMMON_C_SRC` of [`libpcap/Makefile`](https://github.com/apple-oss-distributions/libpcap/blob/libpcap-146/libpcap/Makefile).
@@ -528,10 +559,12 @@ Which release of libc++ each macOS release has; see the comment of `data/release
 - `lib/stubs.sh` (CommonCrypto, launchd)
 - `lib/libs.sh`
 - `lib/frameworks.sh`
+- `helpers/security_headers.py`
 
-**Source:**
+**Sources:**
 
 - the apple-oss projects of `data/manifests/` (tag and commit pinned) and their own install scripts
+- [Security](https://github.com/apple-oss-distributions/Security/tree/Security-59754.100.106) 59754.100.106: [`Security.xcodeproj`](https://github.com/apple-oss-distributions/Security/blob/Security-59754.100.106/Security.xcodeproj/project.pbxproj)
 
 **Details:**
 
@@ -554,6 +587,13 @@ The SDKs before macOS 11 (10.9 to 10.15):
   the libdispatch of macOS 10.12: the SDKs of macOS 10.10 and 10.11 have no `os/activity.h`, though Apple's had it), `os/signpost.h` from macOS 10.14
   (the page of `OSLog.signpostsEnabled` in Apple's online documentation names macOS 10.14; `os_log_create` names 10.12).
 
+The full SDKs of macOS 11.3 to 13.3:
+- A header that the later tags install and the tag of the release lacks is left out:
+  `IOKit/IOMapTypes.h` (xnu-7195 of 11.3), `IOKit/pwr_mgt/IOPMAssertionCategories.h` (IOKitUser of 11.3 and 12.3),
+  `ffi/tramp.h` (libffi-27 of 11.3), and `curl/options.h`, `curl/header.h`, `curl/websockets.h` where the curl tag has none.
+- Security-59754.100.106 of macOS 11.3 has no `header_symlinks/macOS/Security`: its public headers are those with the attribute
+  `Public` in the headers phase of the target `Security_osx` of `Security.xcodeproj`.
+
 ---
 
 ### Repairs of those headers
@@ -562,15 +602,23 @@ The SDKs before macOS 11 (10.9 to 10.15):
 
 - `lib/headers.sh` (`headers_fixups`)
 - `lib/cxx.sh`
+- `helpers/legacy_availability.py`
 
-**Source:**
+**Sources:**
 
 - none, own work
+- [AvailabilityVersions-138.7](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-138.7): `templates/AvailabilityInternalLegacy.h`
+- [Security-58286.270.3.0.1](https://github.com/apple-oss-distributions/Security/tree/Security-58286.270.3.0.1) (macOS 10.14): `CMSDecoder.h`
 
 **Details:**
 
 Each repair is shown in the code with the reason.  
 Each repaired file carries a notice (APSL 2.0 section 2.2).
+
+The legacy availability macros (`__OSX_AVAILABLE_BUT_DEPRECATED_MSG(__MAC_10_5, __MAC_10_13, ...)`) expand to a macro of  
+`AvailabilityInternalLegacy.h`, which the template of AvailabilityVersions-138.7 has only for some pairs of releases: for a function of  
+macOS 10.5 up to a deprecation in 10.12, not 10.13. `CMSDecoder.h` of the Security of macOS 10.14 names that pair, so `Security/Security.h` did not compile. A header of a framework that names such a  
+macro gets its definition before its first `#include`, in the form of the template (`helpers/legacy_availability.py`).
 
 ---
 
@@ -751,7 +799,7 @@ Own text (0BSD), full Open SDK only. Apple publishes no source code of libxpc. l
 `Libsystem/requiredlibs` lists `xpc`, and `linker_arguments.sh` links each of them with `-Wl,-reexport-l<lib>`.
 - The functions and variables, their parameters and the release that brought each one:  
   the documentation, the C declaration on the page of each name.  
-  152 names from macOS 12.0 or earlier and 16 of sessions, listeners and rich errors (13.0 and 14.0), all in the full Open SDK of 14.3 and later; each has `API_AVAILABLE` with its release.
+  152 names from macOS 12.0 or earlier and 16 of sessions, listeners and rich errors (13.0 and 14.0), each has `API_AVAILABLE` with its release, and the stub of a release has the names up to that release (`data/symbols/libsystem-xpc.txt`).
 - The object and block types, `XPC_GLOBAL_OBJECT`, `XPC_ARRAY_APPEND`, `XPC_CONNECTION_MACH_SERVICE_LISTENER` (`1 << 0`),  
   the order of the activity states and the 11 variables behind `XPC_TYPE_*`, `XPC_ERROR_*` and  
   `XPC_ERROR_KEY_DESCRIPTION`: WebKit's `XPCSPI.h`.
@@ -1029,7 +1077,11 @@ if the declarations of the header differ from the list.
 - [IOUSBFamily](https://github.com/apple-oss-distributions/IOUSBFamily/tree/IOUSBFamily-560.4.2) 560.4.2 (headers); [630.4.5](https://github.com/apple-oss-distributions/IOUSBFamily/tree/IOUSBFamily-630.4.5) (compared; [`Headers/USBHub.h`](https://github.com/apple-oss-distributions/IOUSBFamily/blob/IOUSBFamily-630.4.5/IOUSBFamily/Headers/USBHub.h), [`Classes/AppleUSBOHCI_RootHub.cpp`](https://github.com/apple-oss-distributions/IOUSBFamily/blob/IOUSBFamily-630.4.5/AppleUSBOHCI/Classes/AppleUSBOHCI_RootHub.cpp),  
   [`Classes/AppleUSBUHCI_RootHub.cpp`](https://github.com/apple-oss-distributions/IOUSBFamily/blob/IOUSBFamily-630.4.5/AppleUSBUHCI/Classes/AppleUSBUHCI_RootHub.cpp), [`Classes/AppleUSBEHCIHubInfo.cpp`](https://github.com/apple-oss-distributions/IOUSBFamily/blob/IOUSBFamily-630.4.5/AppleUSBEHCI/Classes/AppleUSBEHCIHubInfo.cpp), [`PortStatusGatherer.m`](https://github.com/apple-oss-distributions/IOUSBFamily/blob/IOUSBFamily-630.4.5/USBProberV2/PortStatusGatherer.m))
 - [IOSerialFamily](https://github.com/apple-oss-distributions/IOSerialFamily/tree/IOSerialFamily-93.200.2) 93.200.2: [`IOSerialFamily.xcodeproj`](https://github.com/apple-oss-distributions/IOSerialFamily/blob/IOSerialFamily-93.200.2/IOSerialFamily.xcodeproj/project.pbxproj), [`APPLE_LICENSE`](https://github.com/apple-oss-distributions/IOSerialFamily/blob/IOSerialFamily-93.200.2/APPLE_LICENSE) (APSL 1.1)
-- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): [`iokit/IOKit/Makefile`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/iokit/IOKit/Makefile)
+- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): [`iokit/IOKit/Makefile`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/iokit/IOKit/Makefile);  
+  of macOS 10.15 [xnu-6153.141.1](https://github.com/apple-oss-distributions/xnu/tree/xnu-6153.141.1): [`iokit/IOKit/Makefile`](https://github.com/apple-oss-distributions/xnu/blob/xnu-6153.141.1/iokit/IOKit/Makefile), [`iokit/IOKit/IORPC.h`](https://github.com/apple-oss-distributions/xnu/blob/xnu-6153.141.1/iokit/IOKit/IORPC.h)
+- the tags of macOS 10.14 and 10.15 ([IOKitUser-1483.260.4](https://github.com/apple-oss-distributions/IOKitUser/tree/IOKitUser-1483.260.4): `IOKitUser.xcodeproj`, `hid.subproj/IOHIDUserDevice.h`;  
+  [IOHIDFamily-1090.270.6](https://github.com/apple-oss-distributions/IOHIDFamily/tree/IOHIDFamily-1090.270.6), [IOHIDFamily-1446.140.2](https://github.com/apple-oss-distributions/IOHIDFamily/tree/IOHIDFamily-1446.140.2),  
+  [IOKitUser-1726.140.1](https://github.com/apple-oss-distributions/IOKitUser/tree/IOKitUser-1726.140.1))
 - Apple's documentation of the kernel ([developer.apple.com/documentation/kernel](https://developer.apple.com/documentation/kernel), pages downloaded 2026-11-26/27)
 - [libusb](https://github.com/libusb/libusb/tree/v1.0.30) 1.0.30: [`os/darwin_usb.c`](https://github.com/libusb/libusb/blob/v1.0.30/libusb/os/darwin_usb.c)
 - [Libinfo](https://github.com/apple-oss-distributions/Libinfo/tree/Libinfo-600): [`APPLE_LICENSE`](https://github.com/apple-oss-distributions/Libinfo/blob/Libinfo-600/APPLE_LICENSE) (the APSL 1.1 text)
@@ -1064,6 +1116,14 @@ The headers of `IOKit.framework` for storage, HID (keyboards, mice, game control
 - `IOKit/IOUserServer.h` (with `kIOUserServerClassKey`, `kIOUserServerNameKey`, `kIOUserServerTagKey`): xnu's `iokit/IOKit/Makefile`  
   lists it in `INSTALL_IF_MI_LIST`, the headers that go to `IOKit.framework/Headers`, as the other headers of this directory  
   (it is copied after `unifdef`, as they are; the DriverKit parts are under `DRIVERKIT_PRIVATE`).
+- The full Open SDKs of macOS 10.14 and 10.15 install the headers of these lists that their tags have:
+  - xnu: `IOMapTypes.h` is newer than macOS 10.15, `IORPC.h` and `IOUserServer.h` than 10.14. In the xnu of 10.15  
+    ([xnu-6153.141.1](https://github.com/apple-oss-distributions/xnu/blob/xnu-6153.141.1/iokit/IOKit/IORPC.h)) `IORPC.h`, which `IOUserServer.h` includes, is C++ only  
+    (its `extern "C"` and `class` are not under `__cplusplus`); its `Makefile` installs both (`INSTALL_MI_LIST`), so does the Open SDK.
+  - IOKitUser: `pwr_mgt/IOPMAssertionCategories.h` is newer than 10.15; the IOKitUser of 10.14  
+    ([IOKitUser-1483.260.4](https://github.com/apple-oss-distributions/IOKitUser/tree/IOKitUser-1483.260.4)) has `IOHIDUserDevice.h` in `hid.subproj` and installs it with  
+    the phase "Copy HID Private Headers", so `hidsystem/IOHIDUserDevice.h` is not in that Open SDK.
+  - IOHIDFamily: `hid/IOHIDDeviceKeys.h`, `IOHIDDeviceTypes.h`, `IOHIDEventServiceKeys.h` and `IOHIDEventServiceTypes.h` are newer than 10.14.
 
 #### Constants appended to `usb/USB.h`
 
@@ -1086,10 +1146,10 @@ The declarations of these headers (as for the other frameworks), defined in IOKi
 - Licenses: APSL 2.0; the headers of IOGraphics carry the APSL 1.1 notice, its text is the `APPLE_LICENSE` of Libinfo.  
   IOSerialFamily: APSL 1.1, its own `APPLE_LICENSE`.  
   IOHIDFamily has no license file (the notice of `IOHIDKeys.h` and the APSL 2.0 text of xnu).
-- Tags: `release.json` of distribution-macOS for 14.3, 15.5, 26.0 and 26.5 (see [Manifests](#manifests)), except IOUSBFamily:  
+- Tags: `release.json` of distribution-macOS for 10.14 to 26.5 (see [Manifests](#manifests)), except IOUSBFamily:  
   `release.json` does not list it, its manifest lines are `fixed` with the tag 560.4.2; nor IOSerialFamily: `fixed` with its newest tag,  
-  93.200.2 (its two headers are the same as in 93);  
-  the core-only releases do not have these projects.
+  93.200.2 (its two headers are the same as in 93); for 10.14 the same tag comes from the `release.json` of 10.14.5 (`earlier`);  
+  the core-only releases (10.9 to 10.13) do not have these projects.
 
 #### Not in the Open SDK
 
@@ -1123,10 +1183,12 @@ The declarations of these headers (as for the other frameworks), defined in IOKi
 - `tools/doc_symbols.py`
 - `lib/frameworks.sh`
 - `data/libraries.txt`
+- `data/frameworks.txt`
 
 **Sources:**
 
-- [Apple's documentation](https://developer.apple.com/documentation) (each list names the days its pages were fetched)
+- [Apple's documentation](https://developer.apple.com/documentation) (each list names the days its pages were fetched; the pages of the frameworks  
+  and of [VNRequest](https://developer.apple.com/documentation/vision/vnrequest), downloaded 2026-11-26/27: the first release of each)
 - GNUstep: [libs-base](https://github.com/gnustep/libs-base/tree/f3d4795594c5) f3d4795 (`Headers/Foundation`), [libs-gui](https://github.com/gnustep/libs-gui/tree/af9ee9812aae) af9ee98 (`Headers/AppKit`) (LGPL; names only)
 - [winit](https://github.com/rust-windowing/winit/tree/b1a0534) b1a0534: [`winit-appkit/src/ffi.rs`](https://github.com/rust-windowing/winit/blob/b1a0534/winit-appkit/src/ffi.rs), [`winit-appkit/src/window_delegate.rs`](https://github.com/rust-windowing/winit/blob/b1a0534/winit-appkit/src/window_delegate.rs)
 - [GLFW](https://github.com/glfw/glfw/tree/92dcf4c) 92dcf4c: [`src/cocoa_init.m`](https://github.com/glfw/glfw/blob/92dcf4c/src/cocoa_init.m)
@@ -1188,7 +1250,12 @@ a crate that calls `CGMainDisplayID` declares it and links `-framework CoreGraph
 
 #### The frameworks
 
-The framework of each list is the module that the pages of Apple's documentation name.
+The framework of each list is the module that the pages of Apple's documentation name.  
+`data/frameworks.txt` has the first macOS release of every framework of the full Open SDK: the platform "macOS 10.11+" of the  
+framework's page (`developer.apple.com/documentation/metal`, pages downloaded 2026-11-26/27); for Vision, whose page names none, that of  
+`VNRequest` (10.13). The Open SDK of an older release leaves the framework out (Metal and MetalKit before 10.11, Vision before 10.13,  
+UniformTypeIdentifiers before 11.0). Carbon, OpenGL and Cocoa have no page that names a release: `-`, older than every release of the Open SDK.  
+The table has the architectures of each framework too; all of them have every architecture of the release (no public source says otherwise).
 
 | Framework | Modules of the documentation | Notes |
 |---|---|---|
@@ -1550,7 +1617,10 @@ only version numbers. They give the macros of `Availability.h` for the newer rel
 
 **Sources:**
 
-- [distribution-macOS](https://github.com/apple-oss-distributions/distribution-macOS) `release.json` (also of the earlier point releases of macOS 10.9 to 10.15: `os-x-109` ... `os-x-1095`, `macos-1012` ... `macos-10156`)
+- [distribution-macOS](https://github.com/apple-oss-distributions/distribution-macOS) `release.json` (also of the earlier point releases of macOS 10.9 to 10.15: `os-x-109` ... `os-x-1095`, `macos-1012` ... `macos-10156`, and of `macos-132`, `macos-134` and `macos-135`)
+- [libpcap](https://github.com/apple-oss-distributions/libpcap): its tags (`git ls-remote`)
+- [mDNSResponder](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1790.80.10) 1790.80.10: [`mDNSShared/dns_sd.h`](https://github.com/apple-oss-distributions/mDNSResponder/blob/mDNSResponder-1790.80.10/mDNSShared/dns_sd.h);
+  [1807.101.2](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1807.101.2), [1807.121.1](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1807.121.1), [1807.140.16](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1807.140.16) (without it)
 - `git ls-remote` of the projects
 - [Xcode](https://en.wikipedia.org/wiki/Xcode) (Wikipedia): the table of the SDK that each Xcode shipped
 - the archived release pages of opensource.apple.com (the web.archive.org copy of 2020 to 2021), allowed by the user for this (AGENTS.md):  
@@ -1561,8 +1631,16 @@ only version numbers. They give the macros of `Availability.h` for the newer rel
 **Details:**
 
 The tag and commit of every project for each macOS release (`tools/manifest.py`).
-The `sqlite` and `xz` lines are the same in every manifest; `--new` copies them. The core-only releases (macOS 10.9 to 13.3) list only the
+The `sqlite` and `xz` lines are the same in every manifest; `--new` copies them. The core-only releases (macOS 10.9 to 10.13) list only the
 projects that the core SDK uses; the others are for the libraries and frameworks of the full SDK.
+
+macOS 11.3 to 13.3 take `release.json` of their tag (`macos-113`, `macos-123`, `macos-133`); a project that it does not list is `fixed`
+with the tag of the manifest of 14.3 (CF, CarbonHeaders, launchd, Libm, cctools, developer_cmds, IOUSBFamily, IOSerialFamily, and
+libpcap of 11.3, objc4 of 11.3, libunwind of 12.3 and 13.3). These tags can be newer than the release: `libpcap-131` of 11.3 declares
+the functions of libpcap 1.10 (`PCAP_AVAILABLE_1_10`, macOS 12.1).
+- `pinned`: mDNSResponder of macOS 13.3 is `mDNSResponder-1790.80.10`, the tag of `release.json` of macOS 13.2 (`macos-132`):
+  the tags of macOS 13.3, 13.4 and 13.5 (`mDNSResponder-1807.101.2`, `1807.121.1`, `1807.140.16`) have no `mDNSShared/dns_sd.h`.
+  Chosen by the generator: the tag of the release before, so that `dns_sd.h` has nothing newer than 13.3.
 
 The releases of macOS 10.9 to 10.15 take the newest point release (10.9.5, 10.10.5, 10.11.6, 10.12.6, 10.13.6, 10.14.6, 10.15.6). A project gets its tag
 from the first of these that has it (the column `origin` of the manifest):
@@ -1583,6 +1661,14 @@ from the first of these that has it (the column `origin` of the manifest):
   (`AvailabilityVersions-138.7`): the tag of every release page (6, 9.20.1, 22.40.2, 26.50.4, 32.60.1, 33.200.7, 45.11) has no DSL, only a Perl script
   and a fixed header that the generator cannot read (`tools/manifest.py` keeps 138.7 before tag 135), so the headers `Availability*.h`, `os/availability.h` and the script `availability.pl` come from
   the DSL of 138.7, cut after the release (and the `Availability*.h` headers: xnu's copies of the period do not work, see Headers of the Open SDK).
+The full SDKs of macOS 10.14 and 10.15 have the projects of the full SDK too (the names of the manifest of macOS 14.3, `--base`);  
+the projects of the core SDK keep their tags. The entries that are not `release`:
+- `earlier`: libpcap of macOS 10.14, `libpcap-67` from the `release.json` of macOS 10.12.3 (`macos-10123`), the last one that lists libpcap  
+  before macOS 10.15 (those of 10.12.4 to 10.14.6 do not). The release page of 10.14.6 names `libpcap-79.250.1`, and the project has no such tag.  
+  IOSerialFamily of macOS 10.14: `IOSerialFamily-93.200.2` from the `release.json` of 10.14.5.
+- `fixed` (the tags of the manifest of macOS 14.3): CF (`CF-1153.18`, with the additions of `data/CF/`), CarbonHeaders (`CarbonHeaders-18.1`),  
+  IOUSBFamily (`IOUSBFamily-560.4.2`), launchd (`launchd-842.92.1`) and IOSerialFamily of macOS 10.15 (`IOSerialFamily-93.200.2`).
+
 The `fixed` and `first` tags are newer than the release: the release has no tag of the project, so the stubs of Libm (`libm_Intel.a.exp` of
 `Libm-2026`) and the headers of these projects can have names that the release did not have yet. The same holds for the
 compiler-rt names of libSystem (`data/symbols/compiler-rt.txt`, from LLVM).

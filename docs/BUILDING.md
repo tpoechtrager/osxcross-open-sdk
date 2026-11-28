@@ -70,7 +70,7 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 
 | Option | Meaning |
 |---|---|
-| `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 14.3, core SDK from 10.9) |
+| `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 10.14, core SDK from 10.9) |
 | `--macos LIST` | several releases, comma-separated (`14.3,26.5`) or `all` (every release of `data/releases.txt`) |
 | `--release` | every release, the full SDK (where there is one) and the core SDK of each |
 | `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default: the `min-target` column of `data/releases.txt`: 11.0, for macOS 10.9 to 10.15 the release itself) |
@@ -99,7 +99,7 @@ how an SDK names its commit, in [Identifying an SDK](#identifying-an-sdk).
 in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one release is a normal run.  
 
 - The sources are not shared: the clones of `src/` hold one tag per project, and the releases use different tags.
-- Without `--core`, `all` makes the core SDK of the releases that have no full SDK (11.3 to 13.3);
+- Without `--core`, `all` makes the core SDK of the releases that have no full SDK (10.9 to 10.13);
   a release that is named needs `--core` for that, as with one release.
 - A SDK that fails does not stop the others; the script lists the failed ones and exits with status 1.
 - `--libcxx` and `OPEN_SDK_BUILD_VERSION` need exactly one release.
@@ -161,9 +161,10 @@ tests/projects.sh --osxcross ~/dev/osxcross --sdk out/MacOSX26.5-open-sdk-<hash>
 
 `tests/sdk-check.sh` compiles every header of `usr/include` on its own (C and C++, for the architectures of the SDK;  
 `--gcc` also with GCC); the headers that fail in every release are in `tests/data/header-allow.txt`, those of  
-macOS 10.9 to 10.15 in `tests/data/header-allow-<release>.txt`. `tests/run.sh` builds `tests/programs/` for the architectures of the SDK  
+macOS 10.9 to 10.15, 12.3 and 13.3 in `tests/data/header-allow-<release>.txt`. `tests/run.sh` builds `tests/programs/` for the architectures of the SDK  
 and runs them on a Mac with `--ssh HOST`. Last result: all 11 SDKs of macOS 11.3 and later (7 core, 4 full) pass both checks,  
-and their x86_64 programs ran on macOS 26.0; the 7 SDKs of macOS 10.9 to 10.15 too, and their i386 programs on a Mac of an older release.
+and their x86_64 programs ran on macOS 26.0; the 7 SDKs of macOS 10.9 to 10.15 too, and their i386 programs on macOS 10.14.  
+The full SDKs of macOS 10.14 to 13.3 pass both checks, and their x86_64 programs ran on macOS 26.0.
 
 **OSXCross of the tests** (`tests/run.sh`, `tests/projects.sh`):
 - `--osxcross DIR`: an OSXCross target, or a checkout whose `target/` is used if it is built;  

@@ -44,20 +44,17 @@ install name and version. A real SDK was used only to test a result, never as a 
 
 ## Variants
 
-| Variant | macOS releases | Architectures | Size (26.5) |
+| macOS | Variants | Architectures | Notes |
 |---|---|---|---|
-| full (default) | 14.3, 15.5, 26.0, 26.5 | x86_64, arm64 | 2.7 MB |
-| core (`--core`) | 10.9, 10.10, 10.11, 10.12, 10.13, 10.14, 10.15, 11.3, 12.3, 13.3, 14.3, 15.5, 26.0, 26.5 | x86_64, arm64 (10.9 to 10.13: i386, x86_64; 10.14, 10.15: x86_64) | 1.7 MB |
+| 26.5 (default), 26.0, 15.5, 14.3 | full, core | x86_64, arm64 | |
+| 13.3, 12.3, 11.3 | full, core | x86_64, arm64 | [what differs](docs/FEATURES.md#macos-113-to-133-full) |
+| 10.15, 10.14 | full, core | x86_64 | [what differs](docs/FEATURES.md#macos-1014-and-1015-full) |
+| 10.13, 10.12, 10.11, 10.10, 10.9 | core | i386, x86_64 | libstdc++ (GCC 4.2.1); [what differs](docs/FEATURES.md#macos-109-to-1015-core) |
 
-- **full** has everything listed under [What works](#what-works).
-- **core** has only C, C++ and POSIX: the headers of the C library and `libc++`, and the stubs of `libSystem`,  
+- **full** (the default) has everything listed under [What works](#what-works); 2.7 MB for 26.5.
+- **core** (`--core`) has only C, C++ and POSIX: the headers of the C library and `libc++`, and the stubs of `libSystem`,  
   `libresolv`, `libc++`, `libc++abi` and `libiconv`. It is meant for code that needs only the C and C++ library:  
-  GCC with `libstdc++`, and small CI jobs.
-- **macOS 10.9 to 10.15** (core only) are for old Macs and the programs for them: 10.9 to 10.13 have i386 and x86_64 (10.13 is the
-  last release with i386), 10.14 and 10.15 x86_64 only. 10.9 to 10.13 also have libstdc++ (GCC 4.2.1), as the SDKs of the time.
-  i386 links only with the cctools `ld64` of [OSXCross](https://github.com/tpoechtrager/osxcross)
-  (build flavor `stable` or `latest`, with libtapi); `ld64.lld` of the `llvm` flavor cannot link it.
-  What differs from the other releases: [FEATURES.md](docs/FEATURES.md#macos-109-to-1015-core).
+  GCC with `libstdc++`, and small CI jobs; 1.7 MB for 26.5.
 
 ## Getting the Open SDK
 
@@ -80,7 +77,7 @@ cd osxcross && ./build.sh
 ```
 
 The tarball contains `MacOSX26.5.sdk`, as OSXCross expects. The lowest deployment target that the Open SDK names  
-is 11.0 (`--min-deployment-target` changes it, see [Options](docs/BUILDING.md#options-make-open-sdksh)).
+is 11.0, and the release itself for macOS 10.9 to 10.15 (`--min-deployment-target` changes it, see [Options](docs/BUILDING.md#options-make-open-sdksh)).
 
 ### Build it yourself
 

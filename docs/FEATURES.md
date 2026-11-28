@@ -10,6 +10,8 @@ What works with the full Open SDK, what does not, and its known limits. Back to 
 
 - **Languages:** C, C++, Objective-C and Swift (without Foundation).
 - **GCC:** OSXCross `build_gcc.sh` builds GCC with its own libstdc++, for C, C++ and Fortran.
+- The SDKs of macOS 10.9 to 10.13 also build 32-bit (i386) programs and have libstdc++ of GCC 4.2.1
+  (`-stdlib=libstdc++`), as Apple's SDKs of that time.
 - The C library, POSIX, Mach, `pthreads`, `libdispatch`, blocks.
 - Libraries of `/usr/lib`: `zlib`, `bzip2`, `expat`, `libffi`, `libedit` (with the readline layer),  
   `libxml2`, `libxslt`, `sqlite3`, `liblzma` (stub only, without `lzma.h`), `libcurl`, `libarchive`, `libpcap`,  
@@ -59,47 +61,47 @@ The x86_64 builds ran on macOS 26.0. The full list and what each build needed is
 
 ### macOS 10.9 to 10.15 (core)
 
-The core SDKs of macOS 10.9 to 10.15 are for the old Macs of OSXCross users. The newest point release of each is the source
-(10.9.5, 10.10.5, 10.11.6, 10.12.6, 10.13.6, 10.14.6, 10.15.6); the tags come from release.json of distribution-macOS,
-its earlier point releases, and the archived pages of opensource.apple.com ([SOURCES.md](SOURCES.md#manifests)).
-- **Architectures:** 10.9 to 10.13 have i386 and x86_64 (10.13 is the last release with an i386 SDK), 10.14 and 10.15 x86_64.
-  Linking i386 needs the cctools `ld64` with libtapi (OSXCross flavor `stable` or `latest`, [BUILDING.md](BUILDING.md#tests));
-  x86_64 links with `ld64.lld` too. The i386 programs ran on a Mac of an older release that runs i386.
-- **libstdc++** (GCC 4.2.1): 10.9 to 10.13 have `usr/include/c++/4.2.1`, `libstdc++.6.0.9.tbd` with `libstdc++.6.tbd` and
-  `libstdc++.tbd`, and `cxxabi.h`; 10.14 and 10.15 have none, as Apple's SDKs of those releases. `-stdlib=libstdc++` with C++98 and C++03
-  builds and the x86_64 programs run on macOS 26.0.
-- **libc++** is LLVM 16.0.6 as for the later core releases; the availability table marks what the release lacks (with the deployment target 10.13:
-  `<filesystem>` "introduced in macOS 10.15", floating-point `std::to_chars`). The stub of 10.12 to 10.14 has only the names of LLVM 4.0.0's ABI list
-  (x86_64; i386 is derived, [SOURCES.md](SOURCES.md#symbols-of-libc-and-libcabi)). No public list exists of the libc++ of 10.9 to 10.11 and of 10.15:
-  their stubs have the names of LLVM 16.0.6, more than the libc++ of those releases, so a program can link what the Mac's libc++ lacks.
-- **Not in these SDKs**, because the sources of the releases do not show them: `os_log` and `__exp10` symbols, `__availability_version_check`,
-  `___chkstk_darwin`, the dynamic FDE functions of libunwind, and most private symbols for the sanitizers (`tests/run.sh` skips the programs that use them).
-- **Older sources than the release:** where no public tag exists, the generator takes the first published one: libplatform (macOS 10.12) for
-  macOS 10.9 to 10.11 (setjmp.h, ucontext.h, libkern/OSAtomic.h, os/lock.h), libmalloc and libpthread (10.10) for 10.9; the headers are newer than the release's.
-  Libm, AvailabilityVersions (before tag 135 its DSL does not exist: the tag of 11.3) and bootstrap_cmds (10.9, 10.11) are the last published tags.
-  [SOURCES.md](SOURCES.md#manifests) lists each place.
-- **i386 has no 128-bit builtins** (`__divti3`, ...): no `__int128`; its `$UNIX2003` and `$INODE64` symbol variants come from the headers.
-  The `$NOCANCEL` variants (`_usleep$NOCANCEL$UNIX2003`, ...) are missing for every release and architecture: programs need them only with
-  `__DARWIN_NON_CANCELABLE=1`.
-- Projects (`tests/projects.sh`) were not built for these releases.
-- `SDKSettings.json` has no `VersionMap` before 10.15 (Mac Catalyst starts there).
-- Releases before 10.9 are not supported (macOS 10.8: the header step cannot read xnu-2050's `Makefile`s).
+Each of these SDKs is made from Apple's open source code of the last update of its release
+(10.9.5, 10.10.5, 10.11.6, 10.12.6, 10.13.6, 10.14.6, 10.15.6; [SOURCES.md](SOURCES.md#manifests)). Compared with Apple's SDKs:
+
+- **libc++ is newer than the one on these Macs** (LLVM 16). The compiler stops you from using what the Mac's libc++
+  lacks, for example `<filesystem>`, which needs macOS 10.15. For 10.9 to 10.11 and 10.15 there is no public list of what
+  their libc++ had: there, a program can still link a newer function and then stop at start ([SOURCES.md](SOURCES.md#symbols-of-libc-and-libcabi)).
+- **What does not link:** `os_log`, the sanitizers (`-fsanitize=address`, ...) and a few rare functions, because the
+  open sources of these releases do not show them. The same holds for programs built with `__DARWIN_NON_CANCELABLE=1`.
+- **Some parts are newer than the release:** where Apple published no code of the release, the next published version is
+  used (libplatform, libmalloc, libpthread, Libm, AvailabilityVersions, bootstrap_cmds; [SOURCES.md](SOURCES.md#manifests)).
+  You only notice it if you use a function that came later: it links, but the old Mac does not have it.
+
+### macOS 10.14 and 10.15 (full)
+
+In addition to the limits of the core SDKs (above):
+
+- **Some parts are the same as in the newer releases**, because Apple published nothing older:
+  CoreFoundation (see [All releases](#all-releases)), the USB and serial headers of IOKit, launchd.
+  So a header can show a function that only a later macOS has. You cannot use it: the compiler warns that it is
+  newer than the release, and the program does not link.
+- **libpcap of 10.14** is that of macOS 10.12: Apple did not publish the one of 10.14.
+
+### macOS 11.3 to 13.3 (full)
+
+- **Some parts are newer than the release**, because Apple did not publish them for it: CoreFoundation, the USB and
+  serial headers of IOKit, launchd, and libpcap of 11.3. So a header can show a function that only a later macOS
+  has (for example the functions of libpcap 1.10 in 11.3). You cannot use it: the compiler warns that it is newer
+  than the release, and the program does not link.
+- **`dns_sd.h` of 13.3** is that of macOS 13.2: Apple's code of 13.3 has none.
+- Headers that Apple's code of these releases does not have are missing (for example `IOKit/IOMapTypes.h` in 11.3).
 
 ### All releases
 
-- **Symbols that macOS does not export.** A symbol is in a `.tbd` if a header declares it and  
-  the open sources mention it. Some are not defined in the libSystem of every macOS release;  
-  a program that uses one links but stops at start with "symbol not found".
-- **Versions.** Stubs without a public version source (`sqlite3`, `liblzma`, `Foundation`, `CoreServices`,  
-  `CoreGraphics`, `AppKit`, `CoreText`, `CoreVideo`, `QuartzCore`, `Metal`, `CoreAudio`, `AudioToolbox`,  
-  `ApplicationServices`, `Carbon`, `OpenGL`, `WebKit`, `UniformTypeIdentifiers`, `OpenDirectory`,  
-  `AVFoundation`, `CoreMedia`, `ImageIO`, `Vision`, `MetalKit`)  
-  have the lowest compatibility version.
-- **`CoreFoundation`** is CF-1153.18 (2018), the last one Apple published, with the newer public declarations  
-  that swift-corelibs-foundation has (`CFNotificationCenter`, `CFAttributedString`, ISO 8601 date formatters,  
-  newer URL resource keys, ...) and its typed string aliases (`CFLocaleKey`, `CFRunLoopMode`, ...),  
-  `CFRunLoopRunResult` and nullability. `CoreFoundation.tbd` also has the symbols of newer APIs that Apple's documentation  
-  lists for macOS but no open header declares (`CFStringTokenizer`, `CFURLEnumerator`, `CFFileDescriptor`, `CFFileSecurity`,  
-  the typed allocator functions, ...): declare them yourself. The `.tbd` is not the 1153.18 library's; its version stays 1153.18.
-- **arm64e and x86_64h.** The stubs give arm64e the symbols of arm64. x86_64h is not listed:  
-  the linker uses the x86_64 symbols for it.
+- **A program can link a function that the Mac does not have.** The link stubs list what the headers and the open
+  sources show, and a few of those functions are missing in some macOS releases. Such a program builds, but stops at
+  start with "symbol not found". Apple's SDK would refuse it at link time. Code that builds with Apple's SDK is not affected.
+- **CoreFoundation is from 2018** (CF-1153.18, the last one Apple published), with the newer declarations of
+  swift-corelibs-foundation (`CFNotificationCenter`, `CFAttributedString`, ISO 8601 date formatters, typed string
+  constants such as `CFRunLoopMode`, nullability, ...). Newer functions that Apple documents but no open header declares
+  (`CFStringTokenizer`, `CFURLEnumerator`, `CFFileDescriptor`, ...) can be linked, but you have to declare them yourself.
+- **Version numbers of the stubs.** Where no public source names the version of a library or framework (`sqlite3`,
+  `liblzma`, Foundation, AppKit, Metal, ...), its stub has the lowest compatibility version. This only matters for
+  tools that check those numbers.
+- **arm64e and x86_64h** use the symbols of arm64 and x86_64.

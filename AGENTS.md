@@ -95,8 +95,8 @@ Pages of Apple's online documentation that were read for this project may be cac
   (`OpenSDK.json` names the generator commit, so compare without it or
   build both from a clean tree).
 - The generator builds with Clang 11 or newer (the result is the same with every
-  version); the full SDK is made for macOS 14.3 and later, the core SDK (`--core`)
-  for 11.3 and later.
+  version); the full SDK is made for macOS 10.14 and later, the core SDK (`--core`)
+  for 10.9 and later.
 - Builds run with a clean environment (`env -i`), one at a time, in a work
   directory of their own (`--work-dir`, `--output-dir`).
 - Licenses: the generator is GPL-2.0-only (`LICENSE`); files

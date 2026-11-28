@@ -6,6 +6,8 @@ Their x86_64 programs ran on macOS 26.0, with the project's own tests or a short
 
 Older releases were tested with fewer projects:
 
+- **Full 11.3, 12.3 and 13.3:** `curl`, `htop`, `libgit2`, `fswatch`, `hidapi`, `libusb`, `sudo`, `glew`,  
+  `osx-cpu-temp`, `efsw`, `libfido2`, `tcpdump`, `libserialport` (built, not run)
 - **Core 10.13:** `LLVM/Clang` for x86_64 and i386 (ran on macOS 10.14)
 
 All projects:
