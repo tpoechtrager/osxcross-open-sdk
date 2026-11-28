@@ -57,6 +57,7 @@ P = [
  ("cctools", "cctools", "APSL 2.0", "mach-o/{arch,getsect,ldsyms,swap,ranlib}.h, mach-o/i386/swap.h, libmacho symbol names", "core"),
  ("bootstrap_cmds", "bootstrap_cmds", "APSL 2.0 (mig, migcom generate the MIG headers)", "none directly; generated mach/*.h headers carry xnu's notices", "core"),
  ("libiconv", "libiconv", "BSD (file notices; citrus)", "iconv.h, libcharset.h, localcharset.h, libiconv.2.tbd", "core", [], "citrus/iconv.h"),
+ ("libstdcxx", "libstdcxx", "GPL-2.0-or-later with the libstdc++ runtime exception (GCC 4.2.1)", "usr/include/c++/4.2.1/ (the libstdc++ headers), libstdc++.6.0.9.tbd symbol names (exports/*.exp)", "core", ["doc/libstdcxx.txt=LICENSE.txt"], "include/c++/4.2.1/iostream"),
  ("LLVM libc++", "llvm-project/libcxx", "Apache 2.0 with LLVM exception", "usr/include/c++/v1/ (libc++ headers), libc++.1.tbd and libc++abi.tbd symbol lists from libcxx/lib/abi", "core", ["../LICENSE.TXT"]),
  ("LLVM libc++abi", "llvm-project/libcxxabi", "Apache 2.0 with LLVM exception", "cxxabi.h, __cxxabi_config.h, libc++abi.tbd symbol list", "core"),
  ("zlib", "zlib", "zlib license", "zlib.h, zconf.h, libz.tbd", "libs", [], "zlib/zlib.h"),
@@ -169,6 +170,8 @@ def install(src, out, variant, apache, sqlite, swift_lic, scl_lic):
     projects = []
     for ent in P:
         name, d, lic, what, var = ent[:5]
+        if d == "libstdcxx" and not os.path.isdir(os.path.join(src, d)):
+            continue  # only the releases of macOS 10.9 to 10.13 have libstdc++
         if d == "libunwind/libunwind" and not os.path.isdir(os.path.join(src, d)):
             d = "libunwind"  # libunwind before about 200 has no subdirectory
         extra = ent[5] if len(ent) > 5 else []

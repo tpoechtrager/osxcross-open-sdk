@@ -54,4 +54,32 @@ step_cxx() {
   # only libc++abi exports
   mk_lib_tbd libc++.1 "$STAGE_LIB/libc++.1.tbd" "$STAGE_WORK/libcxx.syms" --reexport-symbols "$STAGE_WORK/libcxxabi-reexported.syms"
   ln -sf libc++.1.tbd "$STAGE_LIB/libc++.tbd"
+  # libstdc++ (GCC 4.2.1) of macOS 10.9 to 10.13: the headers and the symbols of the export lists of libstdcxx
+  if [ -d "$SRC/libstdcxx/include/c++/4.2.1" ]; then
+    stubs_libstdcxx
+  fi
+}
+
+# stubs_libstdcxx: usr/include/c++/4.2.1 and libstdc++.6.0.9.tbd (with libstdc++.6.tbd and libstdc++.tbd)
+# from the project libstdcxx.  Its Xcode project links the dylib with exports/libstdcxx-<arch>.exp
+# (EXPORTED_SYMBOLS_FILE): one mangled name per line, the same names for i386 and x86_64.
+stubs_libstdcxx() {
+  local a f
+  echo "libstdc++ headers and stub"
+  copy_tree "$SRC/libstdcxx/include/c++/4.2.1" "$STAGE_INC/c++/4.2.1"
+  # <cxxabi.h> (libstdc++'s <stdexcept> includes it): libc++abi's, as in usr/include of the other releases' libc++
+  cp "$SRC"/llvm-project/libcxxabi/include/{cxxabi.h,__cxxabi_config.h} "$STAGE_INC/"
+  : > "$STAGE_WORK/libstdcxx.syms"
+  for a in $TBD_ARCHS; do
+    case $a in
+      x86_64) f=$SRC/libstdcxx/exports/libstdcxx-.exp;;
+      i386) f=$SRC/libstdcxx/exports/libstdcxx-i386.exp;;
+      *) die "libstdc++ has no export list for $a";;
+    esac
+    grep -v '^[[:space:]]*#' "$f" | awk 'NF { print $1 }' | LC_ALL=C sort -u | awk -v a="$a" '{ print a " " $0 }' >> "$STAGE_WORK/libstdcxx.syms"
+  done
+  require_lines "$STAGE_WORK/libstdcxx.syms" 3000 "too few symbols in the export lists of libstdcxx"
+  mk_lib_tbd libstdc++.6.0.9 "$STAGE_LIB/libstdc++.6.0.9.tbd" "$STAGE_WORK/libstdcxx.syms"
+  ln -sf libstdc++.6.0.9.tbd "$STAGE_LIB/libstdc++.6.tbd"
+  ln -sf libstdc++.6.tbd "$STAGE_LIB/libstdc++.tbd"
 }

@@ -713,6 +713,8 @@ class DataFiles(unittest.TestCase):
                 self.assertTrue(f[1].startswith(f[0] + "-"), l)
                 names.append(f[0])
             self.assertEqual(len(names), len(set(names)), n)
+            if "libstdcxx" in names:   # (macOS 10.9 to 10.13)
+                names.remove("libstdcxx")
             if names0[n in full] is None:
                 names0[n in full] = names
             self.assertEqual(names, names0[n in full], n)
@@ -776,6 +778,7 @@ class DataFiles(unittest.TestCase):
     def test_libraries_table(self):
         names = set()
         manifest_projects = {l.split()[0] for l in self.manifests()["macos-265.txt"] if l and not l.startswith("#")}
+        manifest_projects.add("libstdcxx")   # (only the manifests of macOS 10.9 to 10.13 have it)
         for l in read(os.path.join(DATA, "libraries.txt")).splitlines():
             if not l.strip() or l.startswith("#"):
                 continue

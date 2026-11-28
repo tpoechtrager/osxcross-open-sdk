@@ -28,6 +28,7 @@ removefile removefile-33 bd29fbb820bc4566560bf2b08be16c80299747ef release
 syslog syslog-217.1.4 d4e08a104c761bd0afbd05f25efcafaee9cfa67e release
 xnu xnu-2422.115.4 d2a0abf2ede8152c5a107fe51e032c1193d2015b release
 developer_cmds developer_cmds-62 5fbddba6e7d5fb5006f1c1df8456ea3d93cf40fe devtools
+libstdcxx libstdcxx-60 0527c3e87c76a5316239e24cb93a687f2912cbfb release
 # sqlite: <url> <sha256 of the archive>
 sqlite https://www.sqlite.org/2023/sqlite-amalgamation-3430200.zip a17ac8792f57266847d57651c5259001d1e4e4b46be96ec0d985c953925b2a1c
 # xz (liblzma): <git url> <tag> <commit>
