@@ -1,0 +1,34 @@
+# osxcross-open-sdk: pinned sources for macOS 10.11
+# release: tag from release.json of distribution-macOS os-x-10116; devtools: from the archived page developer-tools-73 of
+# opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) os-x-10116; fixed: in none of them,
+# the last published tag (the tag of the macOS 11.3 manifest); earlier: release.json of the earlier point release(s) os-x-10115 os-x-10114 os-x-10113 os-x-10112 os-x-10111 os-x-1011.
+# <project> <tag> <commit> <origin>
+AvailabilityVersions AvailabilityVersions-138.7 e106352b737e65fe0c9f73b958716183aeac2dfe fixed
+Libc Libc-1082.50.1 4bcf1bd54078dcb5b30a3138e42a0210be6614f9 earlier
+Libinfo Libinfo-477.50.4 a4f21cc50bf801a910117ed4213881e7f79d5e41 release
+Libm Libm-2026 17a5f9daa3f5679f7536b26f133b40cc078753c3 fixed
+Libnotify Libnotify-150.40.1 f7016d78d8edd6100ba3c7d6ba0d8699827d3b40 release
+Librpcsvc Librpcsvc-26 9d7ef347aeb5b575dbd29a934804797f440e02ac release
+Libsystem Libsystem-1226.10.1 657f19dad1ca40fd618ab7b481fa19c0adda4ed8 release
+architecture architecture-268 804c6f6533a96f648df8b0e948600c79f3a9c596 release
+bootstrap_cmds bootstrap_cmds-121.100.1 fb2f0712a779c1ae3dd471c9841639f796d1016d fixed
+copyfile copyfile-127 a931609d532553fb9817b9ab5899c58348d6e720 release
+cctools cctools-886 bfc683738a58e7d4c20ca2a581630ea37988bf3d devtools
+libiconv libiconv-44 0a53697009ac812801a588c030e00caaec3e3b6e release
+dyld dyld-360.22 880808ed2e950921bbd6a81bdb5a44ff5c850a99 release
+libclosure libclosure-65 6ef0a37e5dc92d8eb99621c0e1253e70ab33cafd release
+libdispatch libdispatch-501.40.12 38e53cd29df2b3d05a408f67c03c7e047c4b3e74 release
+libmalloc libmalloc-67.40.1 9bbe30fc4de717fdc1a0f71c32d35f54d6e9f31b release
+libplatform libplatform-126.1.2 92f132b0bf9f95271a205258cbf2b09adc4f93ec first
+libpthread libpthread-138.10.4 769255b09561619684b4c5fce5c8effa83cab9af release
+libresolv libresolv-60 821e5067aa5393c61a2fb5cc2b68c6c82b2304cb release
+libunwind libunwind-35.3 e2331e3a441494e1529566972638e74e139d127b release
+objc4 objc4-680 fb97dc504286aef3baa52ad3397bab11da95d47a release
+removefile removefile-41 413ed94ae83e82edc5061f49ae4431e703a52a0f release
+syslog syslog-323.50.1 42d1b9e03c9357eabb04d98fcde32a0573add2b3 release
+xnu xnu-3248.60.10 bf8b17120aa4efaffabea7bff8f4032b7db86442 release
+developer_cmds developer_cmds-62 5fbddba6e7d5fb5006f1c1df8456ea3d93cf40fe devtools
+# sqlite: <url> <sha256 of the archive>
+sqlite https://www.sqlite.org/2023/sqlite-amalgamation-3430200.zip a17ac8792f57266847d57651c5259001d1e4e4b46be96ec0d985c953925b2a1c
+# xz (liblzma): <git url> <tag> <commit>
+xz https://github.com/tukaani-project/xz v5.0.8 265e5ffb70d9c175b424621576294d28807efd9b

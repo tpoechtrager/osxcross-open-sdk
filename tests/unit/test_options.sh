@@ -166,7 +166,7 @@ gen --macos all --libcxx 16.0.6;    check "--libcxx needs one release (rc 2)" "$
 gen --show-config --macos 14.3,26.5 --libcxx 17.0.6 --core; check "  also with a list" "$(isrc 2)"
 gen --release --macos 14.3;         check "--release refuses --macos (rc 2)" "$(isrc 2)"
 gen --release --core;               check "--release refuses --core (rc 2)" "$(isrc 2)"
-gen --release --show-config;        check "--release --show-config works (11 SDKs)" "$( [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^macos ')" = 11 ] && echo ok || echo no)"
+gen --release --show-config;        check "--release --show-config works (18 SDKs)" "$( [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^macos ')" = 18 ] && echo ok || echo no)"
 check "  the output goes to release/<commit>/" "$(has '/out/release/')"
 gen --help;                         check "--help names --release" "$(has '--release')"
 

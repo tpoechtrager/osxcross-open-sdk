@@ -1,21 +1,26 @@
 # The macOS releases that the generator builds.  Every release has a
 # manifest (data/manifests/macos-<release without the dot>.txt).
 #
-# <release> <libc++> <variants> <ProductBuildVersion> [default]
+# <release> <libc++> <variants> <ProductBuildVersion> <min-target> <archs> [default]
 #   libc++               the default LLVM release of libc++ (--libcxx takes
 #                        another one of data/libcxx-versions.txt)
 #   variants             full,core: the full and the core SDK; core: only the
 #                        core SDK (--core)
 #   ProductBuildVersion  of SystemVersion.plist, "-" for none (empty); every
 #                        value names its public source below
+#   min-target           the lowest deployment target that SDKSettings.json names by default
+#                        (--min-deployment-target); 11.0 is the first release of the
+#                        arm64 Macs, and before 11.0 the release itself
+#   archs                the architectures of the SDK, comma-separated: i386,x86_64 for
+#                        macOS 10.9 to 10.13 (10.13 is the last release with an i386 SDK),
+#                        x86_64,arm64 from 11.0
 #   default              the release that make-open-sdk.sh builds without --macos
-# The lowest deployment target that SDKSettings.json names by default is the
-# major version of the first release, with ".0" (--min-deployment-target).
 #
 # ProductBuildVersion: the public build of the release, from AppleDB
 # (https://appledb.dev/firmware/macOS/<build>.html, the entry "macOS <release> (<build>)").
-# Every build is that of the x.y release that data/manifests/ is pinned to;
-# 14.3 (23D56) was released on 2024-01-22.
+# Every build is that of the release that data/manifests/ is pinned to (for macOS
+# 10.12 to 10.15 its last point release: 10.12.6 16G29, 10.13.6 17G65, 10.14.6 18G84,
+# 10.15.6 19G73, see docs/SOURCES.md); 14.3 (23D56) was released on 2024-01-22.
 #
 # The libc++ releases.  The default is a choice of the generator, not a statement
 # about the libc++ that a macOS release has.  What protects programs is the
@@ -32,10 +37,17 @@
 # oldest LLVM release with an entry in the table that Clang 16 to 23 can use),
 # 19.1.7 for macOS 15.x and 20.1.8 and 21.1.8 for the macOS releases of 2025 and
 # 2026.  17.0.6 to 22.1.8 are also tested (--libcxx).
-11.3  16.0.6  core       20E232
-12.3  16.0.6  core       21E230
-13.3  16.0.6  core       22E252
-14.3  16.0.6  full,core  23D56
-15.5  19.1.7  full,core  24F74
-26.0  20.1.8  full,core  25A354
-26.5  21.1.8  full,core  25F71   default
+10.9  16.0.6  core       -            10.9 i386,x86_64
+10.10 16.0.6  core       -            10.10 i386,x86_64
+10.11 16.0.6  core       -            10.11 i386,x86_64
+10.12 16.0.6  core       16G29        10.12 i386,x86_64
+10.13 16.0.6  core       17G65        10.13 i386,x86_64
+10.14 16.0.6  core       18G84        10.14 x86_64
+10.15 16.0.6  core       19G73        10.15 x86_64
+11.3  16.0.6  core       20E232       11.0 x86_64,arm64
+12.3  16.0.6  core       21E230       11.0 x86_64,arm64
+13.3  16.0.6  core       22E252       11.0 x86_64,arm64
+14.3  16.0.6  full,core  23D56       11.0 x86_64,arm64
+15.5  19.1.7  full,core  24F74       11.0 x86_64,arm64
+26.0  20.1.8  full,core  25A354       11.0 x86_64,arm64
+26.5  21.1.8  full,core  25F71       11.0 x86_64,arm64   default

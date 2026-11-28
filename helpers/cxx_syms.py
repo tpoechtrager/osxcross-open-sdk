@@ -13,13 +13,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
 from clang_scan import ARCHS  # noqa: E402
+from data_files import read_symbols  # noqa: E402
 
 # the ABI list of each architecture (libcxx/lib/abi/<target>.libcxxabi.v1.stable.exceptions.nonew.abilist)
 ABI_TARGET = {"x86_64": "x86_64-apple-darwin", "arm64": "arm64-apple-darwin"}
+# (no list for i386: cxx_i386_syms.py derives it)
 
 
 def abilist(root, arch):
-    """The defined symbols of the ABI list of ARCH"""
+    """The defined symbols of the ABI list of ARCH (x86_64 or arm64)"""
     syms = set()
     path = os.path.join(root, "libcxx/lib/abi", ABI_TARGET[arch] + ".libcxxabi.v1.stable.exceptions.nonew.abilist")
     with open(path) as f:
@@ -69,9 +71,22 @@ def main(argv):
     p = argparse.ArgumentParser(prog="cxx_syms.py", description="The symbols of libc++ and libc++abi.")
     p.add_argument("llvm_project")
     p.add_argument("outdir")
+    p.add_argument("--abi-filter", help="a list of names (data/symbols/libcxx-abi-*.txt): only those of libc++ stay")
+    # (i386 only: cxx_i386_syms.py compiles libcxx/src with them)
+    p.add_argument("--stage", help="the stage with the headers")
+    p.add_argument("--clang")
+    p.add_argument("--target-version", help="the macOS release of the SDK")
     a = p.parse_args(argv[1:])
+    # the libc++ of the macOS release has only the names of the filter (the list of an LLVM release of its time)
+    keep = set(read_symbols(a.abi_filter)) if a.abi_filter else None
     root, out = a.llvm_project, a.outdir
-    cxx = {arch: abilist(root, arch) for arch in ARCHS}
+    cxx = {}
+    for arch in ARCHS:
+        if arch == "i386":
+            import cxx_i386_syms
+            cxx[arch] = cxx_i386_syms.derive(root, a.stage, a.clang, a.target_version, keep)
+        else:
+            cxx[arch] = {n for n in abilist(root, arch) if keep is None or n in keep}
     abiexp, extra_abi = abi_exports(root)
     with open(os.path.join(out, "libcxx.syms"), "w") as f:
         for arch in ARCHS:
@@ -87,7 +102,7 @@ def main(argv):
         for arch in ARCHS:
             for s in sorted(abiexp):
                 f.write("%s %s\n" % (arch, s))
-    print("libc++ %d/%d symbols, libc++abi %d" % (len(cxx["x86_64"] - abiexp), len(cxx["arm64"] - abiexp), len(abiexp)))
+    print("libc++ %s symbols, libc++abi %d" % ("/".join(str(len(cxx[a] - abiexp)) for a in ARCHS), len(abiexp)))
     return 0
 
 

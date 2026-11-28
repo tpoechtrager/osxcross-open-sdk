@@ -32,8 +32,12 @@ step_cxx() {
   local ah=$SRC/llvm-project/libcxx/vendor/llvm/default_assertion_handler.in
   [ -f "$ah" ] && cp "$ah" "$I/__assertion_handler"
   echo "libc++ stub"
+  # the libc++ of macOS 10.12 to 10.14 has only the names of an older LLVM release (data/libcxx-abi.txt)
+  local ABI_FILTER
+  ABI_FILTER=$(data_lines "$DATA/libcxx-abi.txt" | awk -v r="$SDK_VERSION" -v d="$DATA" '$1 == r { print d "/symbols/" $2 }')
   echo "libc++abi stub"
-  quiet python3 -I "$HELPERS/cxx_syms.py" "$SRC/llvm-project" "$STAGE_WORK"   # (it prints the counts of symbols)
+  quiet python3 -I "$HELPERS/cxx_syms.py" "$SRC/llvm-project" "$STAGE_WORK" --stage "$STAGE" --clang "$CLANG_PATH" --target-version "$SDK_VERSION" \
+    ${ABI_FILTER:+--abi-filter "$ABI_FILTER"}   # (it prints the counts of symbols)
   # (LLVM 20 and later, see the file)
   if [ "${LIBCXX_VERSION%%.*}" -ge 20 ]; then
     syms_for_archs "$DATA/symbols/libcxx-extra.txt" >> "$STAGE_WORK/libcxx.syms"

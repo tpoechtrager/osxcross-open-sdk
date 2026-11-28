@@ -65,11 +65,16 @@ def main(argv):
                 eh[a_].add(n[len("_OBJC_EHTYPE_$_"):]); syms[a_].discard(n)
             elif n.startswith("_OBJC_METACLASS_$_"):
                 syms[a_].discard(n)
-    tmap = {"x86_64": ["x86_64-macos"], "arm64": ["arm64-macos", "arm64e-macos"]}
-    # group: symbols common to both arches, then per arch
-    both = syms["x86_64"] & syms["arm64"]
-    only = {"x86_64": syms["x86_64"] - both, "arm64": syms["arm64"] - both}
-    allt = ["x86_64-macos", "arm64-macos", "arm64e-macos"]
+    tmap = {"i386": ["i386-macos"], "x86_64": ["x86_64-macos"], "arm64": ["arm64-macos", "arm64e-macos"]}
+    # group: symbols common to all arches (a release with one architecture has only this group), then per arch
+    allt = [t for a in ARCHS for t in tmap[a]]
+
+    def common(d):
+        r = set(d[ARCHS[0]])
+        for a in ARCHS[1:]:
+            r &= d[a]
+        return r
+    both = common(syms)
     o = ["--- !tapi-tbd", "tbd-version:     4",
          "targets:         [ %s ]" % ", ".join(allt),
          "install-name:    '%s'" % install, "current-version: %s" % cur]
@@ -84,22 +89,24 @@ def main(argv):
         o.append("  - targets:         [ %s ]" % ", ".join(targets))
         o.append("    %s:%s[ %s ]" % (key, " " * (17 - len(key)), wrap([q(n) for n in sorted(names)], 21)))
     block(allt, both)
-    block(tmap["x86_64"], only["x86_64"])
-    block(tmap["arm64"], only["arm64"])
-    ob = objc["x86_64"] & objc["arm64"]
-    block(allt, ob, "objc-classes")
-    block(tmap["x86_64"], objc["x86_64"] - ob, "objc-classes")
-    block(tmap["arm64"], objc["arm64"] - ob, "objc-classes")
-    eb = eh["x86_64"] & eh["arm64"]
-    block(allt, eb, "objc-eh-types")
-    block(tmap["x86_64"], eh["x86_64"] - eb, "objc-eh-types")
-    block(tmap["arm64"], eh["arm64"] - eb, "objc-eh-types")
+    if len(ARCHS) > 1:
+        for a in ARCHS:
+            block(tmap[a], syms[a] - both)
+    for key, d in (("objc-classes", objc), ("objc-eh-types", eh)):
+        c = common(d)
+        block(allt, c, key)
+        if len(ARCHS) > 1:
+            for a in ARCHS:
+                block(tmap[a], d[a] - c, key)
     if resyms:
         # symbols re-exported from another library (as tapi writes them)
         rs = read_arch_symbols(resyms)
-        rb = rs["x86_64"] & rs["arm64"]
+        rb = common(rs)
         o.append("reexports:")
-        for tg, names in ((allt, rb), (tmap["x86_64"], rs["x86_64"] - rb), (tmap["arm64"], rs["arm64"] - rb)):
+        groups = [(allt, rb)]
+        if len(ARCHS) > 1:
+            groups += [(tmap[a], rs[a] - rb) for a in ARCHS]
+        for tg, names in groups:
             if names:
                 o.append("  - targets:         [ %s ]" % ", ".join(tg))
                 o.append("    symbols:          [ %s ]" % wrap([q(n) for n in sorted(names)], 22))

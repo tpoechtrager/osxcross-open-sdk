@@ -59,8 +59,22 @@ EOF
   #   OpenSDKGeneratorCommit: no program reads it; the commit of this repository
   #   (with "-modified" if tracked files have changes, or "unknown"), the same key in
   #   SDKSettings.plist, and in OpenSDK.json
-  local IOSV
-  IOSV=$(python3 -I "$HELPERS/avail_dsl.py" --ios-version "$STAGE/avail-src/availability.dsl" "$V")
+  # (no VersionMap before 10.15: Mac Catalyst starts with macOS 10.15, and Clang reads the map only for it)
+  local IOSV VERSION_MAP=
+  if ! version_lt "$V" 10.15; then
+    IOSV=$(python3 -I "$HELPERS/avail_dsl.py" --ios-version "$STAGE/avail-src/availability.dsl" "$V")
+    VERSION_MAP='  "VersionMap": {
+    "macOS_iOSMac": {"10.15": "13.1", "'$V'": "'$IOSV'"},
+    "iOSMac_macOS": {"13.1": "10.15", "'$IOSV'": "'$V'"}
+  },
+'
+  fi
+  local ARCHS_JSON='"arm64", "arm64e", "x86_64", "x86_64h"'
+  case " $TBD_ARCHS " in
+    *" i386 "*) ARCHS_JSON='"i386", "x86_64", "x86_64h"';;
+    *" arm64 "*) ;;
+    *) ARCHS_JSON='"x86_64", "x86_64h"';;
+  esac
   echo "SDKSettings.json"
   cat > "$M/SDKSettings.json" <<EOF
 {
@@ -69,13 +83,9 @@ EOF
   "Version": "$V",
   "OpenSDKGeneratorCommit": "$GENERATOR_COMMIT",
   "MaximumDeploymentTarget": "$V.99",
-  "VersionMap": {
-    "macOS_iOSMac": {"10.15": "13.1", "$V": "$IOSV"},
-    "iOSMac_macOS": {"13.1": "10.15", "$IOSV": "$V"}
-  },
-  "SupportedTargets": {
+$VERSION_MAP  "SupportedTargets": {
     "macosx": {
-      "Archs": ["arm64", "arm64e", "x86_64", "x86_64h"],
+      "Archs": [$ARCHS_JSON],
       "LLVMTargetTripleSys": "macos",
       "LLVMTargetTripleVendor": "apple",
       "MinimumDeploymentTarget": "$MIN_DEPLOYMENT_TARGET"

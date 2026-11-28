@@ -21,10 +21,15 @@ import re
 import shlex
 import subprocess
 import sys
+
+ARCHS = ["x86_64", "arm64"]  # main() takes them from the SDK (SDKSettings.json)
+SDK_RELEASE = "14.0"         # the target of the header compiles: 14.0, but the SDK's release before macOS 11
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALLOW = os.path.join(ROOT, "tests", "data", "header-allow.txt")
+# headers that fail only in one release (tests/data/header-allow-<release>.txt, each entry justified there)
+ALLOW_RELEASE = os.path.join(ROOT, "tests", "data", "header-allow-%s.txt")
 SKIP = re.compile(r"(^c\+\+/|_private\.h$|/private/|^sys/_pthread/|^i386/|^machine/)")
 VERSION = re.compile(r"^\d+(\.\d+){0,4}$")
 
@@ -182,7 +187,7 @@ def check_tbd(sdk, rep):
                 continue
             if not (VERSION.match(c.group(1)) and VERSION.match(k.group(1))):
                 rep.error("%s: bad version %s %s" % (rel, c.group(1), k.group(1)))
-            if "x86_64-macos" not in t or "arm64-macos" not in t:
+            if any(a + "-macos" not in t for a in ARCHS):
                 rep.error(rel + ": architectures")
             if not m.group(1).startswith("/"):
                 rep.error(rel + ": install name is not absolute")
@@ -232,7 +237,7 @@ def hdr_src(h):
 
 def run_headers(sdk, clang, gcc, jobs, rep, update):
     hs = headers(sdk)
-    sdkv = "14.0"
+    sdkv = SDK_RELEASE
     jobs_list = []
     fails = {}
 
@@ -244,7 +249,7 @@ def run_headers(sdk, clang, gcc, jobs, rep, update):
 
     work = []
     for h in hs:
-        for arch in ("x86_64", "arm64"):
+        for arch in ARCHS:
             for lang, std in (("c", "-std=gnu11"), ("c++", "-std=gnu++17")):
                 work.append((h, lang, arch, [clang, "-target", "%s-apple-macosx%s" % (arch, sdkv), "-isysroot", sdk, std,
                                              "-Wno-everything"]))
@@ -260,6 +265,10 @@ def run_headers(sdk, clang, gcc, jobs, rep, update):
     if os.path.exists(ALLOW):
         with open(ALLOW) as f:
             allow = {l.strip() for l in f if l.strip() and not l.startswith("#")}
+    rel_file = ALLOW_RELEASE % RELEASE
+    if os.path.exists(rel_file):
+        with open(rel_file) as f:
+            allow |= {l.split("#")[0].strip() for l in f if l.split("#")[0].strip()}
     if update:
         with open(ALLOW, "w") as f:
             f.write("# Headers of usr/include that do not compile on their own with clang or GCC (C and C++):\n"
@@ -273,8 +282,23 @@ def run_headers(sdk, clang, gcc, jobs, rep, update):
     stale = sorted(h for h in allow if h not in fails and h in set(hs))
     for h in new:
         rep.error("header %s does not compile on its own" % h)
-    rep.info("headers: %d checked (clang C and C++, x86_64 and arm64%s), %d fail, %d of them are in the allow list; %d allow entries now pass"
-             % (len(hs), ", GCC x86_64" if gcc else "", len(failed), len(failed) - len(new), len(stale)))
+    rep.info("headers: %d checked (clang C and C++, %s%s), %d fail, %d of them are in the allow list; %d allow entries now pass"
+             % (len(hs), " and ".join(ARCHS), ", GCC x86_64" if gcc else "", len(failed), len(failed) - len(new), len(stale)))
+
+
+RELEASE = ""
+
+
+def set_release(sdk):
+    """ARCHS, SDK_RELEASE and RELEASE from SDKSettings.json of the SDK"""
+    global ARCHS, SDK_RELEASE, RELEASE
+    with open(os.path.join(sdk, "SDKSettings.json")) as f:
+        d = json.load(f)
+    RELEASE = d["Version"]
+    # (the architectures that Clang knows as targets; x86_64h and arm64e are variants)
+    ARCHS = [a for a in d["SupportedTargets"]["macosx"]["Archs"] if a in ("i386", "x86_64", "arm64")]
+    if [int(x) for x in RELEASE.split(".")] < [11, 0]:
+        SDK_RELEASE = RELEASE
 
 
 def main(argv):
@@ -302,6 +326,7 @@ def main(argv):
             sys.stderr.write("sdk-check.py: unknown option %s\n" % a[0])
             return 2
     rep = Report()
+    set_release(sdk)
     core = None
     if os.path.isdir(os.path.join(sdk, "System", "Library", "Frameworks", "CoreFoundation.framework")):
         core = False

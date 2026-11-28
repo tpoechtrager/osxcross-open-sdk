@@ -36,6 +36,10 @@ perl_first_include() {
 # symlinks and modes (cp -a is not available on OpenBSD)
 copy_tree() { cp -RPp "$1/." "$2/"; }
 
+# copy_optional FILE DIR: copy FILE into DIR if the sources have it (a file that
+# only the projects of some releases have)
+copy_optional() { [ ! -f "$1" ] || cp "$1" "$2"; }
+
 # sha256_of FILE: the SHA-256 of FILE (hex)
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -165,12 +169,13 @@ doc_symbols() {
 }
 
 # data/releases.txt: release_value RELEASE COLUMN (2: the default libc++,
-# 3: the variants, 4: ProductBuildVersion); releases [VARIANT]: the releases in
+# 3: the variants, 4: ProductBuildVersion, 5: the lowest deployment target, 6: the
+# architectures, comma-separated); releases [VARIANT]: the releases in
 # the order of the file (only those with VARIANT); default_release: the
 # release that is built without --macos
 release_value() { data_lines "$DATA/releases.txt" | awk -v r="$1" -v c="$2" '$1 == r { print $c }'; }
 releases() { data_lines "$DATA/releases.txt" | awk -v v="${1:-}" 'v == "" || index("," $3 ",", "," v ",") { print $1 }'; }
-default_release() { data_lines "$DATA/releases.txt" | awk '$5 == "default" { print $1 }'; }
+default_release() { data_lines "$DATA/releases.txt" | awk '$7 == "default" { print $1 }'; }
 
 # data/own-files.txt: install_own_files VARIANT copies the files of VARIANT
 # (all or full) that are "copied" from data/headers/<path> to the stage;
@@ -247,7 +252,7 @@ run_unifdef() { "$HOST/bin/unifdef" "$@" || [ $? -eq 1 ]; }
 
 # TBD_ARCHS: the architectures of the symbol lists ("ARCH SYMBOL" lines) that
 # helpers/write_tbd.py reads (it writes arm64e and x86_64h from them)
-TBD_ARCHS="x86_64 arm64"
+TBD_ARCHS=${TBD_ARCHS:-x86_64 arm64}   # (make-open-sdk.sh sets it from data/releases.txt)
 
 # syms_for_archs FILE: the symbols of FILE (symbol_list) as "ARCH SYMBOL"
 # lines for TBD_ARCHS
@@ -257,18 +262,31 @@ syms_for_archs() {
 }
 
 # syms_by_arch FILE: the symbols of FILE as "ARCH SYMBOL" lines for TBD_ARCHS.  The
-# lines of FILE are "SYMBOL ARCH", ARCH being all or one architecture of TBD_ARCHS
-# (data/symbols/compiler-rt.txt)
+# lines of FILE are "SYMBOL ARCHS [RELEASES]": ARCHS is all or a comma-separated list of i386, x86_64 and
+# arm64; RELEASES (optional) is a comma-separated list of releases of data/releases.txt, each with a leading
+# ! for "all but this release"; the line is for the release being built if it is named, or (only !) not
+# excluded (data/symbols/compiler-rt.txt, libunwind.txt)
 syms_by_arch() {
   local a
   for a in $TBD_ARCHS; do
-    data_lines "$1" | awk -v a="$a" -v archs="$TBD_ARCHS" -v file="$1" '
-      BEGIN { n = split(archs, known, " ") }
-      { good = ($2 == "all")
-        for (i = 1; i <= n; i++) if ($2 == known[i]) good = 1
-        if (NF != 2 || !good) { print "make-open-sdk.sh: " file ": bad line: " $0 > "/dev/stderr"; bad = 1; next }
-        if ($2 == "all" || $2 == a) print a " " $1 }
-      END { exit bad }' || die "$1 has a line that is not \"SYMBOL all\" or \"SYMBOL ARCH\""
+    data_lines "$1" | awk -v a="$a" -v rel="$SDK_VERSION" -v file="$1" '
+      { n = split($2, list, ",")
+        good = (NF == 2 || NF == 3)
+        for (i = 1; i <= n; i++) if (!(list[i] == "all" && n == 1) && list[i] != "i386" && list[i] != "x86_64" && list[i] != "arm64") good = 0
+        if (!good) { print "make-open-sdk.sh: " file ": bad line: " $0 > "/dev/stderr"; bad = 1; next }
+        hit = ($2 == "all")
+        for (i = 1; i <= n; i++) if (list[i] == a) hit = 1
+        if (NF == 3) {
+          m = split($3, rl, ","); named = 0; found = 0; excluded = 0
+          for (i = 1; i <= m; i++) {
+            r = rl[i]
+            if (substr(r, 1, 1) == "!") { if (substr(r, 2) == rel) excluded = 1 }
+            else { named = 1; if (r == rel) found = 1 }
+          }
+          if (excluded || (named && !found)) hit = 0
+        }
+        if (hit) print a " " $1 }
+      END { exit bad }' || die "$1 has a line that is not \"SYMBOL ARCHS [RELEASES]\""
   done
 }
 

@@ -145,8 +145,10 @@ CLANG=${OPEN_SDK_CLANG:-clang}
 DEFAULT_MACOS=$(default_release)
 SDK_VERSION=$DEFAULT_MACOS
 LIBCXX_VERSION=
-DEFAULT_MIN_DEPLOYMENT_TARGET=$(releases | head -n 1 | cut -d. -f1).0
-MIN_DEPLOYMENT_TARGET=${OPEN_SDK_MIN_DEPLOYMENT_TARGET:-$DEFAULT_MIN_DEPLOYMENT_TARGET}
+# (the default of --min-deployment-target is the column min-target of the release)
+MIN_GIVEN=0
+MIN_DEPLOYMENT_TARGET=
+if [ -n "${OPEN_SDK_MIN_DEPLOYMENT_TARGET+x}" ]; then MIN_GIVEN=1; MIN_DEPLOYMENT_TARGET=$OPEN_SDK_MIN_DEPLOYMENT_TARGET; fi
 BUILD_VERSION=${OPEN_SDK_BUILD_VERSION:-}
 VARIANT=full
 RELEASE=0
@@ -167,7 +169,7 @@ while [ $# -gt 0 ]; do
     -w|--work-dir) opt_value "$1" $#; WORK=$2; shift 2;;
     -o|--output-dir) opt_value "$1" $#; OUT_DIR=$2; shift 2;;
     -s|--steps) opt_value "$1" $#; STEPS=$2; shift 2;;
-    --min-deployment-target) opt_value "$1" $#; MIN_DEPLOYMENT_TARGET=$2; shift 2;;
+    --min-deployment-target) opt_value "$1" $#; MIN_GIVEN=1; MIN_DEPLOYMENT_TARGET=$2; shift 2;;
     --core) VARIANT=core; shift;;
     --release) RELEASE=1; shift;;
     --macos) opt_value "$1" $#; SDK_VERSION=$2; shift 2;;
@@ -236,7 +238,7 @@ case $LIBCXX_VERSION in
 esac
 
 # MinimumDeploymentTarget: MAJOR.MINOR, not above the release of the SDK
-if printf '%s\n' "$MIN_DEPLOYMENT_TARGET" | grep -Eqv '^[0-9]+\.[0-9]+$'; then
+if [ "$MIN_GIVEN" = 1 ] && printf '%s\n' "$MIN_DEPLOYMENT_TARGET" | grep -Eqv '^[0-9]+\.[0-9]+$'; then
   echo "make-open-sdk.sh: --min-deployment-target expects a version like 11.0, not '$MIN_DEPLOYMENT_TARGET'" >&2; exit 2
 fi
 MACOS_REL=macos-$(echo "$SDK_VERSION" | tr -d .)
@@ -266,7 +268,18 @@ SDK=$PKG/MacOSX$SDK_VERSION.sdk
 
 # check_min_target: the minimum must not be above the SDK's release (called
 # after load_manifest, so that an unknown release is reported first)
+# set_release_data: the architectures of the release (data/releases.txt) for the symbol lists (TBD_ARCHS)
+# and the helpers (OPEN_SDK_ARCHS), and the target of their clang scans (OPEN_SDK_SCAN_VERSION)
+set_release_data() {
+  TBD_ARCHS=$(release_value "$SDK_VERSION" 6 | tr , ' ')
+  [ -n "$TBD_ARCHS" ] || die "data/releases.txt has no architectures for macOS $SDK_VERSION"
+  export OPEN_SDK_ARCHS="$TBD_ARCHS"
+  # (14.0, but not above the release itself)
+  if version_lt "$SDK_VERSION" 11.0; then export OPEN_SDK_SCAN_VERSION=$SDK_VERSION; fi
+}
+
 check_min_target() {
+  [ "$MIN_GIVEN" = 1 ] || MIN_DEPLOYMENT_TARGET=$(release_value "$SDK_VERSION" 5)
   if version_lt "$SDK_VERSION" "$MIN_DEPLOYMENT_TARGET"; then
     echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET is above the SDK's release $SDK_VERSION" >&2
     exit 2
@@ -307,6 +320,7 @@ fi
 
 load_manifest
 check_min_target
+set_release_data
 check_full_release
 check_tools
 # the clang as a path, for the helpers and the scripts of Apple (check_tools
@@ -332,6 +346,7 @@ rel_path() { case $1 in "$PWD"/*) echo "${1#"$PWD"/}";; *) echo "$1";; esac; }
   echo "Build configuration"
   echo
   printf '  %-18s %s\n' "macOS" "$SDK_VERSION ($VARIANT)"
+  printf '  %-18s %s\n' "Architectures" "$(echo "$TBD_ARCHS" | sed 's/ /, /g')"
   printf '  %-18s %s\n' "Deployment target" "$MIN_DEPLOYMENT_TARGET and later"
   printf '  %-18s %s\n' "Compiler" "$("$CLANG" --version 2>&1 | head -n 1)"
   printf '  %-18s %s\n' "libc++" "$LIBCXX_VERSION"

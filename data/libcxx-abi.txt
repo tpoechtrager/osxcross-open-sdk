@@ -1,0 +1,8 @@
+# The releases whose libc++ stub has only the names of an older LLVM release's ABI list (a filter for the names of
+# libcxx/lib/abi of the LLVM release of the release's libc++, see docs/SOURCES.md).  The other releases have no such list:
+# LLVM has none before 4.0.0 (macOS 10.9 to 10.11 have an older libc++), and none was checked for macOS 10.15.
+#
+# <release> <file in data/symbols/>
+10.12 libcxx-abi-4.0.0.txt
+10.13 libcxx-abi-4.0.0.txt
+10.14 libcxx-abi-4.0.0.txt

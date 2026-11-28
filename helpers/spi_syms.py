@@ -50,7 +50,7 @@ def spi_symbols(srcdir, entries):
         pdir = os.path.join(srcdir, proj)
         hpath = os.path.join(pdir, hdr)
         if not os.path.isfile(hpath):
-            errors.append("%s: no %s/%s" % (sym, proj, hdr))
+            missing.append(sym)  # the release does not have the header (libmalloc of macOS 10.13 has no make_tapi_happy.h)
             continue
         if name not in names_in(hpath):
             missing.append(sym)

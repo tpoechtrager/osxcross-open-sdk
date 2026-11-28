@@ -22,6 +22,10 @@ import tempfile
 
 VERSION = "14.0"
 VALUE = "140000"  # the same, as the number clang gives the target
+if os.environ.get("OPEN_SDK_SCAN_VERSION"):  # a release before macOS 11: the release itself (make-open-sdk.sh)
+    VERSION = os.environ["OPEN_SDK_SCAN_VERSION"]
+    _maj, _min = VERSION.split(".")
+    VALUE = "%d%02d00" % (int(_maj), int(_min))
 
 def float_h():
     """float.h of ISO C99/C11 5.2.4.2.2: every macro is clang's predefined __NAME__ of the type
@@ -93,7 +97,7 @@ def target_args(clang, arch):
 
 
 # the architectures of the symbol lists ("ARCH SYMBOL" lines)
-ARCHS = ("x86_64", "arm64")
+ARCHS = tuple(os.environ.get("OPEN_SDK_ARCHS", "x86_64 arm64").split())
 
 
 def exported_name(n):

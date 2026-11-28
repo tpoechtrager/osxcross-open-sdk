@@ -1,18 +1,23 @@
 # Functions of libunwind (part of libSystem) that no header of the SDK declares.
-# <symbol> <architectures>      all, x86_64 or arm64; the Mach-O name, with the underscore
+# <symbol> <architectures> [<releases>]
+#     the Mach-O name, with the underscore; the architectures are all, or a comma-separated list of i386, x86_64 and
+#     arm64; the releases (optional) are those of data/releases.txt, with a leading ! for "all but this one"
 #
 # Source: libunwind-201 of the manifest, libunwind/src/libunwind.cpp.  The functions
 # are not marked _LIBUNWIND_HIDDEN; libunwind/src/CMakeLists.txt applies
 # -fvisibility=hidden only to unwind_static_objects, not to the dynamic library.
 # JIT compilers use them to register unwind information (__register_frame and
 # __deregister_frame in UnwindLevel1-gcc-ext.c call the first two).
+# libunwind-35.3 (macOS 10.9 to 10.15, libunwind-35.3 and 35.4): libuwind.cxx defines unw_iterate_dwarf_unwind_cache with EXPORT, but
+# _unw_add_dynamic_fde and _unw_remove_dynamic_fde (the IPI functions, under other names) without it, so they are not
+# exported: the first two lines are for the other releases (!10.9 to !10.15).
 # Declared in libunwind/src/libunwind_ext.h, which the SDK does not install.
 # LLVM's libunwind (llvmorg-17.0.0 and later) has the same names; its
 # additional exports are not taken over, only what libunwind-201 has.
 #
 # Not taken over: the __unw_* functions marked _LIBUNWIND_HIDDEN (their aliases
 # without the first underscore are declared in libunwind.h) and __unw_save_vfp_as_X (32-bit ARM only).
-___unw_add_dynamic_fde                        all   # libunwind.cpp: "IPI: for __register_frame()"
-___unw_remove_dynamic_fde                     all   # libunwind.cpp: "IPI: for __deregister_frame()"
+___unw_add_dynamic_fde                        all   !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # libunwind.cpp: "IPI: for __register_frame()"
+___unw_remove_dynamic_fde                     all   !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # libunwind.cpp: "IPI: for __deregister_frame()"
 # alias of __unw_iterate_dwarf_unwind_cache: _LIBUNWIND_WEAK_ALIAS declares it _LIBUNWIND_EXPORT (the SPI is hidden itself)
 _unw_iterate_dwarf_unwind_cache               all   # libunwind.cpp, under _LIBUNWIND_SUPPORT_DWARF_UNWIND

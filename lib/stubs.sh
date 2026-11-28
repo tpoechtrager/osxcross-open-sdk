@@ -31,11 +31,15 @@ step_stubs() {
 # step headers declare and the system call stubs (libsystem.syms; the next
 # functions add to it)
 stubs_libsystem_headers() {
+  # before macOS 11 the names of libsystem-extra.txt count only if a source of the release has them
+  local EVIDENCE_OPT=()
+  if version_lt "$SDK_VERSION" 11.0; then EVIDENCE_OPT=(--extra-evidence); fi
   python3 -I "$HELPERS/syscall_syms.py" "$SRC/xnu" "$STAGE_WORK" "$STAGE_WORK/syscalls.syms" ||
     die "the system call stubs of xnu could not be listed"
   python3 -I "$HELPERS/libsystem_syms.py" "$STAGE" "$CLANG_PATH" "$STAGE_WORK/libsystem.syms" "$SRC" \
     --extra "$DATA/symbols/libsystem-extra.txt" --exclude "$DATA/symbols/libsystem-exclude.txt" \
-    --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" ||
+    --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" \
+    ${EVIDENCE_OPT[@]+"${EVIDENCE_OPT[@]}"} ||
     die "libsystem_syms.py failed (the errors of clang are in $STAGE_WORK/libsystem.errors)"
   show_log "$STAGE_WORK/libsystem.errors"
 }
@@ -124,7 +128,10 @@ stubs_libunwind() {
 stubs_spi() {
   python3 -I "$HELPERS/spi_syms.py" "$SRC" "$DATA/symbols/libsystem-spi.txt" "$STAGE_WORK/spi.syms" ||
     die "spi_syms.py failed: data/symbols/libsystem-spi.txt does not fit the sources"
-  require_lines "$STAGE_WORK/spi.syms" 20 "too few symbols of data/symbols/libsystem-spi.txt"
+  # (the headers of macOS 10.9 to 10.13 have only some of the names: 16 for 10.12 and 10.13)
+  local need=20
+  if version_lt "$SDK_VERSION" 11.0; then need=5; fi
+  require_lines "$STAGE_WORK/spi.syms" "$need" "too few symbols of data/symbols/libsystem-spi.txt"
   cat "$STAGE_WORK/spi.syms" >> "$STAGE_WORK/libsystem.syms"
 }
 
@@ -132,7 +139,9 @@ stubs_spi() {
 # part of libSystem
 stubs_libsystem_tbd() {
   local n
-  require_lines "$STAGE_WORK/libsystem.syms" 6000 \
+  # (3000 symbols for each architecture of the release)
+  # shellcheck disable=SC2086  # the words of TBD_ARCHS
+  require_lines "$STAGE_WORK/libsystem.syms" $((3000 * $(set -- $TBD_ARCHS; echo $#))) \
     "libSystem has only $(wc -l < "$STAGE_WORK/libsystem.syms") symbols, something went wrong (see $STAGE_WORK/libsystem.errors)"
   mk_lib_tbd libSystem.B "$STAGE_LIB/libSystem.B.tbd" "$STAGE_WORK/libsystem.syms"
   for n in libSystem libc libm libpthread libdl libinfo libutil librpcsvc; do
@@ -149,9 +158,12 @@ stubs_libsystem_tbd() {
 # links.sh makes the link libresolv.tbd to libresolv.9.tbd
 stubs_libresolv() {
   mkdir -p "$STAGE_WORK/resolv-extra"
-  cp "$SRC/libresolv/installapi.h" "$SRC/libresolv/dns_private.h" "$STAGE_WORK/resolv-extra/"
+  cp "$SRC/libresolv/dns_private.h" "$STAGE_WORK/resolv-extra/"
+  # (installapi.h: libresolv of macOS 11 and later)
+  local inst=
+  if [ -f "$SRC/libresolv/installapi.h" ]; then cp "$SRC/libresolv/installapi.h" "$STAGE_WORK/resolv-extra/"; inst=installapi.h; fi
   header_syms "$STAGE_WORK/libresolv.syms" "-D__BIND_INSTALLAPI -I$STAGE_WORK/resolv-extra" \
-    resolv.h nameser.h dns.h dns_util.h installapi.h dns_private.h
+    resolv.h nameser.h dns.h dns_util.h $inst dns_private.h
   # _res (__res) is defined in libSystem: "the main thread's __res_state should
   # come from libSystem to avoid breaking compatibility with older binaries"
   # (libresolv/res_state.c); it is in data/symbols/libsystem-extra.txt

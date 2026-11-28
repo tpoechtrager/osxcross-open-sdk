@@ -10,7 +10,7 @@ declaration (honouring asm labels such as _stat$INODE64).  --extra and
 --exclude are the symbol lists of data/symbols/ that are added and taken out,
 --errors gets the errors of clang (default: standard error), --syscalls the
 system call stubs (syscall_syms.py).
-Output: lines "ARCH symbol" (ARCH = x86_64 | arm64).
+Output: lines "ARCH symbol" (ARCH: an architecture of the release, OPEN_SDK_ARCHS).
 """
 import argparse
 import json
@@ -47,6 +47,11 @@ MODES = [[], ["-D_DARWIN_C_SOURCE", "-D_USE_EXTENDED_LOCALES_"], ["-D_DARWIN_C_S
 # inodes; configure scripts probe for them.  arm64 has no such variant (its
 # headers give the plain names already).
 LEGACY_MODE = ["-U__DARWIN_UNIX03", "-D__DARWIN_UNIX03=0", "-U__DARWIN_64_BIT_INO_T", "-D__DARWIN_64_BIT_INO_T=0"]
+
+# i386 (macOS 10.13) has a fourth variant: POSIX 2003 behaviour with 32-bit inode numbers (opendir$UNIX2003 next to
+# opendir$INODE64$UNIX2003).  sys/cdefs.h of xnu and Libc's headers select it with _DARWIN_NO_64_BIT_INODE
+# (__DARWIN_64_BIT_INO_T is then 0 while __DARWIN_UNIX03 stays 1).
+I386_MODE = ["-D_DARWIN_NO_64_BIT_INODE"]
 
 # --- evidence: a declared symbol must be mentioned in userland sources --------
 USERLAND = ["Libc", "libpthread", "libplatform", "libmalloc", "Libinfo", "libdispatch", "libresolv", "Libnotify",
@@ -101,7 +106,7 @@ def symbols(sdk, clang, hdrs, arch, errfile):
     """(exported names, names of static or inline functions) of all modes"""
     syms = set()
     inl = set()
-    for mode in MODES + ([LEGACY_MODE] if arch == "x86_64" else []):
+    for mode in MODES + ([LEGACY_MODE] if arch in ("x86_64", "i386") else []) + ([I386_MODE] if arch == "i386" else []):
         a, b = symbols_mode(sdk, clang, hdrs, arch, mode, errfile)
         syms |= a
         inl |= b
@@ -178,6 +183,9 @@ def alias_pairs(srcdir):
     """alias files: '<symbol> <alias>' per line"""
     res = []
     for fn in ALIAS_FILES:
+        # (a file of a project that the release does not have, or that did not have it yet, is skipped)
+        if not os.path.exists(os.path.join(srcdir, fn)):
+            continue
         with open(os.path.join(srcdir, fn)) as f:
             for l in f:
                 l = l.split("#")[0].split()
@@ -195,7 +203,7 @@ def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, extra, exclud
     for a, b in alias_pairs(srcdir):
         kept.add(b)
     sysmap = [os.path.join(srcdir, "xnu/libsyscall/Platforms/syscall.map")]
-    sysmap.append(os.path.join(srcdir, "xnu/libsyscall/Platforms/MacOSX/%s/syscall.map" % ("x86_64" if arch == "x86_64" else "arm64")))
+    sysmap.append(os.path.join(srcdir, "xnu/libsyscall/Platforms/MacOSX/%s/syscall.map" % arch))
     for m in sysmap:
         with open(m) as f:
             for l in f:
@@ -206,7 +214,7 @@ def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, extra, exclud
     # raw system call stubs of libsystem_kernel (___open, ___ulock_wait, ...):
     # the stubs that xnu's create-syscalls.pl makes (helpers/syscall_syms.py)
     kept |= syscalls
-    if arch == "x86_64":
+    if arch in ("x86_64", "i386"):
         # Libm's own export list for Intel (libsystem_m)
         with open(os.path.join(srcdir, "Libm/Exports/libm_Intel.a.exp")) as f:
             for l in f:
@@ -226,6 +234,9 @@ def main(argv):
     p.add_argument("srcdir")
     p.add_argument("--extra", required=True, help="data/symbols/libsystem-extra.txt")
     p.add_argument("--exclude", required=True, help="data/symbols/libsystem-exclude.txt")
+    p.add_argument("--extra-evidence", action="store_true",
+                   help="take a name of --extra only if a source of this release mentions it (the lists name "
+                        "sources of macOS 11 and later, so for older releases)")
     p.add_argument("--errors", help="the file for the errors of clang")
     p.add_argument("--syscalls", help="the system call stubs (syscall_syms.py)")
     a = p.parse_args(argv[1:])
@@ -238,6 +249,8 @@ def main(argv):
         corpus, defs0 = corpus_of(a.srcdir)
         syscalls = set(read_symbols(a.syscalls)) if a.syscalls else set()
         extra = set(read_symbols(a.extra))
+        if a.extra_evidence:
+            extra = {x for x in extra if has_evidence(x, corpus)}
         excluded = set(read_symbols(a.exclude))
         with open(a.out, "w") as f:
             for arch in ARCHS:

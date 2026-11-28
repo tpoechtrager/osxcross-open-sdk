@@ -1,0 +1,18 @@
+# Headers of the Open SDK of macOS 10.15 that do not compile on their own, in addition to header-allow.txt.
+# Every entry was checked against the real SDK of macOS 10.14 (there is none of macOS 10.15 here) used as a test (nothing is taken from it): the same header,
+# compiled the same way (C and C++, x86_64), fails or compiles exactly like this one ("same"), or the real SDK
+# has no such header ("absent"). They need another header first (<sys/types.h>, <sys/_types.h>, ...) or a macro.
+pexpert/arm/boot.h                       # absent: kernel-only header of xnu (pexpert)
+pexpert/arm/consistent_debug.h           # absent: kernel-only header of xnu (pexpert)
+pexpert/arm/protos.h                     # absent: kernel-only header of xnu (pexpert)
+pexpert/arm64/boot.h                     # absent: kernel-only header of xnu (pexpert)
+sys/_select.h                            # same
+sys/_types/_ucontext.h                   # same
+sys/_types/_ucontext64.h                 # same
+sys/acct.h                               # same
+sys/acl.h                                # same
+sys/gmon.h                               # same
+sys/kauth.h                              # same
+sys/resourcevar.h                        # same
+sys/sbuf.h                               # same
+xlocale/_inttypes.h                      # same

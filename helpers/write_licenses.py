@@ -169,6 +169,8 @@ def install(src, out, variant, apache, sqlite, swift_lic, scl_lic):
     projects = []
     for ent in P:
         name, d, lic, what, var = ent[:5]
+        if d == "libunwind/libunwind" and not os.path.isdir(os.path.join(src, d)):
+            d = "libunwind"  # libunwind before about 200 has no subdirectory
         extra = ent[5] if len(ent) > 5 else []
         notice = ent[6] if len(ent) > 6 else None
         if var not in WANT[variant] and not (var == "swift" and swift_lic):

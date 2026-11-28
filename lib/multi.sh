@@ -75,7 +75,9 @@ run_multi() {
   while read -r v var; do
     n=$((n + 1))
     sub=$v; [ "$var" = full ] || sub=$v-core
-    args=(--macos "$v" -w "$WORK/$sub" -o "$out" --min-deployment-target "$MIN_DEPLOYMENT_TARGET" --clang "$CLANG")
+    args=(--macos "$v" -w "$WORK/$sub" -o "$out" --clang "$CLANG")
+    # (the default of each release, data/releases.txt, unless the user named one)
+    if [ "$MIN_GIVEN" = 1 ]; then args+=(--min-deployment-target "$MIN_DEPLOYMENT_TARGET"); fi
     if [ "$var" = core ]; then args+=(--core); fi
     if [ "$FORCE" = 1 ]; then args+=(--force); fi
     if [ "$TREE_HASH" = 1 ]; then args+=(--tree-hash); fi

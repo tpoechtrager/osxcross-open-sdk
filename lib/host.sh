@@ -26,7 +26,12 @@ step_host() {
   # unifdef (developer_cmds), BSD licensed
   if [ ! -x "$HOST/bin/unifdef" ]; then
     host_line unifdef building
-    cp "$SRC/developer_cmds/unifdef/tree.h" "$HOST/inc/sys/tree.h"
+    # (developer_cmds before about 66 has no tree.h: xnu has the same BSD header)
+    if [ -f "$SRC/developer_cmds/unifdef/tree.h" ]; then
+      cp "$SRC/developer_cmds/unifdef/tree.h" "$HOST/inc/sys/tree.h"
+    else
+      cp "$SRC/xnu/bsd/sys/tree.h" "$HOST/inc/sys/tree.h"
+    fi
     "$CLANG" -O1 -w -D__unused='__attribute__((unused))' -D__uintptr_t=uintptr_t \
       -include stdint.h -I"$HOST/inc" -o "$HOST/bin/unifdef" \
       "$SRC/developer_cmds/unifdef/unifdef.c"
@@ -158,7 +163,18 @@ while [ $# -gt 0 ]; do
     *) args="$args $1"; shift;;
   esac
 done
-exec ${CLANG:-clang} $args
+# xnu before 7195: mach_install_mig.sh has no -I of osfmk (mach/std_types.defs came from the SDK)
+d=$(dirname "$0")
+exec ${CLANG:-clang} $args -idirafter "$d/../../src/xnu/osfmk"
 EOF
-  chmod +x "$b/ed" "$b/xcrun" "$b/mig-cc" "$b/mig"
+  # install without -o and -g: the scripts of xnu before macOS 10.12 (libsyscall) call `install -o 0`, which fails as a user
+  cat > "$b/install" <<'EOF'
+#!/usr/bin/env bash
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in -o|-g) shift 2;; *) args+=("$1"); shift;; esac
+done
+exec /usr/bin/install "${args[@]}"
+EOF
+  chmod +x "$b/ed" "$b/xcrun" "$b/mig-cc" "$b/mig" "$b/install"
 }

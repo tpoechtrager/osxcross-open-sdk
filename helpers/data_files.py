@@ -51,10 +51,11 @@ def read_libcxx_versions(path):
 
 
 def read_releases(path):
-    """data/releases.txt: [(release, libc++, [variants], ProductBuildVersion or "", default?)]."""
+    """data/releases.txt: [(release, libc++, [variants], ProductBuildVersion or "", lowest deployment target,
+    [architectures], default?)]."""
     res = []
     for w in lines(path):
-        res.append((w[0], w[1], w[2].split(","), "" if w[3] == "-" else w[3], w[4:] == ["default"]))
+        res.append((w[0], w[1], w[2].split(","), "" if w[3] == "-" else w[3], w[4], w[5].split(","), w[6:] == ["default"]))
     return res
 
 
@@ -65,7 +66,9 @@ def read_own_files(path):
 
 def own_files_of(path, headers, sdk, variant):
     """The own files that the SDK of VARIANT (core or full) has: [(path, note)].  A fallback
-    file counts only if the SDK has the copy of data/headers/ (HEADERS), not the file of a project."""
+    file counts only if the SDK has the copy of data/headers/ (HEADERS), not the file of a project;
+    a copied file only if the SDK has it (an older release leaves some out, see lib/headers.sh).
+    An SDK without usr/include (a test) counts every copied file."""
     res = []
     for p, var, how, note in read_own_files(path):
         if var != "all" and var != variant:
@@ -74,6 +77,8 @@ def own_files_of(path, headers, sdk, variant):
             f = os.path.join(sdk, p)
             if not (os.path.isfile(f) and filecmp.cmp(f, os.path.join(headers, p), shallow=False)):
                 continue
+        elif how == "copied" and os.path.isdir(os.path.join(sdk, "usr", "include")) and not os.path.isfile(os.path.join(sdk, p)):
+            continue
         res.append((p, note))
     return res
 

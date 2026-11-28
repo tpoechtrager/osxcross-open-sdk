@@ -34,39 +34,64 @@ step_headers() {
   cp "$STAGE/avail/availability" "$STAGE/gen/sdkroot/usr/local/libexec/availability.pl"
   sh "$SRC/xnu/bsd/sys/make_posix_availability.sh" "$STAGE_INC/sys/_posix_availability.h"
   bash "$SRC/xnu/bsd/sys/make_symbol_aliasing.sh" "$STAGE/gen/sdkroot" "$STAGE_INC/sys/_symbol_aliasing.h"
-  (cd "$STAGE/gen/work" && run_unifdef "$SRC/xnu/bsd/kern/syscalls.master" > bsd.syscalls.master
+  (cd "$STAGE/gen/work" && run_unifdef -t "$SRC/xnu/bsd/kern/syscalls.master" > bsd.syscalls.master
    run_logged "$STAGE/gen/makesyscalls.log" sh "$SRC/xnu/bsd/kern/makesyscalls.sh" bsd.syscalls.master header
    cp syscall.h "$STAGE_INC/sys/syscall.h")
   cp "$SRC"/xnu/EXTERNAL_HEADERS/AssertMacros.h "$STAGE_INC/"
   mkdir -p "$STAGE_INC/mach-o" "$STAGE_INC/mach-o/x86_64" "$STAGE_INC/mach-o/arm" "$STAGE_INC/mach-o/arm64"
-  cp "$SRC"/xnu/EXTERNAL_HEADERS/mach-o/{fat,fixup-chains,loader,nlist,reloc,stab}.h "$STAGE_INC/mach-o/"
-  for a in x86_64 arm arm64; do cp "$SRC/xnu/EXTERNAL_HEADERS/mach-o/$a/reloc.h" "$STAGE_INC/mach-o/$a/"; done
+  cp "$SRC"/xnu/EXTERNAL_HEADERS/mach-o/{fat,loader,nlist,reloc,stab}.h "$STAGE_INC/mach-o/"
+  # (fixup-chains.h: newer releases only)
+  copy_optional "$SRC/xnu/EXTERNAL_HEADERS/mach-o/fixup-chains.h" "$STAGE_INC/mach-o/"
+  for a in x86_64 arm arm64; do
+    # (the ARM directories: xnu of macOS 10.13 and later)
+    copy_optional "$SRC/xnu/EXTERNAL_HEADERS/mach-o/$a/reloc.h" "$STAGE_INC/mach-o/$a/"
+  done
 
   echo "   Libsyscall"
   mkdir -p "$STAGE/libsyscall/obj" "$STAGE/libsyscall/products"
   run_logged "$STAGE/libsyscall/mig.log" aenv SRCROOT="$SRC/xnu/libsyscall" OBJROOT="$STAGE/libsyscall/obj" \
-    BUILT_PRODUCTS_DIR="$STAGE/libsyscall/products" ARCHS="x86_64 arm64" PLATFORM_NAME=macosx \
+    BUILT_PRODUCTS_DIR="$STAGE/libsyscall/products" DSTROOT="$STAGE/libsyscall/dst" DERIVED_SOURCES_DIR="$STAGE/libsyscall/derived" \
+    ARCHS="$TBD_ARCHS" PLATFORM_NAME=macosx \
     MIGCOM="$HOST/bin/migcom" bash -e "$SRC/xnu/libsyscall/xcodescripts/mach_install_mig.sh"
-  copy_tree "$STAGE/libsyscall/products/mig_hdr/include" "$STAGE_INC"
+  # (xnu before macOS 10.10 installs into DSTROOT/usr/include, later ones into BUILT_PRODUCTS_DIR/mig_hdr/include)
+  if [ -d "$STAGE/libsyscall/products/mig_hdr/include" ]; then
+    copy_tree "$STAGE/libsyscall/products/mig_hdr/include" "$STAGE_INC"
+  else
+    copy_tree "$STAGE/libsyscall/dst/usr/include" "$STAGE_INC"
+  fi
 
   echo "   Libc"
   mkdir -p "$STAGE/libc/derived"
   run_logged "$STAGE/libc/headers.log" aenv SRCROOT="$SRC/Libc" DSTROOT="$STAGE/libc" SDK_INSTALL_HEADERS_ROOT= PLATFORM_NAME=macosx \
-    VARIANT_PLATFORM_NAME=macosx ARCHS="x86_64 arm64" DERIVED_FILES_DIR="$STAGE/libc/derived" \
-    DEPLOYMENT_LOCATION=YES bash -e "$SRC/Libc/xcodescripts/headers.sh"
+    VARIANT_PLATFORM_NAME=macosx ARCHS="$TBD_ARCHS" DERIVED_FILES_DIR="$STAGE/libc/derived" \
+    DEPLOYMENT_LOCATION=YES PUBLIC_HEADERS_FOLDER_PATH=/usr/include PRIVATE_HEADERS_FOLDER_PATH=/usr/local/include bash -e "$SRC/Libc/xcodescripts/headers.sh"
   copy_tree "$STAGE/libc/usr/include" "$STAGE_INC"
 
   echo "   AvailabilityVersions"
+  # (xnu's EXTERNAL_HEADERS of the releases before macOS 11 have older Availability headers than the projects of the release
+  # expect: sdk-check fails for macOS 10.10 to 10.15 with them, so the generated ones are used for every release)
   cp "$STAGE"/avail/Availability*.h "$STAGE_INC/"
   mkdir -p "$STAGE_INC/os"; cp "$STAGE/avail/os_availability.h" "$STAGE_INC/os/availability.h"
 
   printf '   %s\n' libpthread libplatform libmalloc libclosure libdispatch
-  copy_headers "$SRC/libpthread/include/pthread" "$STAGE_INC/pthread" -U__PTHREAD_BUILDING_PTHREAD__
-  copy_headers "$SRC/libpthread/include/sys" "$STAGE_INC/sys" -U__PTHREAD_BUILDING_PTHREAD__
+  # (libpthread before about 400 has pthread/ and sys/ at the top, not in include/)
+  local pti=$SRC/libpthread/include
+  [ -d "$pti" ] || pti=$SRC/libpthread
+  copy_headers "$pti/pthread" "$STAGE_INC/pthread" -U__PTHREAD_BUILDING_PTHREAD__
+  copy_headers "$pti/sys" "$STAGE_INC/sys" -U__PTHREAD_BUILDING_PTHREAD__
+  # xnu of macOS 10.9 defines the pthread types in sys/_types.h, and the first libpthread that is published (macOS 10.10)
+  # has them in sys/_pthread/_pthread_types.h: that file then only includes sys/_types.h
+  if grep -q '^struct _opaque_pthread_t ' "$STAGE_INC/sys/_types.h" 2>/dev/null; then
+    printf '#include <sys/_types.h>\n' > "$STAGE_INC/sys/_pthread/_pthread_types.h"
+  fi
   for h in pthread pthread_impl pthread_spis sched; do cp "$STAGE_INC/pthread/$h.h" "$STAGE_INC/$h.h"; done
-  cp "$SRC"/libplatform/include/{setjmp,string_x86,ucontext}.h "$STAGE_INC/"
+  cp "$SRC"/libplatform/include/{setjmp,ucontext}.h "$STAGE_INC/"
+  # (string_x86.h: newer releases only)
+  copy_optional "$SRC/libplatform/include/string_x86.h" "$STAGE_INC/"
   cp "$SRC"/libplatform/include/libkern/*.h "$STAGE_INC/libkern/"
   cp "$SRC"/libplatform/include/os/lock.h "$STAGE_INC/os/"
+  # (os/base.h: xnu installs it from macOS 11 on; before, libplatform has it)
+  [ -f "$STAGE_INC/os/base.h" ] || cp "$SRC/libplatform/include/os/base.h" "$STAGE_INC/os/"
   # (newer releases only)
   if [ -f "$SRC/libplatform/include/os/os_sync_wait_on_address.h" ]; then
     cp "$SRC/libplatform/include/os/os_sync_wait_on_address.h" "$STAGE_INC/os/"
@@ -90,7 +115,9 @@ step_headers() {
   # libresolv/xcodescripts/headers.sh: arpa/nameser.h is a link to ../nameser.h
   mkdir -p "$STAGE_INC/arpa"; ln -sf ../nameser.h "$STAGE_INC/arpa/nameser.h"
   cp "$SRC"/Libnotify/{notify,notify_keys}.h "$STAGE_INC/"
-  cp "$SRC"/copyfile/{copyfile,xattr_flags}.h "$STAGE_INC/"
+  cp "$SRC/copyfile/copyfile.h" "$STAGE_INC/"
+  # (xattr_flags.h: copyfile of macOS 10.10 and later)
+  copy_optional "$SRC/copyfile/xattr_flags.h" "$STAGE_INC/"
   cp "$SRC"/removefile/{removefile,checkint}.h "$STAGE_INC/"
   cp "$SRC/Libc/gen/get_compat.h" "$STAGE_INC/"
 
@@ -103,8 +130,12 @@ step_headers() {
   mkdir -p "$STAGE_INC/mach-o/i386"
   for h in arch getsect ldsyms swap ranlib; do cp "$SRC/cctools/include/mach-o/$h.h" "$STAGE_INC/mach-o/"; done
   cp "$SRC/cctools/include/mach-o/i386/swap.h" "$STAGE_INC/mach-o/i386/"
-  cp "$SRC"/libunwind/libunwind/include/{libunwind,unwind,__libunwind_config}.h "$STAGE_INC/"
-  cp "$SRC/libunwind/libunwind/include/mach-o/compact_unwind_encoding.h" "$STAGE_INC/mach-o/"
+  # (libunwind before about 200: include/ at the top, no __libunwind_config.h)
+  local unw=$SRC/libunwind/libunwind/include
+  [ -d "$unw" ] || unw=$SRC/libunwind/include
+  cp "$unw"/{libunwind,unwind}.h "$STAGE_INC/"
+  copy_optional "$unw/__libunwind_config.h" "$STAGE_INC/"
+  cp "$unw/mach-o/compact_unwind_encoding.h" "$STAGE_INC/mach-o/"
   cp "$SRC"/Libm/Source/{math,fenv,complex}.h "$STAGE_INC/"
   # Libm-2026 predates arm64 macOS: use the ARM variants for arm64 too
   # (<fenv.h> assumes a 32-bit VFP: arm64 gets its own header architecture/arm64/fenv.h,
@@ -127,7 +158,9 @@ step_headers() {
   headers_objc
   # (architecture/arm and architecture/i386 have Libm's math.h and fenv.h from
   # above; the headers of the project architecture are added to them)
-  cp -r "$SRC"/architecture/{alignment.h,byte_order.h,arm,i386} "$STAGE_INC/architecture/"
+  cp -r "$SRC"/architecture/{alignment.h,byte_order.h,i386} "$STAGE_INC/architecture/"
+  # (no ARM headers in the project before macOS 11)
+  [ ! -d "$SRC/architecture/arm" ] || cp -r "$SRC/architecture/arm" "$STAGE_INC/architecture/"
   cp "$SRC"/xnu/libsyscall/wrappers/spawn/spawn.h "$SRC"/xnu/libsyscall/wrappers/gethostuuid.h \
      "$SRC"/xnu/libsyscall/wrappers/libproc/libproc.h "$STAGE_INC/"
   cp "$SRC"/syslog/libsystem_asl.tproj/include/asl.h "$STAGE_INC/"
@@ -137,6 +170,23 @@ step_headers() {
   # own only into Kernel.framework), os/signpost.h, os/activity.h, os/trace.h
   # (stand-ins that trace nothing); after the projects, whose files they replace
   install_own_files all
+  # before macOS 11 each stand-in of the os headers is there from the release that has the API (docs/SOURCES.md, os/log.h):
+  # os/log.h and os/trace.h: the xnu of the release has libkern/os/log.h and libkern/os/trace.h (macOS 10.12);
+  # os/activity.h: libsystem_asl of the release includes it (macOS 10.10), and the stand-in compiles (macOS 10.12);
+  # os/signpost.h: OSLog.signpostsEnabled is documented for macOS 10.14
+  if version_lt "$SDK_VERSION" 11.0; then
+    [ -f "$SRC/xnu/libkern/os/log.h" ] || rm -f "$STAGE_INC/os/log.h"
+    [ -f "$SRC/xnu/libkern/os/trace.h" ] || rm -f "$STAGE_INC/os/trace.h"
+    # (the stand-in needs the os/object.h of libdispatch of macOS 10.12: before it does not compile, though macOS 10.10 has the header)
+    { [ -f "$SRC/xnu/libkern/os/log.h" ] && grep -qs 'include <os/activity.h>' "$SRC/syslog/libsystem_asl.tproj/src/asl.c"; } || rm -f "$STAGE_INC/os/activity.h"
+    ! version_lt "$SDK_VERSION" 10.14 || rm -f "$STAGE_INC/os/signpost.h"
+  fi
+  # os/availability.h (generated, no period source exists) only if a header of the release includes it
+  # (libdispatch of macOS 10.12 and later, os/log.h ...)
+  if version_lt "$SDK_VERSION" 11.0 &&
+     ! grep -rqs --exclude=availability.h '#[[:space:]]*include <os/availability.h>' "$STAGE_INC"; then
+    rm -f "$STAGE_INC/os/availability.h"
+  fi
   headers_fixups
   headers_check
   # the headers of this step: libsystem_syms.py takes the symbols of libSystem from them
@@ -160,10 +210,12 @@ headers_check() {
   for h in stdio.h stdlib.h string.h unistd.h pthread.h math.h fenv.h setjmp.h signal.h netdb.h pwd.h grp.h \
            sys/types.h sys/syscall.h sys/_posix_availability.h sys/_symbol_aliasing.h mach/mach.h mach/message.h \
            mach-o/loader.h mach-o/dyld.h dispatch/dispatch.h malloc/malloc.h objc/runtime.h libkern/OSByteOrder.h \
-           Availability.h AvailabilityMacros.h os/availability.h TargetConditionals.h dlfcn.h dns.h resolv.h \
+           Availability.h AvailabilityMacros.h TargetConditionals.h dlfcn.h dns.h resolv.h \
            copyfile.h notify.h removefile.h libunwind.h Block.h architecture/arm64/fenv.h; do
     [ -s "$STAGE_INC/$h" ] || missing="$missing $h"
   done
+  # (os/availability.h: before macOS 11 only if a header includes it)
+  version_lt "$SDK_VERSION" 11.0 || [ -s "$STAGE_INC/os/availability.h" ] || missing="$missing os/availability.h"
   [ -z "$missing" ] || die "the header step did not install:$missing"
 }
 
@@ -204,8 +256,10 @@ headers_fixups() {
   perl_first_include "$STAGE_INC/mach-o/dyld_images.h" '#include <stdint.h>\n#include <unistd.h>\n#include <mach/mach.h>\n'
   add_notice "$STAGE_INC/mach-o/dyld_images.h" "includes of stdint.h, unistd.h and mach/mach.h added"
   # string_x86.h needs sys/cdefs.h
-  perl_first_include "$STAGE_INC/string_x86.h" '#include <sys/cdefs.h>\n'
-  add_notice "$STAGE_INC/string_x86.h" "include of sys/cdefs.h added"
+  if [ -f "$STAGE_INC/string_x86.h" ]; then
+    perl_first_include "$STAGE_INC/string_x86.h" '#include <sys/cdefs.h>\n'
+    add_notice "$STAGE_INC/string_x86.h" "include of sys/cdefs.h added"
+  fi
   # mach/port.h (xnu of macOS 26.4 and later): xnu_static_assert_struct_size is
   # _Static_assert, which GCC knows only in C (clang also in C++), so mach/message.h
   # does not compile with g++.  In C++ the macro is static_assert from C++11 on;

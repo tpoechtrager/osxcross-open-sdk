@@ -1,0 +1,19 @@
+# Headers of the Open SDK of macOS 10.13 that do not compile on their own, in addition to header-allow.txt.
+# Every entry was checked against a real SDK of macOS 10.13 used as a test (nothing is taken from it): the same header,
+# compiled the same way (C and C++, i386 and x86_64), fails or compiles exactly like this one ("same"), or the real SDK
+# has no such header ("absent").  After the path: what the header needs first.
+pexpert/arm/protos.h        # absent: a kernel-only header of xnu that xnu's own install script puts there
+pexpert/arm64/T8010.h       # absent: the same
+pexpert/arm64/boot.h        # absent: the same
+rpc/auth.h                  # same: bool_t and XDR, from <rpc/types.h> and <rpc/xdr.h>
+rpc/clnt.h                  # same: AUTH and enum auth_stat, from <rpc/auth.h>
+sys/_select.h               # same: fd_set, from <sys/types.h>
+sys/_types/_ucontext.h      # same: _STRUCT_SIGALTSTACK, from <sys/_types.h> and <sys/signal.h>
+sys/_types/_ucontext64.h    # same: the same
+sys/acct.h                  # same: gid_t and dev_t, from <sys/types.h>
+sys/acl.h                   # same: u_int8_t (through <sys/kauth.h>), from <sys/types.h>
+sys/gmon.h                  # same: u_short and u_long, from <sys/types.h>
+sys/kauth.h                 # same: u_int8_t, from <sys/types.h>
+sys/resourcevar.h           # same: caddr_t, from <sys/types.h>
+sys/sbuf.h                  # same: size_t; compiles in C, not in C++
+xlocale/_inttypes.h         # same: compiles in C++, not in C

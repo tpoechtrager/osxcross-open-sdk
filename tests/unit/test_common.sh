@@ -45,8 +45,11 @@ check "symbol_list skips comments and empty lines" "$(is "$(lib symbol_list "$T/
 check "syms_for_archs gives both architectures" "$(is "$(lib syms_for_archs "$T/syms.txt" | tr '\n' ',')" "x86_64 _a,x86_64 _b,arm64 _a,arm64 _b,")"
 
 printf '# head\n_a all\n_b x86_64   # only here\n_c arm64\n' > "$T/byarch.txt"
+printf '_a all\n_b x86_64,i386\n_c x86_64,arm64\n_d all !10.13\n_e i386 10.13\n' > "$T/byarch2.txt"
+check "syms_by_arch takes lists of architectures and releases" "$(is "$(TBD_ARCHS="i386 x86_64 arm64" SDK_VERSION=10.13 lib syms_by_arch "$T/byarch2.txt" | tr '\n' ',')" "i386 _a,i386 _b,i386 _e,x86_64 _a,x86_64 _b,x86_64 _c,arm64 _a,arm64 _c,")"
+check "  and a release that a line excludes" "$(is "$(TBD_ARCHS="x86_64" SDK_VERSION=11.3 lib syms_by_arch "$T/byarch2.txt" | tr '\n' ',')" "x86_64 _a,x86_64 _b,x86_64 _c,x86_64 _d,")"
 check "syms_by_arch gives the symbols of each architecture" "$(is "$(lib syms_by_arch "$T/byarch.txt" | tr '\n' ',')" "x86_64 _a,x86_64 _b,arm64 _a,arm64 _c,")"
-for bad in '_a' '_a ppc' '_a all x'; do
+for bad in '_a' '_a ppc' '_a all 10.13 x' '_a x86_64,ppc' '_a all,arm64'; do
   printf '%s\n' "$bad" > "$T/badarch.txt"
   check "syms_by_arch refuses the line '$bad'" "$(lib syms_by_arch "$T/badarch.txt" >/dev/null 2>&1 && echo no || echo ok)"
 done
@@ -60,11 +63,15 @@ check "doc_symbols refuses a bad release" "$(lib doc_symbols "$T/baddoc.txt" >/d
 crt=$(lib syms_by_arch "$ROOT/data/symbols/compiler-rt.txt")
 check "compiler-rt.txt: 132 symbols for x86_64 and 119 for arm64" "$(is "$(echo "$crt" | grep -c '^x86_64 ') $(echo "$crt" | grep -c '^arm64 ')" "132 119")"
 check "  ___udivti3 for both, the x87 and arm64-less ones only for x86_64" "$(is "$(echo "$crt" | grep -E ' (___udivti3|___divxc3|___enable_execute_stack)$' | tr '\n' ',')" "x86_64 ___divxc3,x86_64 ___enable_execute_stack,x86_64 ___udivti3,arm64 ___udivti3,")"
+crt13=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/compiler-rt.txt")
+check "  98 for i386 (macOS 10.13), without the 128-bit builtins, with the x87 ones" "$(is "$(echo "$crt13" | grep -c '^i386 ') $(echo "$crt13" | grep -cE '^i386 .*ti[0-9a-z]*$') $(echo "$crt13" | grep -c '^i386 ___divxc3$')" "98 0 1")"
 check "  no tf variants" "$(echo "$crt" | grep -qE '(tf|tc3)' && echo no || echo ok)"
 check "  and no duplicates" "$(is "$(echo "$crt" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
 unw=$(lib syms_by_arch "$ROOT/data/symbols/libunwind.txt")
 check "libunwind.txt: 3 symbols for each architecture" "$(is "$(echo "$unw" | grep -c '^x86_64 ') $(echo "$unw" | grep -c '^arm64 ')" "3 3")"
 check "  and no duplicates" "$(is "$(echo "$unw" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
+unw13=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/libunwind.txt")
+check "  macOS 10.13 exports only unw_iterate_dwarf_unwind_cache" "$(is "$(echo "$unw13" | tr '\n' ',')" "i386 _unw_iterate_dwarf_unwind_cache,x86_64 _unw_iterate_dwarf_unwind_cache,")"
 
 lib mk_lib_tbd libz.1 "$T/libz.1.tbd" <(lib syms_for_archs "$T/syms.txt") >/dev/null 2>&1
 check "mk_lib_tbd writes the install name of data/libraries.txt" "$(grep -q "^install-name: *'/usr/lib/libz.1.dylib'" "$T/libz.1.tbd" && echo ok || echo no)"
@@ -103,9 +110,9 @@ lib copy_tree "$T/from" "$T/to"
 check "copy_tree copies files" "$([ -f "$T/to/d/file" ] && echo ok || echo no)"
 check "  and keeps links" "$(is "$(readlink "$T/to/link")" d/file)"
 
-check "default_release is the release marked default" "$(is "$(lib default_release)" "$(awk '$5 == "default" { print $1 }' "$ROOT/data/releases.txt")")"
+check "default_release is the release marked default" "$(is "$(lib default_release)" "$(awk '$7 == "default" { print $1 }' "$ROOT/data/releases.txt")")"
 check "releases full starts with 14.3" "$(is "$(lib releases full | head -n 1)" 14.3)"
-check "releases lists the core releases too" "$(is "$(lib releases | head -n 1)" 11.3)"
+check "releases lists the core releases too" "$(is "$(lib releases | head -n 1)" 10.9)"
 check "release_value gives the libc++ of a release" "$(is "$(lib release_value 14.3 2)" 16.0.6)"
 check "llvm_commit of a release of the table" "$(lib llvm_commit 16.0.6 | grep -Eq '^[0-9a-f]{40}$' && echo ok || echo no)"
 check "manifest_projects gives three fields" "$(lib manifest_projects "$ROOT/data/manifests/macos-265.txt" | awk 'NF != 3 { bad = 1 } END { print (NR > 10 && !bad) ? "ok" : "no" }')"
@@ -141,7 +148,7 @@ check "a list of two releases" "$(is "$(lib expand_macos_list 14.3,26.5 full)" "
 check "a release twice is made once" "$(is "$(lib expand_macos_list 26.5,14.3,26.5 core)" "26.5 core${nl}14.3 core")"
 check "a single release is a list of one" "$(is "$(lib expand_macos_list 14.3 full)" "14.3 full")"
 check "all with --core: every release is core" "$(is "$(lib expand_macos_list all core | cut -d' ' -f2 | sort -u)" core)"
-check "all: core for the releases without a full SDK, else full" "$(is "$(lib expand_macos_list all full | tr '\n' ' ')" "11.3 core 12.3 core 13.3 core 14.3 full 15.5 full 26.0 full 26.5 full ")"
+check "all: core for the releases without a full SDK, else full" "$(is "$(lib expand_macos_list all full | tr '\n' ' ')" "10.9 core 10.10 core 10.11 core 10.12 core 10.13 core 10.14 core 10.15 core 11.3 core 12.3 core 13.3 core 14.3 full 15.5 full 26.0 full 26.5 full ")"
 check "all has every release of data/releases.txt" "$(is "$(lib expand_macos_list all full | wc -l | tr -d ' ')" "$(lib releases | wc -l | tr -d ' ')")"
 check "a named release without a full SDK fails (2)" "$(lib expand_macos_list 14.3,13.3 full >/dev/null 2>&1; [ $? = 2 ] && echo ok || echo no)"
 check "  but not with --core" "$(is "$(lib expand_macos_list 14.3,13.3 core | wc -l | tr -d ' ')" 2)"
@@ -149,7 +156,7 @@ check "an unknown release fails (1)" "$(lib expand_macos_list 14.3,9.9 core >/de
 for bad in "" "," "14.3," ",14.3" 14.3,,26.5 "14.3 26.5" x 14.3,x ALL 14; do
   check "the list '$bad' is refused (2)" "$(lib expand_macos_list "$bad" full >/dev/null 2>&1; [ $? = 2 ] && echo ok || echo no)"
 done
-check "--release: the full and the core SDK, the core one only for 11.3 to 13.3" "$(is "$(lib expand_release_list | tr '\n' ' ')" "11.3 core 12.3 core 13.3 core 14.3 full 14.3 core 15.5 full 15.5 core 26.0 full 26.0 core 26.5 full 26.5 core ")"
+check "--release: the full and the core SDK, the core one only for 10.9 to 13.3" "$(is "$(lib expand_release_list | tr '\n' ' ')" "10.9 core 10.10 core 10.11 core 10.12 core 10.13 core 10.14 core 10.15 core 11.3 core 12.3 core 13.3 core 14.3 full 14.3 core 15.5 full 15.5 core 26.0 full 26.0 core 26.5 full 26.5 core ")"
 check "tarball_name of the full SDK" "$(is "$(lib tarball_name 14.3 full abc1234)" MacOSX14.3-open-sdk-abc1234.tar.xz)"
 check "tarball_name of the core SDK" "$(is "$(lib tarball_name 14.3 core abc1234)" MacOSX14.3-open-core-sdk-abc1234.tar.xz)"
 printf 'abc\n' > "$T/sum.txt"

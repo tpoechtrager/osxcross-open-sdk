@@ -394,6 +394,10 @@ class MakeLicenses(Tmp):
         self.assertNotIn(der, md)       # the SDK has no copy of ours: the file is xnu's
         self.write("sdk/" + der, read(os.path.join(DATA, "headers", der)))
         _, md = self.run_it("full", True)
+        # (an SDK that has headers but no os/log.h, as those before macOS 10.12, does not list it)
+        self.assertNotIn("usr/include/os/log.h", md)
+        self.write("sdk/usr/include/os/log.h", "")
+        _, md = self.run_it("full", True)
         paths, items = self.own_section(md)
         self.assertIn(der, paths)
         self.assertIn("`%s`: only where xnu has no EXTERNAL_HEADERS/libDER" % der, md)
@@ -470,9 +474,12 @@ class SpiSymbols(Tmp):
         self.write("src/p/private/b.h", "int a_test(void);\n")
         e = [("_a_one", "p", "private/a.h"), ("_a_two", "p", "private/a.h"), ("_a_new", "p", "private/a.h")]
         self.assertEqual(m.spi_symbols(self.path("src"), e), (["_a_one", "_a_two"], ["_a_new"], []))
-        # declared, but only a test names it; a header that does not exist
-        _, _, err = m.spi_symbols(self.path("src"), [("_a_test", "p", "private/b.h"), ("_x", "p", "no.h")])
-        self.assertEqual(len(err), 2)
+        # declared, but only a test names it
+        _, _, err = m.spi_symbols(self.path("src"), [("_a_test", "p", "private/b.h")])
+        self.assertEqual(len(err), 1)
+        # a header that the release does not have: left out, like a name that the header lacks
+        syms, missing, err = m.spi_symbols(self.path("src"), [("_x", "p", "no.h")])
+        self.assertEqual((syms, missing, err), ([], ["_x"], []))
         lst = self.write("l.txt", "# c\n_a_one p private/a.h # x\n_a_new p private/a.h\n")
         rc, out, _ = run("spi_syms.py", self.path("src"), lst, self.path("out"))
         self.assertEqual(rc, 0)
@@ -665,9 +672,9 @@ class DataFileReaders(Tmp):
         self.assertEqual(rows, [["xnu", "xnu-1", "a" * 40, "release"]])
         self.assertEqual(sq, ("https://x/s.zip", "b" * 64))
         self.assertEqual(data_files.read_manifest_xz(p), ("https://x/xz", "v1", "c" * 40))
-        p = self.write("r.txt", "11.3 16.0.6 core -\n14.3 16.0.6 full,core 23D56 default\n")
-        self.assertEqual(data_files.read_releases(p), [("11.3", "16.0.6", ["core"], "", False),
-                                                       ("14.3", "16.0.6", ["full", "core"], "23D56", True)])
+        p = self.write("r.txt", "10.13 16.0.6 core 17G65 10.13 i386,x86_64\n14.3 16.0.6 full,core 23D56 11.0 x86_64,arm64 default\n")
+        self.assertEqual(data_files.read_releases(p), [("10.13", "16.0.6", ["core"], "17G65", "10.13", ["i386", "x86_64"], False),
+                                                       ("14.3", "16.0.6", ["full", "core"], "23D56", "11.0", ["x86_64", "arm64"], True)])
 
 
 class DataFiles(unittest.TestCase):
@@ -702,7 +709,7 @@ class DataFiles(unittest.TestCase):
                     continue
                 self.assertEqual(len(f), 4, l)
                 self.assertRegex(f[2], r"^[0-9a-f]{40}$", l)
-                self.assertIn(f[3], ("release", "fixed"))
+                self.assertIn(f[3], ("release", "fixed", "devtools", "page", "earlier", "first"))
                 self.assertTrue(f[1].startswith(f[0] + "-"), l)
                 names.append(f[0])
             self.assertEqual(len(names), len(set(names)), n)
@@ -752,10 +759,13 @@ class DataFiles(unittest.TestCase):
         versions = [r[0] for r in rel]
         self.assertEqual(len(versions), len(set(versions)))
         self.assertEqual(versions, sorted(versions, key=lambda v: [int(x) for x in v.split(".")]))
-        self.assertEqual(sum(1 for r in rel if r[4]), 1, "one default release")
+        self.assertEqual(sum(1 for r in rel if r[6]), 1, "one default release")
         manifest_versions = {lines[0].split("macOS ")[1] for lines in self.manifests().values()}
         self.assertEqual(set(versions), manifest_versions, "every release has a manifest and every manifest a line")
-        for v, libcxx, variants, build, _ in rel:
+        for v, libcxx, variants, build, mintarget, archs, _ in rel:
+            self.assertRegex(mintarget, r"^[0-9]+\.[0-9]+$", v)
+            self.assertFalse([a for a in archs if a not in ("i386", "x86_64", "arm64")], v)
+            self.assertIn(len(archs), (1, 2), v)
             self.assertIn(libcxx, llvm, v)
             self.assertIn("core", variants, v)
             self.assertTrue(set(variants) <= {"full", "core"}, v)
