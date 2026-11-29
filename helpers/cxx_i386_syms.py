@@ -24,17 +24,26 @@ import ast
 import re
 import concurrent.futures
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 
 
-def compile_all(clang, root, stage, arch, ver, outdir):
+def sources(root):
+    """the .cpp files of libcxx/src (without support/, the files that the others include)"""
     src = os.path.join(root, "libcxx", "src")
     files = []
     for d, dirs, fs in os.walk(src):
         dirs[:] = [x for x in dirs if x != "support"]
         files += [os.path.join(d, f) for f in fs if f.endswith(".cpp")]
+    return sorted(files)
+
+
+def compile_all(clang, root, stage, arch, ver, outdir, files, may_fail):
+    """Compile FILES for ARCH; {source: object}.  A file that fails is an error, unless MAY_FAIL(source) says
+    that it may fail (then it has no object)."""
+    src = os.path.join(root, "libcxx", "src")
 
     def one(f):
         o = os.path.join(outdir, os.path.relpath(f, src).replace("/", "_") + ".o")
@@ -46,13 +55,29 @@ def compile_all(clang, root, stage, arch, ver, outdir):
                             "-faligned-allocation", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-O1", "-w",
                             "-c", f, "-o", o], capture_output=True, text=True)
         if r.returncode != 0:
-            # (the sources of <filesystem> need the *at functions of macOS 10.10 and later; the names stay as the x86_64 list has them)
-            if os.sep + "filesystem" + os.sep in f:
-                return None
+            if may_fail(f):
+                return f, None
             sys.exit("cxx_i386_syms.py: %s for %s: %s" % (f, arch, r.stderr[-1000:]))
-        return o
+        return f, o
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
-        return [o for o in ex.map(one, files) if o]
+        return {f: o for f, o in ex.map(one, files) if o}
+
+
+def in_filesystem(f):
+    """(the sources of <filesystem> need the *at functions of macOS 10.10 and later: for an older target they do
+    not compile, and the names stay as the x86_64 list has them)"""
+    return os.sep + "filesystem" + os.sep in f
+
+
+def find_nm(clang):
+    """llvm-nm next to CLANG, else the one of the PATH"""
+    nm = os.path.join(os.path.dirname(clang), "llvm-nm")
+    if os.path.exists(nm):
+        return nm
+    nm = shutil.which("llvm-nm")
+    if nm is None:
+        sys.exit("cxx_i386_syms.py: llvm-nm is needed for the libc++ symbols of i386 (next to %s or in the PATH)" % clang)
+    return nm
 
 
 def defined(nm, objs):
@@ -78,9 +103,7 @@ def derive(root, stage, clang, ver, keep=None):
     """The set of Mach-O names of libc++ for i386 (see the top of the file).  KEEP (a set of names of x86_64, or None):
     the names that the library of the macOS release has; an i386 name stays if its x86_64 name is in KEEP (the
     names are paired by object file and by the name without its type letters; a name without a partner stays)."""
-    nm = os.path.join(os.path.dirname(clang), "llvm-nm")
-    if not os.path.exists(nm):
-        nm = "llvm-nm"
+    nm = find_nm(clang)
     abi = set()
     with open(os.path.join(root, "libcxx/lib/abi/x86_64-apple-darwin.libcxxabi.v1.stable.exceptions.nonew.abilist")) as f:
         for line in f:
@@ -90,10 +113,15 @@ def derive(root, stage, clang, ver, keep=None):
                     abi.add(d["name"])
     with tempfile.TemporaryDirectory() as td:
         sets = {}      # arch: {object file name: set of names}
-        for arch in ("x86_64", "i386"):
+        files = sources(root)
+        # i386 compiles what compiles for x86_64, and every file of it must compile: only a file that does not
+        # compile for x86_64 either is left out
+        for arch, may_fail in (("x86_64", in_filesystem), ("i386", lambda f: False)):
             d = os.path.join(td, arch)
             os.mkdir(d)
-            sets[arch] = {os.path.basename(o): defined(nm, [o]) for o in compile_all(clang, root, stage, arch, ver, d)}
+            objs = compile_all(clang, root, stage, arch, ver, d, files, may_fail)
+            sets[arch] = {os.path.basename(o): defined(nm, [o]) for o in objs.values()}
+            files = sorted(objs)
     X = set().union(*sets["x86_64"].values())
     I = set().union(*sets["i386"].values())
     only_i386 = {n for n in I - X if "__libcpp_db" not in n}

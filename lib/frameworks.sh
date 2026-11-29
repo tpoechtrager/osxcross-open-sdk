@@ -13,18 +13,13 @@
 # OpenDirectory, AVFoundation, CoreMedia, ImageIO, Vision, MetalKit: only the .tbd, with the symbols of
 # Apple's documentation (fw_doc).
 # ---------------------------------------------------------------------------
-# framework_archs NAME: the architectures of the framework NAME in the release (data/frameworks.txt):
-# those of TBD_ARCHS that it has; nothing if it is newer than the release
-framework_archs() {
-  local first archs a r=
+# framework_in_release NAME: does the release have the framework NAME (data/frameworks.txt: it is not
+# newer than the release)?
+framework_in_release() {
+  local first
   first=$(data_lines "$DATA/frameworks.txt" | awk -v n="$1" '$1 == n { print $2 }')
-  archs=$(data_lines "$DATA/frameworks.txt" | awk -v n="$1" '$1 == n { print $3 }')
-  [ -n "$first" ] && [ -n "$archs" ] || die "data/frameworks.txt has no line for $1"
-  if [ "$first" != - ] && version_lt "$SDK_VERSION" "$first"; then return 0; fi
-  for a in $TBD_ARCHS; do
-    case ,$archs, in *,all,*|*,"$a",*) r="$r${r:+ }$a";; esac
-  done
-  echo "$r"
+  [ -n "$first" ] || die "data/frameworks.txt has no line for $1"
+  [ "$first" = - ] || ! version_lt "$SDK_VERSION" "$first"
 }
 
 # fw_tbd NAME HEADER... (a framework of data/libraries.txt; headers relative to Headers/):
@@ -32,10 +27,9 @@ framework_archs() {
 # with those of data/symbols/NAME-extra.txt and, if there is a list, those of data/symbols/doc/NAME.txt
 fw_tbd() {
   local name=$1; shift
-  local args="" h archs
-  archs=$(framework_archs "$name")
-  [ -n "$archs" ] || die "data/frameworks.txt: $name is newer than macOS $SDK_VERSION, but its headers are in the sources of the release"
-  local TBD_ARCHS=$archs   # (the architectures of the framework, for the functions below)
+  local args="" h
+  framework_in_release "$name" ||
+    die "data/frameworks.txt: $name is newer than macOS $SDK_VERSION, but its headers are in the sources of the release"
   for h in "$@"; do args="$args $name/$h"; done
   # shellcheck disable=SC2086
   header_syms "$STAGE_WORK/fw-$name.syms" "-F$STAGE_FW" $args
@@ -64,11 +58,9 @@ fw_tbd() {
 # macOS SDK_VERSION or earlier, and those of data/symbols/NAME-extra.txt.  Nothing for a
 # framework that is newer than the release (data/frameworks.txt).
 fw_doc() {
-  local name=$1 archs; shift
-  archs=$(framework_archs "$name")
+  local name=$1; shift
   rm -rf "$STAGE_FW/$name.framework"
-  [ -n "$archs" ] || return 0
-  local TBD_ARCHS=$archs   # (the architectures of the framework, for the functions below)
+  framework_in_release "$name" || return 0
   echo "$name"
   mkdir -p "$STAGE_FW/$name.framework"
   : > "$STAGE_WORK/fw-$name.list"

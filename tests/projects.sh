@@ -459,6 +459,15 @@ setup_osxcross() {
 # norm_version V: 11.0 -> 11, 26.5 -> 26.5 (otool prints the shortest form)
 norm_version() { echo "$1" | sed -e 's/\(\.0\)*$//'; }
 
+# version_ge A B: A (MAJOR.MINOR) is not lower than B
+version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n | head -n 1)" = "$2" ]; }
+
+# want_minos ARCH TARGET: the minos of a program of ARCH for the deployment target TARGET (Clang raises
+# an arm64 program to 11.0, the first macOS release for arm64; as tests/run.sh does)
+want_minos() {
+  if [ "$1" = arm64 ] && ! version_ge "$2" 11.0; then echo 11.0; else echo "$2"; fi
+}
+
 # verify_sdk: the configuration of the target, and the SDK of the tarball selected with SDKROOT
 verify_sdk() {
   osxcross_conf "$OSX" || return 1
@@ -513,8 +522,8 @@ verify_compiler() {
     [ "$p" = "$SDK" ] || { echo "$1: $opt is $p, not $SDK" >&2; return 1; }
   done
   macho_versions "$1" "$t/t" || { echo "$1: no LC_BUILD_VERSION in the test program" >&2; return 1; }
-  [ "$(norm_version "$MINOS")" = "$(norm_version "$TARGET")" ] && [ "$(norm_version "$SDKV")" = "$(norm_version "$SDKVER")" ] \
-    || { echo "$1: test program has minos $MINOS sdk $SDKV, wanted $TARGET and $SDKVER" >&2; return 1; }
+  [ "$(norm_version "$MINOS")" = "$(norm_version "$(want_minos "$1" "$TARGET")")" ] && [ "$(norm_version "$SDKV")" = "$(norm_version "$SDKVER")" ] \
+    || { echo "$1: test program has minos $MINOS sdk $SDKV, wanted $(want_minos "$1" "$TARGET") and $SDKVER" >&2; return 1; }
   echo "compiler $1: -isysroot and -syslibroot are the SDK; minos $MINOS, sdk $SDKV"
 }
 

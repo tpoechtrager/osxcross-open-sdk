@@ -1,41 +1,39 @@
-# The frameworks of the full Open SDK: the first macOS release that has each one, and
-# its architectures.  The step frameworks (lib/frameworks.sh) leaves out a framework
-# that is newer than the release of the SDK, and makes the stub of the others for the
-# architectures that both the release (data/releases.txt) and the framework have.
+# The frameworks of the full Open SDK and the first macOS release that has each one.
+# The step frameworks (lib/frameworks.sh) leaves out a framework that is newer than the
+# release of the SDK, and makes the stub of the others for every architecture of the
+# release (data/releases.txt).
 # Columns:
 #   name     the framework (a framework of data/libraries.txt)
 #   first    the first macOS release with the framework: the platform "macOS <first>+" of its
 #            page in Apple's online documentation (developer.apple.com/documentation/<name in
 #            lower case>; of the page of VNRequest for Vision, whose own page names no platform);
 #            "-": no page names one, the framework is older than every release of data/releases.txt
-#   archs    "all" (every architecture of the release) or a comma-separated list
-#            (i386, x86_64, arm64)
 #
-# name                  first  archs
-CoreFoundation          10.0   all
-IOKit                   10.0   all
-DiskArbitration         10.4   all
-Security                10.0   all
-SystemConfiguration     10.1   all
-Foundation              10.0   all
-CoreGraphics            10.8   all
-AppKit                  10.0   all
-CoreText                10.8   all
-CoreVideo               10.4   all
-QuartzCore              10.3   all
-Metal                   10.11  all
-CoreAudio               10.0   all
-AudioToolbox            10.0   all
-ApplicationServices     10.0   all
-Carbon                  -      all
-WebKit                  10.2   all
-UniformTypeIdentifiers  11.0   all
-OpenDirectory           10.6   all
-AVFoundation            10.7   all
-CoreMedia               10.7   all
-ImageIO                 10.8   all
-Vision                  10.13  all
-MetalKit                10.11  all
-OpenGL                  -      all
-CoreServices            10.0   all
-Cocoa                   -      all
+# name                  first
+CoreFoundation          10.0
+IOKit                   10.0
+DiskArbitration         10.4
+Security                10.0
+SystemConfiguration     10.1
+Foundation              10.0
+CoreGraphics            10.8
+AppKit                  10.0
+CoreText                10.8
+CoreVideo               10.4
+QuartzCore              10.3
+Metal                   10.11
+CoreAudio               10.0
+AudioToolbox            10.0
+ApplicationServices     10.0
+Carbon                  -
+WebKit                  10.2
+UniformTypeIdentifiers  11.0
+OpenDirectory           10.6
+AVFoundation            10.7
+CoreMedia               10.7
+ImageIO                 10.8
+Vision                  10.13
+MetalKit                10.11
+OpenGL                  -
+CoreServices            10.0
+Cocoa                   -

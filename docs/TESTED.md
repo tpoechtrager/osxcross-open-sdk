@@ -8,6 +8,7 @@ Older releases were tested with fewer projects:
 
 - **Full 11.3, 12.3 and 13.3:** `curl`, `htop`, `libgit2`, `fswatch`, `hidapi`, `libusb`, `sudo`, `glew`,  
   `osx-cpu-temp`, `efsw`, `libfido2`, `tcpdump`, `libserialport` (built, not run)
+- **Full 10.14 and 10.15:** `curl`, `git`, `libgit2`, `fswatch`, `hidapi`, `libusb`, `glew` (built, not run)
 - **Core 10.13:** `LLVM/Clang` for x86_64 and i386 (ran on macOS 10.14)
 
 All projects:

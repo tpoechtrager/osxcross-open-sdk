@@ -76,19 +76,19 @@ class MkTbd(Tmp):
         syms = self.write("s", "x86_64 _a\narm64 _a\n")
         out = self.path("o.tbd")
         rc, _, err = run("write_tbd.py", out, "/x/A", "1", syms, "--compat", "1",
-                         "--reexport-library", "/x/B.framework/B", "--reexport-library", "/x/C")
+                         "--reexport-library", "/x/B.framework/B", "--reexport-library", "/x/C", "--archs", "x86_64 arm64")
         self.assertEqual(rc, 0, err)
         t = read(out)
         self.assertIn("reexported-libraries:\n  - targets:         [ x86_64-macos, arm64-macos, arm64e-macos ]\n"
                       "    libraries:       [ '/x/B.framework/B', '/x/C' ]\nexports:", t)
-        rc, _, err = run("write_tbd.py", out, "/x/A", "1", syms)
+        rc, _, err = run("write_tbd.py", out, "/x/A", "1", syms, "--archs", "x86_64 arm64")
         self.assertEqual(rc, 0, err)
         self.assertNotIn("reexported-libraries", read(out))
 
     def test_two_architectures(self):
         syms = self.write("s", "x86_64 _a\nx86_64 _b\narm64 _a\narm64 _c\n")
         out = self.path("o.tbd")
-        rc, _, err = run("write_tbd.py", out, "/usr/lib/libx.1.dylib", "1.2", syms, "--compat", "1")
+        rc, _, err = run("write_tbd.py", out, "/usr/lib/libx.1.dylib", "1.2", syms, "--compat", "1", "--archs", "x86_64 arm64")
         self.assertEqual(rc, 0, err)
         t = read(out)
         self.assertIn("install-name:    '/usr/lib/libx.1.dylib'", t)
@@ -105,7 +105,7 @@ class MkTbd(Tmp):
         target = self.write("target.tbd", "keep me\n")
         link = self.path("link.tbd")
         os.symlink(target, link)
-        rc, _, err = run("write_tbd.py", link, "/usr/lib/libx.dylib", "1", syms, "--compat", "1")
+        rc, _, err = run("write_tbd.py", link, "/usr/lib/libx.dylib", "1", syms, "--compat", "1", "--archs", "x86_64 arm64")
         self.assertEqual(rc, 0, err)
         self.assertEqual(read(target), "keep me\n")
         self.assertFalse(os.path.islink(link))
@@ -113,8 +113,8 @@ class MkTbd(Tmp):
     def test_deterministic(self):
         syms = self.write("s", "arm64 _z\narm64 _a\nx86_64 _m\n")
         a, b = self.path("a.tbd"), self.path("b.tbd")
-        run("write_tbd.py", a, "/usr/lib/libx.dylib", "1", syms, "--compat", "1")
-        run("write_tbd.py", b, "/usr/lib/libx.dylib", "1", syms, "--compat", "1")
+        run("write_tbd.py", a, "/usr/lib/libx.dylib", "1", syms, "--compat", "1", "--archs", "x86_64 arm64")
+        run("write_tbd.py", b, "/usr/lib/libx.dylib", "1", syms, "--compat", "1", "--archs", "x86_64 arm64")
         self.assertEqual(read(a), read(b))
 
     def test_architectures_of_the_option(self):
@@ -329,6 +329,17 @@ class Manifest(Tmp):
         self.assertIn("sqlite", d)
         self.assertEqual(d["xz"][1:], list(m.read_manifest_xz(base)))
 
+    def test_header_of_the_manifests(self):
+        # the head of every manifest of 10.9 to 13.3 is the one that the tool writes (its base, pages, ...)
+        m = load("manifest", TOOLS)
+        self.assertEqual(m.header_lines("13.3", "macos-133", None, [], "x/macos-143.txt", [], True)[3],
+                         "# the tag of the base manifest macos-143.txt; earlier: release.json of the earlier releases -.")
+        for f in sorted(os.listdir(os.path.join(DATA, "manifests"))):
+            text = read(os.path.join(DATA, "manifests", f))
+            self.assertNotIn("last published", text, f)
+            if "devtools:" in text:
+                self.assertRegex(text, r"the tag of the base manifest macos-1[14]3\.txt;", f)
+
     def test_new_from_a_list_of_tags(self):
         # a base of "<project> <tag>" lines has no sqlite line: the newest manifest gives it
         m = load("manifest", TOOLS)
@@ -384,6 +395,21 @@ class CsuObjects(Tmp):
         m.fat([self.thin("c", 7)], out)
         self.assertEqual(readb(out), readb(self.path("c")))
 
+    def test_remove_the_objects_a_higher_minimum_does_not_need(self):
+        m = load("write_csu_objects")
+        lib = self.path("lib")
+        os.makedirs(lib)
+        for n, _ in m.NEEDS:
+            self.write("lib/" + n, "x")
+        self.write("lib/libSystem.B.tbd", "x")
+        self.assertEqual(m.remove_unneeded(lib, "10.9"), [n for n, _ in m.NEEDS])
+        self.assertEqual(os.listdir(lib), ["libSystem.B.tbd"])
+        for n, _ in m.NEEDS:
+            self.write("lib/" + n, "x")
+        rc, out, _ = run("write_csu_objects.py", "--remove", lib, "--min-target", "10.8")
+        self.assertEqual(rc, 0)
+        self.assertEqual(sorted(os.listdir(lib)), ["gcrt1.o", "libSystem.B.tbd"])
+
     def test_licenses_list_csu_only_with_its_objects(self):
         m = load("write_licenses")
         sdk = self.path("sdk")
@@ -414,7 +440,7 @@ class MakeLicenses(Tmp):
             self.write("src/sqlite-amalgamation-3430200/sqlite3.h", '/* blessing */\n#define SQLITE_VERSION        "3.43.2"\n')
         return src
 
-    def run_it(self, variant, with_sqlite):
+    def run_it(self, variant, with_sqlite, extra=()):
         src = self.src_tree(with_sqlite)
         out = self.path("out")
         args = [src, out, variant, os.path.join(DATA, "licenses", "0BSD.txt"),
@@ -424,9 +450,20 @@ class MakeLicenses(Tmp):
                 "--sdk", self.path("sdk"), "--projects-out", self.path("projects.tsv")]
         if with_sqlite:
             args += ["--sqlite", os.path.join(src, "sqlite-amalgamation-3430200")]
+        args += list(extra)
         rc, _, err = run("write_licenses.py", *args)
         self.assertEqual(rc, 0, err)
         return out, read(os.path.join(out, "LICENSES.md"))
+
+    def test_only_the_projects_of_the_manifest(self):
+        # the sources of libstdcxx and keymgr of another release are in src, but not in this release's manifest
+        _, md = self.run_it("core", False, ["--manifest-projects", "xnu Libc"])
+        self.assertIn("| xnu | xnu-1.0 |", md)
+        self.assertNotIn("libstdcxx", md)
+        self.assertNotIn("keymgr", md)
+        _, md = self.run_it("core", False, ["--manifest-projects", "xnu Libc libstdcxx keymgr"])
+        self.assertIn("libstdcxx", md)
+        self.assertIn("keymgr", md)
 
     def test_core(self):
         out, md = self.run_it("core", False)
@@ -541,6 +578,16 @@ class GenSymbols(Tmp):
             self.write(os.path.join("src", fn), "# comment\n_a _b\n_c _d # x\nbad line here\n")
         self.assertEqual(m.alias_pairs(self.path("src")), [("_a", "_b"), ("_c", "_d")] * len(m.ALIAS_FILES))
 
+    def test_i386_custom_globals(self):
+        # custom.s of xnu: each architecture takes the names of its own part
+        m = load("libsystem_syms")
+        self.write("src/xnu/libsyscall/custom/custom.s",
+                   '#include "SYS.h"\n\n#if defined(__i386__)\n\t.globl _i386_get_ldt\n_i386_get_ldt:\n\t.globl _i386_set_ldt\n'
+                   '\t.globl __thread_set_tsd_base\n#elif defined(__x86_64__)\n\t.globl _i386_other_x86_64\n'
+                   '\t.globl __thread_set_tsd_base\n#elif defined(__arm64__)\n\t.globl _i386_other_arm\n#else\n#endif\n')
+        self.assertEqual(m.i386_custom_globals(self.path("src"), "i386"), {"_i386_get_ldt", "_i386_set_ldt"})
+        self.assertEqual(m.i386_custom_globals(self.path("src"), "x86_64"), {"_i386_other_x86_64"})
+
     def test_header_list(self):
         m = load("libsystem_syms")
         for h in ("stdio.h", "kern/x.h", "sys/ubc.h", "foo_private.h", "later.h"):
@@ -560,7 +607,7 @@ class CxxSymbols(Tmp):
             self.write("llvm/libcxxabi/lib/%s.exp" % n, "__Zabi\n" if n == "cxxabiv1" else "")
         self.write("llvm/libcxxabi/lib/symbols-not-reexported.exp", "# comment\n__Znre\n")
         os.makedirs(self.path("out"))
-        rc, _, err = run("cxx_syms.py", self.path("llvm"), self.path("out"))
+        rc, _, err = run("cxx_syms.py", self.path("llvm"), self.path("out"), "--archs", "x86_64 arm64")
         self.assertEqual(rc, 0, err)
         self.assertEqual(read(self.path("out/libcxx.syms")), "x86_64 __Zcxx\narm64 __Zcxx\n")
         self.assertEqual(read(self.path("out/libcxxabi.syms")), "x86_64 __Zabi\nx86_64 __Znre\narm64 __Zabi\narm64 __Znre\n")
@@ -582,18 +629,53 @@ class SpiSymbols(Tmp):
         # a header that the release does not have: left out, like a name that the header lacks
         syms, missing, err = m.spi_symbols(self.path("src"), [("_x", "p", "no.h")])
         self.assertEqual((syms, missing, err), ([], ["_x"], []))
-        lst = self.write("l.txt", "# c\n_a_one p private/a.h # x\n_a_new p private/a.h\n")
-        rc, out, _ = run("spi_syms.py", self.path("src"), lst, self.path("out"))
-        self.assertEqual(rc, 0)
+        lst = self.write("l.txt", "# c\n_a_one p private/a.h 10.9 # x\n_a_new p private/a.h 11.3\n")
+        opts = ["--archs", "x86_64 arm64", "--macos", "10.10"]
+        rc, out, err = run("spi_syms.py", self.path("src"), lst, self.path("out"), *opts)
+        self.assertEqual(rc, 0, err)
         self.assertIn("_a_new", out)
         self.assertEqual(read(self.path("out")), "x86_64 _a_one\narm64 _a_one\n")
-        self.write("bad.txt", "_a_one p\n")
-        self.assertNotEqual(run("spi_syms.py", self.path("src"), self.path("bad.txt"), self.path("out"))[0], 0)
+        self.write("bad.txt", "_a_one p private/a.h\n")
+        self.assertNotEqual(run("spi_syms.py", self.path("src"), self.path("bad.txt"), self.path("out"), *opts)[0], 0)
+        # the first release does not fit the header: too late, too early
+        for first, rel in (("10.11", "10.10"), ("10.9", "11.3")):
+            lst = self.write("l.txt", "_a_one p private/a.h %s\n_a_new p private/a.h %s\n" % (first, first))
+            rc, _, err = run("spi_syms.py", self.path("src"), lst, self.path("out"), "--archs", "x86_64", "--macos", rel)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("from macOS %s on" % first, err)
 
     def test_list_of_the_repository(self):
-        for sym, proj, hdr in data_files.lines(os.path.join(DATA, "symbols", "libsystem-spi.txt")):
+        releases = [r[0] for r in data_files.read_releases(os.path.join(DATA, "releases.txt"))]
+        for sym, proj, hdr, first in data_files.lines(os.path.join(DATA, "symbols", "libsystem-spi.txt")):
             self.assertTrue(sym.startswith("_"))
             self.assertTrue(hdr.endswith(".h"))
+            self.assertIn(first, releases)
+
+
+class SwiftStubs(Tmp):
+    def fake_llvm(self, nm_fails_for):
+        """a directory with llvm-otool and llvm-nm that answer like the real ones for a one-symbol dylib"""
+        d = self.path("llvm")
+        os.makedirs(d)
+        for name, body in (("llvm-otool", 'echo "$3:"; echo /usr/lib/swift/libswiftX.dylib'),
+                           ("llvm-nm", 'case "$*" in *--arch=%s*) echo "nm: no such arch" >&2; exit 1;; esac\n'
+                                       'echo "0000 T _swift_x"' % nm_fails_for)):
+            self.write("llvm/" + name, "#!/bin/sh\n" + body + "\n")
+            os.chmod(os.path.join(d, name), 0o755)
+        self.write("dylibs/libswiftX.dylib", "x")
+        return d
+
+    def test_no_stub_with_an_empty_architecture(self):
+        d = self.fake_llvm("i386")
+        args = [self.path("dylibs"), self.path("out"), d, os.path.join(HELPERS, "write_tbd.py")]
+        rc, out, err = run("swift_stubs.py", *args, "--archs", "x86_64 i386")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("i386", err)
+        self.assertFalse(os.path.exists(self.path("out/libswiftX.tbd")))
+        # every architecture has symbols: the stub is made
+        rc, out, err = run("swift_stubs.py", *args, "--archs", "x86_64")
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(os.path.exists(self.path("out/libswiftX.tbd")))
 
 
 class CheckLibraries(Tmp):
@@ -603,20 +685,56 @@ class CheckLibraries(Tmp):
         rc, out, _ = run("tools/check_libraries.py", self.path("src"))
         self.assertEqual(rc, 1)
         self.assertIn("libz.1: missing file zlib/zlib.xcconfig", out)
-        self.write("src/zlib/zlib.xcconfig", "DYLIB_CURRENT_VERSION = 1.2.12\nDYLIB_COMPATIBILITY_VERSION = 1\n")
+        self.write("src/zlib/zlib.xcconfig", "INSTALL_PATH = /usr/lib\nPRODUCT_NAME = z.$(DYLIB_COMPATIBILITY_VERSION)\n"
+                   "DYLIB_CURRENT_VERSION = 1.2.12\nDYLIB_COMPATIBILITY_VERSION = 1\n")
         rc, out, _ = run("tools/check_libraries.py", self.path("src"))
         self.assertNotIn("libz.1:", out)
         # every library of the table has a check
         names = set(data_files.read_libraries(os.path.join(DATA, "libraries.txt")))
         self.assertTrue(set(m.CHECKS) <= names)
 
+    def test_every_value_is_compared(self):
+        """a wrong install name or version of the tables is a difference, not silently accepted"""
+        m = load("check_libraries", TOOLS)
+        self.write("src/zlib/zlib.xcconfig", "INSTALL_PATH = /usr/lib\nDYLIB_COMPATIBILITY_VERSION = 1\n"
+                   "DYLIB_CURRENT_VERSION = 1.2.11\nPRODUCT_NAME = z.$(DYLIB_COMPATIBILITY_VERSION)\n")
+        self.write("src/libiconv/libiconv.xcodeproj/project.pbxproj",
+                   "DYLIB_COMPATIBILITY_VERSION = 7;\nDYLIB_CURRENT_VERSION = 7;\nINSTALL_PATH = /usr/lib;\n"
+                   "PRODUCT_NAME = iconv.2;\n")
+        good = m.library_values
+
+        def values(install=None, compat=None):
+            def f(data, name, release):
+                i, c, p = good(data, name, release)
+                return (install if name == "libz.1" and install else i, c,
+                        compat if name == "libiconv.2" and compat else p)
+            return f
+        for fn, bad in ((values(), None), (values(install="/wrong/libz.1.dylib"), "libz.1:"),
+                        (values(compat="99"), "libiconv.2:")):
+            m.library_values = fn
+            notes = []
+            res = m.check(self.path("src"), "10.14", notes)
+            if bad:
+                self.assertTrue([r for r in res if r.startswith(bad)], (bad, res))
+            else:
+                self.assertFalse([r for r in res if r.startswith(("libz.1:", "libiconv.2:"))], res)
+                # everything of these two libraries is compared
+                self.assertFalse([n for n in notes if n.startswith(("libz.1:", "libiconv.2:"))], notes)
+        # a value that no pattern compares is reported
+        m.library_values = good
+        notes = []
+        m.check(self.path("src"), "10.14", notes)
+        self.assertIn("libSystem.B: compatibility version 1", notes)
+        self.assertIn("libpanel.5.4: no check (install name, current and compatibility version)", notes)
+
     def test_values_of_a_release(self):
         m = load("check_libraries", TOOLS)
         self.assertEqual(m.tag_number("58286.270.3.0.1"), "58286")
         self.assertEqual(m.tag_number("1356.100.2.0.1"), "1356.100.2")
         # the versions of data/library-versions.txt for the release, tag: from its manifest
-        self.write("src/zlib/zlib.xcconfig", "DYLIB_CURRENT_VERSION = 1.2.11\nDYLIB_COMPATIBILITY_VERSION = 1\n")
-        self.write("src/libffi/libffi.xcodeproj/project.pbxproj", "PRODUCT_NAME = ffi;\n")
+        self.write("src/zlib/zlib.xcconfig", "INSTALL_PATH = /usr/lib\nPRODUCT_NAME = z.$(DYLIB_COMPATIBILITY_VERSION)\n"
+                   "DYLIB_CURRENT_VERSION = 1.2.11\nDYLIB_COMPATIBILITY_VERSION = 1\n")
+        self.write("src/libffi/libffi.xcodeproj/project.pbxproj", "PRODUCT_NAME = ffi;\nINSTALL_PATH = /usr/lib;\n")
         res = m.check(self.path("src"), "10.14")
         self.assertFalse([r for r in res if r.startswith(("libz.1:", "libffi:"))], res)
         res = m.check(self.path("src"), "26.5")
@@ -624,6 +742,9 @@ class CheckLibraries(Tmp):
         # a release with only the core SDK: only the libraries of the core SDK
         res = m.check(self.path("src"), "10.13")
         self.assertFalse([r for r in res if r.split(":")[0] not in m.CORE], res)
+        # libstdc++ only where the manifest has libstdcxx
+        self.assertTrue([r for r in res if r.startswith("libstdc++.6.0.9:")], res)
+        self.assertFalse([r for r in m.check(self.path("src"), "10.14") if r.startswith("libstdc++.6.0.9:")])
         self.assertEqual(m.check(self.path("src"), "9.9"), ["unknown release 9.9 (data/releases.txt)"])
 
 
@@ -915,9 +1036,9 @@ class DataFiles(unittest.TestCase):
         for n in ("CoreFoundation", "IOKit", "DiskArbitration", "Security", "SystemConfiguration", "OpenGL",
                   "CoreServices", "Cocoa"):
             self.assertTrue(fws[n][0] == "-" or not version_lt(oldest, fws[n][0]), n)
-        for n, (first, archs) in fws.items():
-            self.assertRegex(first, r"^(-|\d+\.\d+)$", n)
-            self.assertTrue(archs == "all" or set(archs.split(",")) <= {"i386", "x86_64", "arm64"}, n)
+        for n, cols in fws.items():
+            self.assertEqual(len(cols), 1, n)
+            self.assertRegex(cols[0], r"^(-|\d+\.\d+)$", n)
 
     def test_libraries_table(self):
         names = set()
@@ -1047,6 +1168,17 @@ class Availability(Tmp):
         # a release counts with its point releases
         self.assertFalse(m.release_key("10.15.6") > m.release_key("10.15"))
 
+    def test_scan_target(self):
+        m = load("clang_scan")
+        self.assertEqual([m.scan_target(r) for r in ("10.9", "10.15", "11.3", "13.3", "26.5")],
+                         ["10.9", "10.15", "14.0", "14.0", "14.0"])
+
+    def test_min_required_value(self):
+        # clang's __MAC_OS_X_VERSION_MIN_REQUIRED: four digits before macOS 10.10, six from 10.10 on
+        m = load("clang_scan")
+        self.assertEqual([m.min_required_value(v) for v in ("10.9", "10.9.5", "10.10", "10.15.4", "14.0")],
+                         ["1090", "1095", "101000", "101504", "140000"])
+
     def test_header_scan_leaves_out_later_declarations(self):
         clang = shutil.which("clang")
         if not clang:
@@ -1133,36 +1265,103 @@ class SdkCheckVersionTest(unittest.TestCase):
 
 
 class SdkCheckStartupObjects(Tmp):
-    """tests/sdk-check.py: an SDK for a target below 10.8 has crt1.10.6.o with the architectures of the SDK"""
+    """tests/sdk-check.py: an SDK for a low target has every startup object that Clang can ask for, valid, with the
+    architectures of the SDK, and the license of Csu"""
 
-    def check(self, low, archs, objects):
+    @staticmethod
+    def thin(cpu):
+        """a small valid relocatable object: header, one segment command, 16 bytes of contents"""
+        import struct
+        cmd = struct.pack("<II16sQQQQIIII", 0x19, 72, b"", 0, 16, 104, 16, 7, 7, 0, 0)
+        return struct.pack("<IIIIIIII", 0xFEEDFACF, cpu, 3, 1, 1, len(cmd), 0, 0) + cmd + b"\x90" * 16
+
+    def fat(self, cpus):
+        import struct
+        blobs = [self.thin(c) for c in cpus]
+        head = struct.pack(">II", 0xCAFEBABE, len(cpus))
+        off = 4096
+        body = b""
+        for c, b in zip(cpus, blobs):
+            head += struct.pack(">IIIII", c, 3, off + len(body), len(b), 12)
+            body += b + b"\0" * (4096 - len(b))
+        return head + b"\0" * (4096 - len(head)) + body
+
+    def check(self, low, archs, objects, license=True):
         mod = load("sdk-check", os.path.join(ROOT, "tests"))
         sdk = self.path("MacOSX10.9.sdk")
-        os.makedirs(os.path.join(sdk, "usr", "lib"), exist_ok=True)
-        os.makedirs(os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu"), exist_ok=True)
+        shutil.rmtree(sdk, ignore_errors=True)
+        os.makedirs(os.path.join(sdk, "usr", "lib"))
+        lic = os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu")
+        os.makedirs(lic)
+        if license:
+            self.write(os.path.join(lic, "LICENSE.txt"), "x")
         with open(os.path.join(sdk, "SDKSettings.json"), "w") as f:
             json.dump({"SupportedTargets": {"macosx": {"MinimumDeploymentTarget": low, "Archs": archs}}}, f)
-        for name, kind in objects.items():
+        for name, data in objects.items():
             with open(os.path.join(sdk, "usr", "lib", name), "wb") as f:
-                f.write(kind)
+                f.write(data)
         rep = mod.Report()
         with contextlib.redirect_stdout(io.StringIO()):
             mod.check_startup_objects(sdk, rep)
         return rep.errors
 
     def test_objects(self):
-        i386 = b"\xce\xfa\xed\xfe\x07\0\0\0" + b"\0" * 32
-        x64 = b"\xcf\xfa\xed\xfe\x07\0\0\x01" + b"\0" * 32
-        fat = b"\xca\xfe\xba\xbe\0\0\0\2" + b"\0\0\0\7" + b"\0" * 16 + b"\x01\0\0\7" + b"\0" * 16
+        i386, x64 = self.thin(7), self.thin(0x01000007)
+        fat = self.fat([7, 0x01000007])
         both = ["i386", "x86_64", "x86_64h"]
+        all_ = {n: fat for n in ("crt1.10.6.o", "gcrt1.o")}
         self.assertEqual(self.check("10.9", both, {}), 0)
-        self.assertEqual(self.check("10.6", both, {}), 1)
-        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": fat}), 0)
-        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": x64}), 1)
-        self.assertEqual(self.check("10.6", ["x86_64", "x86_64h"], {"crt1.10.6.o": x64}), 0)
-        self.assertEqual(self.check("10.6", ["x86_64"], {"crt1.10.6.o": b"text"}), 1)
-        self.assertEqual(self.check("10.5", both, {"crt1.10.6.o": fat}), 3)
-        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": i386}), 1)
+        self.assertEqual(self.check("10.6", both, {}), 2)                       # crt1.10.6.o and gcrt1.o missing
+        self.assertEqual(self.check("10.6", both, all_), 0)
+        self.assertEqual(self.check("10.8", both, {"gcrt1.o": fat}), 0)         # -pg below 10.9
+        self.assertEqual(self.check("10.8", both, {"gcrt1.o": fat, "crt1.10.6.o": fat}), 1)   # not needed
+        self.assertEqual(self.check("10.6", both, {"crt1.10.6.o": fat}), 1)     # gcrt1.o missing
+        self.assertEqual(self.check("10.6", both, dict(all_, **{"crt1.10.6.o": x64})), 1)
+        self.assertEqual(self.check("10.6", ["x86_64", "x86_64h"], {n: x64 for n in all_}), 0)
+        self.assertEqual(self.check("10.5", both, all_), 3)                     # crt1.10.5.o, dylib1.10.5.o, bundle1.o
+        self.assertEqual(self.check("10.6", both, dict(all_, **{"gcrt1.o": i386})), 1)
+
+    def test_a_cut_off_object_and_an_empty_license_are_errors(self):
+        x64 = self.thin(0x01000007)
+        ok = {"crt1.10.6.o": x64, "gcrt1.o": x64}
+        self.assertEqual(self.check("10.6", ["x86_64"], ok), 0)
+        # the 8-byte prefix of a Mach-O file, a file cut after the header, an executable instead of an object
+        self.assertEqual(self.check("10.6", ["x86_64"], dict(ok, **{"crt1.10.6.o": x64[:8]})), 1)
+        self.assertEqual(self.check("10.6", ["x86_64"], dict(ok, **{"gcrt1.o": x64[:40]})), 1)
+        exe = bytearray(x64)
+        exe[12] = 2
+        self.assertEqual(self.check("10.6", ["x86_64"], dict(ok, **{"gcrt1.o": bytes(exe)})), 1)
+        fat = self.fat([7, 0x01000007])
+        both = {n: fat for n in ok}
+        self.assertEqual(self.check("10.6", ["i386", "x86_64"], both), 0)
+        self.assertEqual(self.check("10.6", ["i386", "x86_64"], dict(both, **{"gcrt1.o": fat[:5000]})), 1)
+        # no license, or an empty license directory
+        self.assertEqual(self.check("10.6", ["i386", "x86_64"], both, license=False), 1)
+
+
+class SdkCheckAllow(Tmp):
+    """tests/sdk-check.py --update-allow: the shared and the per-release allow lists stay apart"""
+
+    def setUp(self):
+        super().setUp()
+        self.mod = load("sdk-check", os.path.join(ROOT, "tests"))
+        self.shared = os.path.join(self.tmp, "header-allow.txt")
+        self.rel = os.path.join(self.tmp, "header-allow-10.9.txt")
+        with open(self.shared, "w") as f:
+            f.write("# head\na.h\n")
+
+    def test_new_failures_go_to_the_release_list(self):
+        with open(self.rel, "w") as f:
+            f.write("# head\nb.h                                      # same\n")
+        self.mod.update_allow(self.shared, self.rel, self.mod.read_allow(self.shared), ["c.h"])
+        self.assertEqual(self.mod.read_allow(self.shared), {"a.h"})
+        self.assertEqual(self.mod.read_allow(self.rel), {"b.h", "c.h"})
+        self.assertIn("# same\nc.h ", read(self.rel))
+
+    def test_without_a_release_list_to_the_shared_one(self):
+        self.mod.update_allow(self.shared, self.rel, self.mod.read_allow(self.shared), ["c.h"])
+        self.assertEqual(self.mod.read_allow(self.shared), {"a.h", "c.h"})
+        self.assertFalse(os.path.exists(self.rel))
 
 
 GL_XML = """<registry><comment>

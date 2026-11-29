@@ -171,11 +171,14 @@ step_headers() {
   # (stand-ins that trace nothing); after the projects, whose files they replace
   install_own_files all
   # before macOS 11 each stand-in of the os headers is there from the release that has the API (docs/SOURCES.md, os/log.h):
-  # os/log.h and os/trace.h: the xnu of the release has libkern/os/log.h and libkern/os/trace.h (macOS 10.12);
+  # os/log.h: macOS 10.14 and later: its macros call _os_log_impl and os_log_type_enabled, which the sources of
+  # macOS 10.14 name (Security, configd; docs/SOURCES.md, os/log.h); the stub of macOS 10.12 and 10.13 has no
+  # public source for them, so the header would not link there
+  # os/trace.h: the xnu of the release has libkern/os/trace.h (macOS 10.12);
   # os/activity.h: libsystem_asl of the release includes it (macOS 10.10), and the stand-in compiles (macOS 10.12);
   # os/signpost.h: OSLog.signpostsEnabled is documented for macOS 10.14
   if version_lt "$SDK_VERSION" 11.0; then
-    [ -f "$SRC/xnu/libkern/os/log.h" ] || rm -f "$STAGE_INC/os/log.h"
+    { [ -f "$SRC/xnu/libkern/os/log.h" ] && ! version_lt "$SDK_VERSION" 10.14; } || rm -f "$STAGE_INC/os/log.h"
     [ -f "$SRC/xnu/libkern/os/trace.h" ] || rm -f "$STAGE_INC/os/trace.h"
     # (the stand-in needs the os/object.h of libdispatch of macOS 10.12: before it does not compile, though macOS 10.10 has the header)
     { [ -f "$SRC/xnu/libkern/os/log.h" ] && grep -qs 'include <os/activity.h>' "$SRC/syslog/libsystem_asl.tproj/src/asl.c"; } || rm -f "$STAGE_INC/os/activity.h"
@@ -183,10 +186,7 @@ step_headers() {
   fi
   # os/availability.h (generated, no period source exists) only if a header of the release includes it
   # (libdispatch of macOS 10.12 and later, os/log.h ...)
-  if version_lt "$SDK_VERSION" 11.0 &&
-     ! grep -rqs --exclude=availability.h '#[[:space:]]*include <os/availability.h>' "$STAGE_INC"; then
-    rm -f "$STAGE_INC/os/availability.h"
-  fi
+  headers_need_os_availability || rm -f "$STAGE_INC/os/availability.h"
   headers_fixups
   headers_check
   # the headers of this step: libsystem_syms.py takes the symbols of libSystem from them
@@ -214,9 +214,16 @@ headers_check() {
            copyfile.h notify.h removefile.h libunwind.h Block.h architecture/arm64/fenv.h; do
     [ -s "$STAGE_INC/$h" ] || missing="$missing $h"
   done
-  # (os/availability.h: before macOS 11 only if a header includes it)
-  version_lt "$SDK_VERSION" 11.0 || [ -s "$STAGE_INC/os/availability.h" ] || missing="$missing os/availability.h"
+  # (os/availability.h: if a header includes it)
+  ! headers_need_os_availability || [ -s "$STAGE_INC/os/availability.h" ] || missing="$missing os/availability.h"
   [ -z "$missing" ] || die "the header step did not install:$missing"
+}
+
+# headers_need_os_availability: does a header of $STAGE_INC other than os/availability.h
+# itself include <os/availability.h>?  (grep -l and a filter: OpenBSD's grep has no --exclude;
+# the whole list is read, so that no grep of the pipe ends by SIGPIPE under pipefail)
+headers_need_os_availability() {
+  [ -n "$(grep -rls '#[[:space:]]*include <os/availability.h>' "$STAGE_INC" | grep -v '/os/availability\.h$')" ]
 }
 
 headers_availability() {

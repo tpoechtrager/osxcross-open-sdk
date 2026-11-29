@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""syscall_syms.py XNU_DIR WORK_DIR OUT
+"""syscall_syms.py XNU_DIR WORK_DIR OUT --archs "ARCH..."
 
 The system call stubs that libsystem_kernel exports (___open, ___accept, ...).
 They are made by xnu's own script, libsyscall/xcodescripts/create-syscalls.pl,
@@ -20,22 +20,20 @@ import shutil
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
-from clang_scan import ARCHS  # noqa: E402
-
 
 def main(argv):
     p = argparse.ArgumentParser(prog="syscall_syms.py", description="The system call stubs of libsystem_kernel.")
     p.add_argument("xnu")
     p.add_argument("work")
     p.add_argument("out")
+    p.add_argument("--archs", required=True, help="the architectures of the release (split at spaces), for the ARCHS of the script")
     a = p.parse_args(argv[1:])
     xnu, work, out = a.xnu, a.work, a.out
     ls = os.path.join(xnu, "libsyscall")
     outdir = os.path.join(work, "syscall-stubs")
     shutil.rmtree(outdir, ignore_errors=True)
     os.makedirs(outdir)
-    env = dict(os.environ, ARCHS=" ".join(ARCHS))
+    env = dict(os.environ, ARCHS=" ".join(a.archs.split()))
     r = subprocess.run(
         ["perl", os.path.join(ls, "xcodescripts", "create-syscalls.pl"),
          os.path.join(xnu, "bsd", "kern", "syscalls.master"),

@@ -13,7 +13,9 @@ Checks an SDK that make-open-sdk.sh made, without running anything of it:
             do not compile alone: they need another header first)
 Options: --clang PATH (default clang), --gcc "COMMAND" (also check with this GCC for
 x86_64, C and C++; the command may have options, for example -B...), --update-allow
-(write the failing headers to the allow list), --jobs N, --no-headers.
+(add the headers that fail and are in no allow list to the list of the
+SDK's release, tests/data/header-allow-<release>.txt, if there is one, else to
+tests/data/header-allow.txt), --jobs N, --no-headers.
 """
 import json
 import os
@@ -24,7 +26,7 @@ import subprocess
 import sys
 
 ARCHS = ["x86_64", "arm64"]  # main() takes them from the SDK (SDKSettings.json)
-SDK_RELEASE = "14.0"         # the target of the header compiles: 14.0, but the SDK's release before macOS 11
+SCAN_TARGET = "14.0"         # the target of the header compiles: that of the symbol scans (main() sets it)
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -80,22 +82,69 @@ def check_versions(sdk, rep):
             rep.error("the directory is MacOSX%s.sdk, but %s is %s" % (want, name, v))
 
 
-def macho_archs(path):
-    """The architectures of a Mach-O object or fat file (cputype of i386 and x86_64), or None"""
+# object in usr/lib, the first deployment target that does NOT need it: the rule of the driver of Clang
+# (clang/lib/Driver/ToolChains/Darwin.cpp, addStartObjectFileArgs): crt1.o below 10.5, crt1.10.5.o below 10.6,
+# crt1.10.6.o below 10.8, dylib1.o below 10.5, dylib1.10.5.o and bundle1.o below 10.6, gcrt1.o (-pg) below 10.9
+STARTUP_OBJECTS = [("crt1.o", (10, 5)), ("dylib1.o", (10, 5)), ("crt1.10.5.o", (10, 6)), ("dylib1.10.5.o", (10, 6)),
+                   ("bundle1.o", (10, 6)), ("crt1.10.6.o", (10, 8)), ("gcrt1.o", (10, 9))]
+CPUS = {7: "i386", 0x01000007: "x86_64"}
+MH_OBJECT = 1
+
+
+def thin_object(data, off, size):
+    """(architecture, None) of the Mach-O object that DATA has at OFF (SIZE bytes), or (None, the reason)"""
+    if size < 32 or off + size > len(data):
+        return None, "the object is cut off"
+    if data[off:off + 4] == b"\xce\xfa\xed\xfe":
+        hdr = 28
+    elif data[off:off + 4] == b"\xcf\xfa\xed\xfe":
+        hdr = 32
+    else:
+        return None, "no Mach-O header"
+    cpu, _, ftype, ncmds, cmdsize = struct.unpack("<IIIII", data[off + 4:off + 24])
+    if ftype != MH_OBJECT:
+        return None, "not a relocatable object (file type %d)" % ftype
+    if ncmds == 0 or cmdsize == 0 or hdr + cmdsize >= size:
+        return None, "no load commands or no contents (%d commands, %d bytes)" % (ncmds, cmdsize)
+    # the first command must be a segment (LC_SEGMENT or LC_SEGMENT_64) whose file range lies inside the object
+    cmd, csize = struct.unpack("<II", data[off + hdr:off + hdr + 8])
+    if cmd not in (1, 0x19) or csize > cmdsize:
+        return None, "the first load command is no segment"
+    fo, fs = struct.unpack("<QQ", data[off + hdr + 40:off + hdr + 56]) if cmd == 0x19 else \
+        struct.unpack("<II", data[off + hdr + 32:off + hdr + 40])
+    if fo + fs > size:
+        return None, "the segment lies beyond the end of the file"
+    if cpu not in CPUS:
+        return None, "unknown cpu type %#x" % cpu
+    return CPUS[cpu], None
+
+
+def object_archs(path):
+    """(sorted architectures, None) of a valid Mach-O object or fat file of i386 / x86_64, or (None, the reason)"""
     with open(path, "rb") as f:
-        head = f.read(4096)
-    names = {7: "i386", 0x01000007: "x86_64"}
-    if head[:4] == b"\xca\xfe\xba\xbe":
-        n = struct.unpack(">I", head[4:8])[0]
-        return sorted(names.get(struct.unpack(">I", head[8 + 20 * i:12 + 20 * i])[0], "?") for i in range(n))
-    if head[:4] in (b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"):
-        return [names.get(struct.unpack("<I", head[4:8])[0], "?")]
-    return None
+        data = f.read()
+    if data[:4] == b"\xca\xfe\xba\xbe":
+        n = struct.unpack(">I", data[4:8])[0]
+        if n == 0 or n > 8 or 8 + 20 * n > len(data):
+            return None, "bad fat header"
+        archs = []
+        for i in range(n):
+            cpu, _, off, size, _ = struct.unpack(">IIIII", data[8 + 20 * i:28 + 20 * i])
+            arch, why = thin_object(data, off, size)
+            if why:
+                return None, "slice %d: %s" % (i, why)
+            if arch != CPUS.get(cpu):
+                return None, "slice %d: the fat header says another architecture" % i
+            archs.append(arch)
+        return sorted(archs), None
+    arch, why = thin_object(data, 0, len(data))
+    return ([arch] if arch else None), why
 
 
 def check_startup_objects(sdk, rep):
-    """An SDK for a deployment target below 10.8 has the startup objects of Csu (the rule of the driver of Clang:
-    crt1.10.6.o below 10.8, crt1.10.5.o, dylib1.10.5.o and bundle1.o below 10.6, crt1.o and dylib1.o below 10.5)"""
+    """An SDK for a deployment target below 10.9 has the startup objects of Csu that Clang can ask for at the SDK's
+    lowest target (STARTUP_OBJECTS), each a valid Mach-O object of the SDK's i386 / x86_64 architectures, and the
+    license of Csu"""
     try:
         with open(os.path.join(sdk, "SDKSettings.json")) as f:
             t = json.load(f)["SupportedTargets"]["macosx"]
@@ -104,23 +153,27 @@ def check_startup_objects(sdk, rep):
     except (OSError, ValueError, KeyError) as e:
         rep.error("startup objects: %s" % e)
         return
-    want = []
-    if low < (10, 8):
-        want.append("crt1.10.6.o")
-    if low < (10, 6):
-        want += ["crt1.10.5.o", "dylib1.10.5.o", "bundle1.o"]
-    if low < (10, 5):
-        want += ["crt1.o", "dylib1.o"]
+    want = [name for name, first in STARTUP_OBJECTS if low < first]
     if want:
         rep.info("startup objects: %s" % " ".join(want))
     for name in want:
         p = os.path.join(sdk, "usr", "lib", name)
         if not os.path.isfile(p):
             rep.error("missing startup object usr/lib/" + name)
-        elif macho_archs(p) != archs:
-            rep.error("usr/lib/%s has the architectures %s, not %s" % (name, macho_archs(p), archs))
-    if want and not os.path.isdir(os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu")):
-        rep.error("no license of Csu, which the startup objects come from")
+            continue
+        have, why = object_archs(p)
+        if why:
+            rep.error("usr/lib/%s is no valid Mach-O object: %s" % (name, why))
+        elif have != archs:
+            rep.error("usr/lib/%s has the architectures %s, not %s" % (name, have, archs))
+    if want:
+        lic = os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu")
+        if not os.path.isdir(lic) or not os.listdir(lic):
+            rep.error("no license of Csu (usr/share/licenses/open-sdk/Csu is missing or empty), "
+                      "which the startup objects come from")
+    for name, _ in STARTUP_OBJECTS:
+        if name not in want and os.path.lexists(os.path.join(sdk, "usr", "lib", name)):
+            rep.error("usr/lib/%s is there, but the lowest target %d.%d needs no such object" % ((name,) + low))
 
 
 def check_files(sdk, rep, core):
@@ -280,9 +333,34 @@ def hdr_src(h):
     return "-"
 
 
+def read_allow(path):
+    """the paths of an allow list (empty if the file does not exist); a "#" starts a comment"""
+    if not os.path.exists(path):
+        return set()
+    with open(path) as f:
+        return {l.split("#")[0].strip() for l in f if l.split("#")[0].strip()}
+
+
+def update_allow(shared_file, rel_file, shared, new):
+    """--update-allow: the headers NEW that fail and are in no allow list go to the list of the
+    release (REL_FILE) if there is one, else to the shared list; the two lists stay apart"""
+    if os.path.exists(rel_file):
+        # (appended: the entries of a release list say how they were checked, and the new ones are not yet)
+        with open(rel_file, "a") as f:
+            for h in sorted(new):
+                f.write("%-40s # not checked yet (written by --update-allow)\n" % h)
+        return
+    with open(shared_file, "w") as f:
+        f.write("# Headers of usr/include that do not compile on their own with clang or GCC (C and C++):\n"
+                "# they need another header first, are for the kernel, or depend on a macro.  Paths only.\n"
+                "# Written by tests/sdk-check.sh --update-allow; the SDK is checked for new failures against it.\n")
+        for h in sorted(shared | set(new)):
+            f.write(h + "\n")
+
+
 def run_headers(sdk, clang, gcc, jobs, rep, update):
     hs = headers(sdk)
-    sdkv = SDK_RELEASE
+    sdkv = SCAN_TARGET
     jobs_list = []
     fails = {}
 
@@ -306,22 +384,12 @@ def run_headers(sdk, clang, gcc, jobs, rep, update):
             if rc != 0:
                 fails[h] = True
     failed = sorted(fails)
-    allow = set()
-    if os.path.exists(ALLOW):
-        with open(ALLOW) as f:
-            allow = {l.strip() for l in f if l.strip() and not l.startswith("#")}
+    shared = read_allow(ALLOW)
     rel_file = ALLOW_RELEASE % RELEASE
-    if os.path.exists(rel_file):
-        with open(rel_file) as f:
-            allow |= {l.split("#")[0].strip() for l in f if l.split("#")[0].strip()}
+    allow = shared | read_allow(rel_file)
     if update:
-        with open(ALLOW, "w") as f:
-            f.write("# Headers of usr/include that do not compile on their own with clang or GCC (C and C++):\n"
-                    "# they need another header first, are for the kernel, or depend on a macro.  Paths only.\n"
-                    "# Written by tests/sdk-check.sh --update-allow; the SDK is checked for new failures against it.\n")
-            for h in sorted(set(failed) | allow):
-                f.write(h + "\n")
-        rep.info("headers: allow list written (%d entries)" % len(set(failed) | allow))
+        update_allow(ALLOW, rel_file, shared, [h for h in failed if h not in allow])
+        rep.info("headers: allow list written (%s)" % os.path.basename(rel_file if os.path.exists(rel_file) else ALLOW))
         return
     new = [h for h in failed if h not in allow]
     stale = sorted(h for h in allow if h not in fails and h in set(hs))
@@ -335,15 +403,16 @@ RELEASE = ""
 
 
 def set_release(sdk):
-    """ARCHS, SDK_RELEASE and RELEASE from SDKSettings.json of the SDK"""
-    global ARCHS, SDK_RELEASE, RELEASE
+    """ARCHS, SCAN_TARGET and RELEASE from SDKSettings.json of the SDK"""
+    global ARCHS, SCAN_TARGET, RELEASE
     with open(os.path.join(sdk, "SDKSettings.json")) as f:
         d = json.load(f)
     RELEASE = d["Version"]
     # (the architectures that Clang knows as targets; x86_64h and arm64e are variants)
     ARCHS = [a for a in d["SupportedTargets"]["macosx"]["Archs"] if a in ("i386", "x86_64", "arm64")]
-    if [int(x) for x in RELEASE.split(".")] < [11, 0]:
-        SDK_RELEASE = RELEASE
+    sys.path.insert(0, os.path.join(ROOT, "helpers"))
+    from clang_scan import scan_target
+    SCAN_TARGET = scan_target(RELEASE)
 
 
 def main(argv):

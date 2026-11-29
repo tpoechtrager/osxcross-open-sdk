@@ -169,7 +169,7 @@ build() {
 
 total=0; failed=0; ran=0; runfailed=0; sshfailed=0
 # name file lang flags libs variant(core|full) since(first release that has it, or -) not-for-arch(i386 or -)
-# target(lowest deployment target that the program builds for, or -: libc++ needs 10.7, the atomic library calls 10.9,
+# target(lowest deployment target that the program builds for, or -: libc++ needs 10.7, the atomic library calls 10.9, the libcalls __exp10 and __sincos_stret 10.9 (LLVM does not emit them below),
 # @autoreleasepool the Objective-C runtime of 10.7, ARC the libarclite of the toolchain below 10.11)
 PROGRAMS="
 hello       hello.c       c    -                          -                                     core   -  -  -
@@ -200,11 +200,12 @@ fw_objc     fw_objc.m     objc -                          -framework,CoreFoundat
 fw_carbon   fw_carbon.c   c    -                          -framework,CoreFoundation,-framework,Carbon full   -  -  -
 fw_doc_more fw_doc_more.c c    -                          -framework,CoreFoundation,-framework,WebKit,-framework,OpenDirectory full   -  -  -
 fw_uti      fw_uti.c      c    -                          -framework,CoreFoundation,-framework,UniformTypeIdentifiers full   11.0  -  -
-libcalls    libcalls.c    c    -                          -                                     core   11.0  -  -
+libcalls    libcalls.c    c    -                          -                                     core   -  -  10.9
 compiler_rt compiler_rt.c c    -nodefaultlibs             -lSystem                              core   -  i386  10.9
 libunwind_ext libunwind_ext.c c -                         -                                     core   11.0  -  -
-oslog       oslog.c       c    -                          -                                     core   11.0  -  -
-oslogcxx    oslog.c       c++  -xc++                      -                                     core   11.0  -  -
+ldt         ldt.c         c    -                          -                                     core   -  -  -
+oslog       oslog.c       c    -                          -                                     core   10.14  -  -
+oslogcxx    oslog.c       c++  -xc++                      -                                     core   10.14  -  -
 commoncrypto commoncrypto.c c  -                          -                                     full   -  -  -
 launchd     launchd.c     c    -                          -                                     full   -  -  -
 xpc_session  xpc_session.c c   -                          -                                     full   14.0  -  -
@@ -225,8 +226,9 @@ built=
 for arch in $ARCHS; do
   while read -r name file lang flags libs variant since notarch target; do
     [ -n "$name" ] || continue
-    # (release of the SDK that first has what the program uses: the sources of macOS 10.9 to 10.15 do not have os_log,
-    # __exp10, the dynamic FDE functions of libunwind and __availability_version_check, those of 10.14 and 10.15 not the
+    # (release of the SDK that first has what the program uses: the sources of macOS 10.9 to 10.15 do not have the
+    # dynamic FDE functions of libunwind and __availability_version_check, os/log.h is there from 10.14 (its
+    # functions have sources from that release), those of 10.14 and 10.15 not the
     # CoreFoundation functions of fw_cf_new, UniformTypeIdentifiers and the XPC sessions, and IOUserServer.h is C++ only
     # before macOS 12; i386 has no __int128)
     if [ "$since" != - ] && ! version_ge "$SDKVER" "$since"; then continue; fi

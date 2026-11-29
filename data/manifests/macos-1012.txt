@@ -1,7 +1,7 @@
 # osxcross-open-sdk: pinned sources for macOS 10.12
 # release: tag from release.json of distribution-macOS macos-10126; devtools: from the archived page developer-tools-83 of
 # opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) macos-10126; fixed: in none of them,
-# the last published tag (the tag of the macOS 11.3 manifest); earlier: release.json of the earlier point release(s) macos-10125 macos-10124 macos-10123 macos-10122 macos-10121 macos-1012.
+# the tag of the base manifest macos-113.txt; earlier: release.json of the earlier releases macos-10125 macos-10124 macos-10123 macos-10122 macos-10121 macos-1012.
 # <project> <tag> <commit> <origin>
 AvailabilityVersions AvailabilityVersions-138.7 e106352b737e65fe0c9f73b958716183aeac2dfe fixed
 Libc Libc-1158.50.2 c02c185c18c8b322fd662f1e5135571b71061554 release

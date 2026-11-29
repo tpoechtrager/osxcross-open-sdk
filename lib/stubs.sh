@@ -33,9 +33,10 @@ step_stubs() {
 # step headers declare and the system call stubs (libsystem.syms; the next
 # functions add to it)
 stubs_libsystem_headers() {
-  python3 -I "$HELPERS/syscall_syms.py" "$SRC/xnu" "$STAGE_WORK" "$STAGE_WORK/syscalls.syms" ||
+  python3 -I "$HELPERS/syscall_syms.py" "$SRC/xnu" "$STAGE_WORK" "$STAGE_WORK/syscalls.syms" --archs "$TBD_ARCHS" ||
     die "the system call stubs of xnu could not be listed"
   python3 -I "$HELPERS/libsystem_syms.py" "$STAGE" "$CLANG_PATH" "$STAGE_WORK/libsystem.syms" "$SRC" \
+    --archs "$TBD_ARCHS" --macos "$SDK_VERSION" \
     --exclude "$DATA/symbols/libsystem-exclude.txt" \
     --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" ||
     die "libsystem_syms.py failed (the errors of clang are in $STAGE_WORK/libsystem.errors)"
@@ -120,7 +121,7 @@ stubs_xpc() {
 # keymgr.c, compiled for each architecture.  Only the releases with Csu (macOS 10.9 to 10.15) have it in their manifest.  gcrt1.o of Csu calls __keymgr_dwarf2_register_sections.
 stubs_keymgr() {
   local a
-  [ -f "$SRC/keymgr/.open-sdk-tag" ] || return 0   # (not in the manifests of macOS 11.3 and later)
+  in_manifest keymgr || return 0   # (not in the manifests of macOS 11.3 and later)
   echo "keymgr"
   for a in $TBD_ARCHS; do
     "$CLANG_PATH" -target "$a-apple-macosx$SDK_VERSION" -isysroot "$STAGE" -I"$SRC/keymgr" -w -S -o "$STAGE_WORK/keymgr-$a.s" "$SRC/keymgr/keymgr.c" ||
@@ -143,8 +144,12 @@ csu_needed() {
 stubs_csu() {
   # (the objects depend on the minimum, which the step meta sets in SDKSettings.json; the step tarball checks)
   stage_mark_set csu-min-target "$MIN_DEPLOYMENT_TARGET"
+  # a rerun with a higher minimum: the objects of the earlier run that are not needed now go
+  # (meta lists the license of Csu only if usr/lib has startup objects)
+  python3 -I "$HELPERS/write_csu_objects.py" --remove "$STAGE_LIB" --min-target "$MIN_DEPLOYMENT_TARGET" ||
+    die "the startup objects of an earlier run could not be removed"
   csu_needed || return 0
-  [ -f "$SRC/Csu/.open-sdk-tag" ] ||
+  in_manifest Csu ||
     die "--min-deployment-target $MIN_DEPLOYMENT_TARGET needs the startup objects of Csu, which the manifest of macOS $SDK_VERSION does not have"
   echo "Csu"
   python3 -I "$HELPERS/write_csu_objects.py" "$SRC/Csu" "$STAGE_LIB" --min-target "$MIN_DEPLOYMENT_TARGET" \
@@ -164,15 +169,12 @@ stubs_libunwind() {
 }
 
 # stubs_spi: the private symbols of libSystem that the sanitizer runtimes of
-# compiler-rt need (data/symbols/libsystem-spi.txt), as far as the private
-# headers of the projects of this release declare them
+# compiler-rt need (data/symbols/libsystem-spi.txt), those of this release (the
+# private headers of its projects declare them; spi_syms.py checks it)
 stubs_spi() {
-  python3 -I "$HELPERS/spi_syms.py" "$SRC" "$DATA/symbols/libsystem-spi.txt" "$STAGE_WORK/spi.syms" ||
+  python3 -I "$HELPERS/spi_syms.py" "$SRC" "$DATA/symbols/libsystem-spi.txt" "$STAGE_WORK/spi.syms" \
+    --archs "$TBD_ARCHS" --macos "$SDK_VERSION" ||
     die "spi_syms.py failed: data/symbols/libsystem-spi.txt does not fit the sources"
-  # (the headers of macOS 10.9 to 10.13 have only some of the names: 16 for 10.12 and 10.13)
-  local need=20
-  if version_lt "$SDK_VERSION" 11.0; then need=5; fi
-  require_lines "$STAGE_WORK/spi.syms" "$need" "too few symbols of data/symbols/libsystem-spi.txt"
   cat "$STAGE_WORK/spi.syms" >> "$STAGE_WORK/libsystem.syms"
 }
 

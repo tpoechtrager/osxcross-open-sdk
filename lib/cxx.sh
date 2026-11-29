@@ -36,7 +36,7 @@ step_cxx() {
   local ABI_FILTER
   ABI_FILTER=$(data_lines "$DATA/libcxx-abi.txt" | awk -v r="$SDK_VERSION" -v d="$DATA" '$1 == r { print d "/symbols/" $2 }')
   echo "libc++abi stub"
-  quiet python3 -I "$HELPERS/cxx_syms.py" "$SRC/llvm-project" "$STAGE_WORK" --stage "$STAGE" --clang "$CLANG_PATH" --target-version "$SDK_VERSION" \
+  quiet python3 -I "$HELPERS/cxx_syms.py" "$SRC/llvm-project" "$STAGE_WORK" --archs "$TBD_ARCHS" --stage "$STAGE" --clang "$CLANG_PATH" --target-version "$SDK_VERSION" \
     ${ABI_FILTER:+--abi-filter "$ABI_FILTER"}   # (it prints the counts of symbols)
   # (LLVM 20 and later, see the file)
   if [ "${LIBCXX_VERSION%%.*}" -ge 20 ]; then
@@ -55,7 +55,7 @@ step_cxx() {
   mk_lib_tbd libc++.1 "$STAGE_LIB/libc++.1.tbd" "$STAGE_WORK/libcxx.syms" --reexport-symbols "$STAGE_WORK/libcxxabi-reexported.syms"
   ln -sf libc++.1.tbd "$STAGE_LIB/libc++.tbd"
   # libstdc++ (GCC 4.2.1) of macOS 10.9 to 10.13: the headers and the symbols of the export lists of libstdcxx
-  if [ -d "$SRC/libstdcxx/include/c++/4.2.1" ]; then
+  if in_manifest libstdcxx; then
     stubs_libstdcxx
   fi
 }

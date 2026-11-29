@@ -270,18 +270,15 @@ PKG=$WORK/pkg
 [ "$VARIANT" = full ] || PKG=$WORK/pkg-core
 SDK=$PKG/MacOSX$SDK_VERSION.sdk
 
-# check_min_target: the minimum must not be above the SDK's release (called
-# after load_manifest, so that an unknown release is reported first)
-# set_release_data: the architectures of the release (data/releases.txt) for the symbol lists (TBD_ARCHS)
-# and the helpers (OPEN_SDK_ARCHS), and the target of their clang scans (OPEN_SDK_SCAN_VERSION)
+# set_release_data: the architectures of the release (data/releases.txt) for the symbol lists and
+# the helpers (TBD_ARCHS; the helpers get them as --archs)
 set_release_data() {
   TBD_ARCHS=$(release_value "$SDK_VERSION" 6 | tr , ' ')
   [ -n "$TBD_ARCHS" ] || die "data/releases.txt has no architectures for macOS $SDK_VERSION"
-  export OPEN_SDK_ARCHS="$TBD_ARCHS"
-  # (14.0, but not above the release itself)
-  if version_lt "$SDK_VERSION" 11.0; then export OPEN_SDK_SCAN_VERSION=$SDK_VERSION; fi
 }
 
+# check_min_target: the minimum must not be above the SDK's release (called
+# after load_manifest, so that an unknown release is reported first)
 check_min_target() {
   [ "$MIN_GIVEN" = 1 ] || MIN_DEPLOYMENT_TARGET=$(release_value "$SDK_VERSION" 5)
   if version_lt "$SDK_VERSION" "$MIN_DEPLOYMENT_TARGET"; then

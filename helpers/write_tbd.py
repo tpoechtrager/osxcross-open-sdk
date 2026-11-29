@@ -3,18 +3,15 @@
 """Write a TAPI text stub (tbd v4).
 
 usage: write_tbd.py OUT INSTALL_NAME CURRENT_VERSION SYMFILE [--compat V] [--reexport-symbols SYMFILE]
-       [--reexport-library INSTALL_NAME]... [--archs "ARCH..."]
+       [--reexport-library INSTALL_NAME]... --archs "ARCH..."
 SYMFILE lines: "<arch> <symbol>" with arch i386, x86_64 or arm64 (arm64e/x86_64h
-share the symbols of arm64/x86_64); --archs: the architectures of the stub (default:
-clang_scan.ARCHS), lines of other architectures are ignored.
+share the symbols of arm64/x86_64); --archs: the architectures of the stub, lines of
+other architectures are ignored.
 """
 import argparse
 import os
 import re
 import sys
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
-from clang_scan import ARCHS  # noqa: E402
 
 
 def q(s):
@@ -53,9 +50,9 @@ def main(argv):
                     help="symbols re-exported from another library")
     ap.add_argument("--reexport-library", dest="relibs", action="append", default=[], metavar="INSTALL_NAME",
                     help="re-export a whole library (tbd reexported-libraries), may be repeated")
-    ap.add_argument("--archs", help="the architectures of the stub (split at spaces)")
+    ap.add_argument("--archs", required=True, help="the architectures of the stub (split at spaces)")
     args = ap.parse_args(argv[1:])
-    archs = tuple(args.archs.split()) if args.archs else ARCHS
+    archs = tuple(args.archs.split())
     out, install, cur, compat, resyms = args.out, args.install, args.current, args.compat, args.resyms
     syms = read_arch_symbols(args.symfile, archs)
     objc = {a: set() for a in archs}

@@ -148,6 +148,19 @@ def read_release_tags(tag):
     return {p["project"]: p["tag"] for p in data["projects"]}
 
 
+def header_lines(version, tag, devtools, pages, base, earlier, pinned):
+    """The comment lines at the top of a manifest, up to the line that names the columns"""
+    return ["# osxcross-open-sdk: pinned sources for macOS %s" % version,
+            "# release: tag from release.json of distribution-macOS %s; devtools: from the archived page %s of"
+            % (tag, devtools or "-"),
+            "# opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) %s; fixed: in none of them,"
+            % (" ".join(pages) or "-"),
+            "# the tag of the base manifest %s; earlier: release.json of the earlier releases %s."
+            % (os.path.basename(base), " ".join(earlier) or "-"),
+            ] + (["# pinned: chosen instead of the tag of release.json (docs/SOURCES.md says why)."] if pinned else []) + [
+            "# <project> <tag> <commit> <origin>"]
+
+
 def cmd_new(version, base, release_json, out, tag=None, pages=(), devtools=None, core=False, add=(), earlier=(), omit=(),
             first=(), pin=()):
     first = dict(f.split("=", 1) for f in first)
@@ -191,15 +204,7 @@ def cmd_new(version, base, release_json, out, tag=None, pages=(), devtools=None,
         rows.append((name, new, origin))
     with ThreadPoolExecutor(max_workers=8) as ex:
         commits = list(ex.map(lambda r: ls_remote(OSS + r[0], r[1]), rows))
-    text = ["# osxcross-open-sdk: pinned sources for macOS %s" % version,
-            "# release: tag from release.json of distribution-macOS %s; devtools: from the archived page %s of"
-            % (tag or macos_dir(version), devtools or "-"),
-            "# opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) %s; fixed: in none of them,"
-            % (" ".join(pages) or "-"),
-            "# the last published tag (the tag of the base manifest %s); earlier: release.json of the earlier releases %s."
-            % (os.path.basename(base), " ".join(earlier) or "-"),
-            ] + (["# pinned: chosen instead of the tag of release.json (docs/SOURCES.md says why)."] if pin else []) + [
-            "# <project> <tag> <commit> <origin>"]
+    text = header_lines(version, tag or macos_dir(version), devtools, pages, base, earlier, bool(pin))
     for (name, tag, origin), commit in zip(rows, commits):
         text.append("%s %s %s %s" % (name, tag, commit, origin))
     text.append("# sqlite: <url> <sha256 of the archive>")

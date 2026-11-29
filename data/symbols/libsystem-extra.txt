@@ -43,14 +43,14 @@ _ntohs                          all
 _isinf                          all  # isinf/isnan as functions: Libm/man3/fpclassify.3 documents them, libstdc++'s configure probes them;
                                      # math.h only has macros and the published Libm has no definition (documented limit, see README)
 _isnan                          all
-___exp10                        all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # calls that the compiler makes instead of exp10(f), sincos(f) of the C library: LLVM, llvm/include/llvm/IR/RuntimeLibcalls.td
-___exp10f                       all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # (__exp10, __exp10f: DarwinExp10) and llvm/lib/Analysis/TargetLibraryInfo.cpp (exp10 is "__exp10" on macOS 10.9 and later);
-___sincos_stret                 all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # __sincos_stret, __sincosf_stret: DarwinSinCosStret. Libm is not published for these releases, so no export list names them
-___sincosf_stret                all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15
+___exp10                        all  # calls that the compiler makes instead of exp10(f), sincos(f) of the C library: LLVM, llvm/include/llvm/IR/RuntimeLibcalls.td
+___exp10f                       all  # (__exp10, __exp10f: DarwinExp10) and llvm/lib/Analysis/TargetLibraryInfo.cpp (exp10 is "__exp10" on macOS 10.9 and later, every architecture);
+___sincos_stret                 x86_64,arm64  # __sincos_stret, __sincosf_stret: DarwinSinCosStret, darwinHasSinCosStret in llvm/include/llvm/IR/RuntimeLibcalls.h
+___sincosf_stret                x86_64,arm64  # (macOS 10.9 and later, 64-bit only, so not i386). Libm is not published for the releases before macOS 11, so no export list names them
 _bootstrap_get_root             all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # launchd-842.92.1: liblaunch/libbootstrap.c defines it, liblaunch/bootstrap_priv.h declares it (private; tmux's compat/daemon-darwin.c and
 _bootstrap_look_up_per_user     all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # launchd's own launchctl.c call it, which the public headers do not declare)
 __res                           all  # _res of <resolv.h>: libresolv/res_state.c says the main thread's __res_state comes from libSystem, not from libresolv
-__os_log_impl                   all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # the function that os_log calls: swift-5.2.5-RELEASE stdlib/public/Darwin/os/os.m (_swift_os_log) calls _os_log_impl(dso, log, type,
+__os_log_impl                   all !10.9,!10.10,!10.11,!10.12,!10.13  # the function that os_log calls (os/log.h is installed from 10.14 on): swift-5.2.5-RELEASE stdlib/public/Darwin/os/os.m (_swift_os_log) calls _os_log_impl(dso, log, type,
                                      # format, buffer, length); libsystem_trace.dylib is part of libSystem (Libsystem/init.c: _libtrace_init)
 _fileno_unlocked                all  # Libc/stdio/FreeBSD/fileno.c (the out-of-line copy of the macro of stdio.h, _stdio.h since macOS 15;
                                      # documented in Libc/stdio/FreeBSD/ferror.3); tsan of compiler-rt calls it (lib/tsan/rtl/tsan_interceptors_posix.cpp)
@@ -58,7 +58,8 @@ __os_nospin_lock_lock           all  # libplatform/src/os/lock.c; libkern/OSSpin
                                      # which the scan of the headers does not set; rtsan of compiler-rt intercepts it (lib/rtsan/rtsan_interceptors_posix.cpp)
 __os_log_default                all !10.9,!10.10,!10.11  # the default log object (OS_LOG_DEFAULT): xnu libkern/os/log.h, config/Libkern.exports
 _os_log_create                  all !10.9,!10.10,!10.11  # xnu libkern/os/log.h, config/Libkern.exports
-_os_log_type_enabled            all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # called in configd SystemConfiguration.fproj/SCD.c (line 590): os_log_type_enabled(log, type)
+_os_log_type_enabled            all !10.9,!10.10,!10.11,!10.12,!10.13  # called in configd SystemConfiguration.fproj/SCPrivate.h (10.14), SCD.c (10.15): os_log_type_enabled(log, type);
+                                     # Security utilities/src/debugging.c (10.14) names it and _os_log_impl
 _lgamma_r                       all  # Libm/Source/ARM/math.h declares it behind _REENTRANT, which the scan of the headers does not set; Libm/Source/ARM/lgamma.c
                                      # defines it (the Intel export list of Libm has it); swift-numerics (_NumericsShims.h) declares it itself and links it on arm64
 _lgammaf_r                      all  # Libm/Source/ARM/math.h (behind _REENTRANT), Libm/Source/ARM/lgammaf.c

@@ -27,6 +27,9 @@ Security Security-58286.270.3.0.1 89ab"
   . "$ROOT/lib/fetch.sh"
   . "$ROOT/lib/multi.sh"
   . "$ROOT/lib/frameworks.sh"
+  . "$ROOT/lib/headers.sh"
+  . "$ROOT/lib/host.sh"
+  . "$ROOT/lib/meta.sh"
   "$@"
 )
 
@@ -45,10 +48,10 @@ check "lib_current of a release with a line in data/library-versions.txt" "$(is 
 check "lib_compat of a release without one" "$(is "$(SDK_VERSION=10.15 lib lib_compat libexpat.1)" 7)"
 mkdir -p "$T/ex/a"; : > "$T/ex/a/one.h"; : > "$T/ex/two.h"
 check "existing_paths keeps the order and leaves out what is missing" "$(is "$(lib existing_paths "$T/ex" two.h a/no.h a/one.h)" "two.h a/one.h")"
-check "framework_archs of a framework of every release" "$(is "$(TBD_ARCHS="x86_64 arm64" lib framework_archs CoreFoundation)" "x86_64 arm64")"
-check "framework_archs of a framework that is newer than the release" "$(is "$(SDK_VERSION=10.15 TBD_ARCHS=x86_64 lib framework_archs UniformTypeIdentifiers)" "")"
-check "  and of the first release that has it" "$(is "$(SDK_VERSION=11.3 TBD_ARCHS="x86_64 arm64" lib framework_archs UniformTypeIdentifiers)" "x86_64 arm64")"
-check "framework_archs of a framework without a line fails" "$(TBD_ARCHS=x86_64 lib framework_archs NoSuch >/dev/null 2>&1 && echo no || echo ok)"
+check "framework_in_release of a framework of every release" "$(SDK_VERSION=10.9 lib framework_in_release Carbon && echo ok || echo no)"
+check "framework_in_release of a framework that is newer than the release" "$(SDK_VERSION=10.15 lib framework_in_release UniformTypeIdentifiers && echo no || echo ok)"
+check "  and of the first release that has it" "$(SDK_VERSION=11.3 lib framework_in_release UniformTypeIdentifiers && echo ok || echo no)"
+check "framework_in_release of a framework without a line fails" "$(is "$(lib framework_in_release NoSuch 2>&1)" "make-open-sdk.sh: data/frameworks.txt has no line for NoSuch")"
 printf '# head\n_x - doc\n_y 10.15 doc\n_z 11.0 webkit\n' > "$T/rel.txt"
 check "release_symbols of column 2" "$(is "$(SDK_VERSION=10.15 lib release_symbols "$T/rel.txt" 2 | tr '\n' ' ')" "_x _y ")"
 check "lib_field reads the install name" "$(is "$(lib lib_field libz.1 2)" /usr/lib/libz.1.dylib)"
@@ -62,7 +65,7 @@ printf '_a all\n_b x86_64,i386\n_c x86_64,arm64\n_d all !10.13\n_e i386 10.13\n'
 check "syms_by_arch takes lists of architectures and releases" "$(is "$(TBD_ARCHS="i386 x86_64 arm64" SDK_VERSION=10.13 lib syms_by_arch "$T/byarch2.txt" | tr '\n' ',')" "i386 _a,i386 _b,i386 _e,x86_64 _a,x86_64 _b,x86_64 _c,arm64 _a,arm64 _c,")"
 check "  and a release that a line excludes" "$(is "$(TBD_ARCHS="x86_64" SDK_VERSION=11.3 lib syms_by_arch "$T/byarch2.txt" | tr '\n' ',')" "x86_64 _a,x86_64 _b,x86_64 _c,x86_64 _d,")"
 check "syms_by_arch gives the symbols of each architecture" "$(is "$(lib syms_by_arch "$T/byarch.txt" | tr '\n' ',')" "x86_64 _a,x86_64 _b,arm64 _a,arm64 _c,")"
-for bad in '_a' '_a ppc' '_a all 10.13 x' '_a x86_64,ppc' '_a all,arm64'; do
+for bad in '_a' '_a ppc' '_a all 10.13 x' '_a x86_64,ppc' '_a all,arm64' '_a all 10.8' '_a all !10.13.6' '_a all 10.13,' '_a all !'; do
   printf '%s\n' "$bad" > "$T/badarch.txt"
   check "syms_by_arch refuses the line '$bad'" "$(lib syms_by_arch "$T/badarch.txt" >/dev/null 2>&1 && echo no || echo ok)"
 done
@@ -84,7 +87,11 @@ check "  and no duplicates" "$(is "$(echo "$crt" | sort | uniq -d | wc -l | tr -
 ex265=$(lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 ex1012=$(TBD_ARCHS=x86_64 SDK_VERSION=10.12 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 check "libsystem-extra.txt: 49 symbols for each architecture of 26.5" "$(is "$(echo "$ex265" | grep -c '^x86_64 ') $(echo "$ex265" | grep -c '^arm64 ')" "49 49")"
-check "  42 for x86_64 of macOS 10.12, with _os_log_create, without ___exp10" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$')" "42 1 0")"
+check "  46 for x86_64 of macOS 10.12, with _os_log_create, ___exp10 and ___sincos_stret, without _os_log_impl (no os/log.h)" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$') $(echo "$ex1012" | grep -c ' ___sincos_stret$') $(echo "$ex1012" | grep -c ' __os_log_impl$')" "46 1 1 1 0")"
+ex1013=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
+check "  macOS 10.13: ___exp10f for i386 and x86_64, ___sincosf_stret only for x86_64" "$(is "$(echo "$ex1013" | grep -E ' ___(exp10f|sincosf_stret)$' | tr '\n' ',')" "i386 ___exp10f,x86_64 ___exp10f,x86_64 ___sincosf_stret,")"
+ex1014=$(TBD_ARCHS=x86_64 SDK_VERSION=10.14 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
+check "  macOS 10.14 (os/log.h): __os_log_impl, _os_log_type_enabled, __os_log_default, _os_log_create" "$(is "$(echo "$ex1014" | grep -cE ' (__os_log_impl|_os_log_type_enabled|__os_log_default|_os_log_create)$')" 4)"
 unw=$(lib syms_by_arch "$ROOT/data/symbols/libunwind.txt")
 check "libunwind.txt: 3 symbols for each architecture" "$(is "$(echo "$unw" | grep -c '^x86_64 ') $(echo "$unw" | grep -c '^arm64 ')" "3 3")"
 check "  and no duplicates" "$(is "$(echo "$unw" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
@@ -117,6 +124,35 @@ check "  Headers that are in Versions/A already are linked" "$(is "$(cat "$F/Cor
 check "  there is no Headers where there were none" "$(test -e "$F/Foundation.framework/Headers" && echo no || echo ok)"
 echo x > "$T/stage/fw/Foundation.framework/Headers"; mkdir -p "$T/stage/fw/Foundation.framework/Versions/C/Headers"
 check "  a file that would overwrite one of Versions fails" "$(fwl fw_layout >/dev/null 2>&1 && echo no || echo ok)"
+
+# headers_need_os_availability: a header other than os/availability.h includes it
+mkdir -p "$T/inc/os" "$T/inc/dispatch"
+printf '#include <os/availability.h>\n' > "$T/inc/os/availability.h"
+check "headers_need_os_availability: not if only os/availability.h includes it" "$(STAGE_INC=$T/inc lib headers_need_os_availability && echo no || echo ok)"
+printf '# include <os/availability.h>\n' > "$T/inc/dispatch/base.h"
+check "  but if another header does" "$(STAGE_INC=$T/inc lib headers_need_os_availability && echo ok || echo no)"
+rm -rf "$T/inc"
+
+# check_tools: llvm-nm (next to clang or in the PATH) for the SDKs with i386
+mkdir -p "$T/tools" "$T/cl"
+for t in python3 perl sed awk cut tr sort find dirname; do ln -s "$(command -v "$t")" "$T/tools/$t"; done
+printf '#!/bin/sh\nexit 0\n' > "$T/cl/clang"; chmod +x "$T/cl/clang"
+ct() { PATH=$T/tools CLANG=$T/cl/clang STEPS=cxx lib check_tools; }
+check "check_tools without llvm-nm fails for i386" "$(TBD_ARCHS="i386 x86_64" ct 2>&1 | grep -q 'llvm-nm is needed' && echo ok || echo no)"
+check "  but not without i386" "$(TBD_ARCHS="x86_64 arm64" ct >/dev/null 2>&1 && echo ok || echo no)"
+cp "$T/cl/clang" "$T/cl/llvm-nm"
+check "  and not with llvm-nm next to clang" "$(TBD_ARCHS="i386 x86_64" ct >/dev/null 2>&1 && echo ok || echo no)"
+rm -rf "$T/tools" "$T/cl"
+
+# make_shims: mig-cc names the osfmk of the work directory's xnu, install the install of the PATH
+mkdir -p "$T/h/bin"; : > "$T/h/bin/mig"
+(HOST=$T/h SRC="$T/s r'c" lib make_shims)
+check "make_shims: mig-cc adds the osfmk of SRC after the -I" "$(is "$(CLANG="echo" "$T/h/bin/mig-cc" -arch x86_64 -I x a.defs)" "-target x86_64-apple-macosx10.13 -I x a.defs -idirafter $T/s r'c/xnu/osfmk")"
+echo data > "$T/h/src"
+"$T/h/bin/install" -o 0 -g 0 -m 644 "$T/h/src" "$T/h/dst"
+check "  install leaves out -o and -g and copies" "$(is "$(cat "$T/h/dst")" data)"
+check "  with the install that the PATH had" "$(grep -q "^exec '$(command -v install)' " "$T/h/bin/install" && echo ok || echo no)"
+rm -rf "$T/h"
 
 printf 'one\ntwo\n' > "$T/f"
 lib sed_inplace "$T/f" 's/one/1/'
@@ -179,6 +215,24 @@ check "tarball_name of the full SDK" "$(is "$(lib tarball_name 14.3 full abc1234
 check "tarball_name of the core SDK" "$(is "$(lib tarball_name 14.3 core abc1234)" MacOSX14.3-open-core-sdk-abc1234.tar.xz)"
 printf 'abc\n' > "$T/sum.txt"
 check "sha256_of" "$(is "$(lib sha256_of "$T/sum.txt")" edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb)"
+
+# meta_version_map: no key twice (the second 10.15 of the map of macOS 10.15 replaced 13.1 by 13.0)
+dupkeys() { python3 -I -c '
+import json, sys
+def pairs(l):
+    ks = [k for k, v in l]
+    if len(ks) != len(set(ks)):
+        sys.exit("duplicate key in %s" % ks)
+    return dict(l)
+print(json.dumps(json.loads("{" + sys.stdin.read().rstrip(",") + "}", object_pairs_hook=pairs)["VersionMap"], sort_keys=True))'; }
+check "meta_version_map of 10.15 (iOS 13.0): every key once, 10.15 is 13.1" "$(is "$(lib meta_version_map 10.15 13.0 | dupkeys)" '{"iOSMac_macOS": {"13.1": "10.15"}, "macOS_iOSMac": {"10.15": "13.1"}}')"
+check "meta_version_map of 11.3 (iOS 14.5)" "$(is "$(lib meta_version_map 11.3 14.5 | dupkeys)" '{"iOSMac_macOS": {"13.1": "10.15", "14.5": "11.3"}, "macOS_iOSMac": {"10.15": "13.1", "11.3": "14.5"}}')"
+
+# tests/projects.sh verify_compiler: an arm64 program gets at least minos 11.0, the others the target
+eval "$(sed -n '/^version_ge() /p; /^want_minos() {/,/^}/p' "$ROOT/tests/projects.sh")"
+check "want_minos: arm64 below 11.0 is raised to 11.0" "$(is "$(want_minos arm64 10.13)" 11.0)"
+check "want_minos: arm64 at 11.0 and above keeps the target" "$(is "$(want_minos arm64 11.0) $(want_minos arm64 26.5)" "11.0 26.5")"
+check "want_minos: x86_64 and i386 keep the target" "$(is "$(want_minos x86_64 10.13) $(want_minos i386 10.9)" "10.13 10.9")"
 
 echo "1..$n"
 exit $fail

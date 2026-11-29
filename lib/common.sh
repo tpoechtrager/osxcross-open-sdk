@@ -232,6 +232,12 @@ tag_version() {
   echo "${t#"$1"-}" | awk -F. '{ v = $1; for (i = 2; i <= 3 && i <= NF && $i + 0 <= 255; i++) v = v "." $i; print v }'
 }
 
+# in_manifest PROJECT: succeeds if the manifest of macOS SDK_VERSION has PROJECT.  The sources in SRC are shared by
+# the releases, so the sources of a project of another release can be there.
+in_manifest() {
+  echo "$PROJECTS" | awk -v p="$1" '$1 == p { f = 1 } END { exit !f }'
+}
+
 lib_current() {
   local v
   v=$(lib_version "$1" 3)
@@ -293,14 +299,19 @@ syms_for_archs() {
 # lines of FILE are "SYMBOL ARCHS [RELEASES]": ARCHS is all or a comma-separated list of i386, x86_64 and
 # arm64; RELEASES (optional) is a comma-separated list of releases of data/releases.txt, each with a leading
 # ! for "all but this release"; the line is for the release being built if it is named, or (only !) not
-# excluded (data/symbols/compiler-rt.txt, libunwind.txt)
+# excluded (data/symbols/compiler-rt.txt, libunwind.txt); a release that data/releases.txt does not have is an error
 syms_by_arch() {
-  local a
+  local a known
+  known=$(releases | tr '\n' ,)
   for a in $TBD_ARCHS; do
-    data_lines "$1" | awk -v a="$a" -v rel="$SDK_VERSION" -v file="$1" '
+    data_lines "$1" | awk -v a="$a" -v rel="$SDK_VERSION" -v file="$1" -v known=",$known" '
       { n = split($2, list, ",")
         good = (NF == 2 || NF == 3)
         for (i = 1; i <= n; i++) if (!(list[i] == "all" && n == 1) && list[i] != "i386" && list[i] != "x86_64" && list[i] != "arm64") good = 0
+        if (NF == 3) {
+          m = split($3, rl, ",")
+          for (i = 1; i <= m; i++) { r = rl[i]; sub(/^!/, "", r); if (!index(known, "," r ",")) good = 0 }
+        }
         if (!good) { print "make-open-sdk.sh: " file ": bad line: " $0 > "/dev/stderr"; bad = 1; next }
         hit = ($2 == "all")
         for (i = 1; i <= n; i++) if (list[i] == a) hit = 1
@@ -407,7 +418,17 @@ check_tools() {
     die "GNU make is needed for the Makefiles of xnu (BSD: pkg/pkg_add gmake)"
   fi
 
-  # 3. yacc, only if migcom has to be built.
+  # 3. llvm-nm, next to clang or in the PATH, for the libc++ symbols of i386
+  # (helpers/cxx_i386_syms.py; the SDKs of macOS 10.9 to 10.13)
+  case " $TBD_ARCHS " in
+    *" i386 "*)
+      if has_step cxx && ! { t=$(command -v "$CLANG") && [ -x "$(dirname "$t")/llvm-nm" ]; } &&
+         ! command -v llvm-nm >/dev/null 2>&1; then
+        die "llvm-nm is needed for the libc++ symbols of i386 (macOS $SDK_VERSION): it must be next to $CLANG or in the PATH"
+      fi;;
+  esac
+
+  # 4. yacc, only if migcom has to be built.
   if has_step host && [ ! -x "$HOST/bin/migcom" ]; then
     if ! find_yacc; then
       if [ -n "${OPEN_SDK_YACC:-}" ]; then die "OPEN_SDK_YACC='$OPEN_SDK_YACC' does not work"; fi

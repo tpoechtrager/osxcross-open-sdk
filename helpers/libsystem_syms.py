@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Derive the exported symbol list of libSystem from the installed headers.
 
-usage: libsystem_syms.py SDKROOT CLANG OUTFILE SRCDIR --exclude FILE
-                      [--errors FILE] [--syscalls FILE]
+usage: libsystem_syms.py SDKROOT CLANG OUTFILE SRCDIR --archs "ARCH..." --macos RELEASE
+                      --exclude FILE [--errors FILE] [--syscalls FILE]
 Runs clang's AST dump (JSON) over one translation unit per architecture that
 includes the userland headers, and records every external function/variable
 declaration (honouring asm labels such as _stat$INODE64).  --exclude is the
-symbol list of data/symbols/ that is taken out,
---errors gets the errors of clang (default: standard error), --syscalls the
-system call stubs (syscall_syms.py).
-Output: lines "ARCH symbol" (ARCH: an architecture of the release, OPEN_SDK_ARCHS).
+symbol list of data/symbols/ that is taken out, --errors gets the errors of
+clang (default: standard error), --syscalls the system call stubs
+(syscall_syms.py).
+--macos is the release of the SDK (the target of the scan: clang_scan.scan_target).
+Output: lines "ARCH symbol" (ARCH: one of --archs, the architectures of the release).
 """
 import argparse
 import json
@@ -21,7 +22,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
-from clang_scan import ARCHS, exported_name, target_args  # noqa: E402
+from clang_scan import exported_name, target_args  # noqa: E402
 from data_files import read_symbols  # noqa: E402
 
 SKIP_DIRS = {"c++", "kern", "vfs", "miscfs", "nfs", "pexpert", "default_pager", "device", "corpses",
@@ -102,18 +103,18 @@ def header_list(sdk):
     return hdrs
 
 
-def symbols(sdk, clang, hdrs, arch, errfile):
+def symbols(sdk, clang, hdrs, arch, release, errfile):
     """(exported names, names of static or inline functions) of all modes"""
     syms = set()
     inl = set()
     for mode in MODES + ([LEGACY_MODE] if arch in ("x86_64", "i386") else []) + ([I386_MODE] if arch == "i386" else []):
-        a, b = symbols_mode(sdk, clang, hdrs, arch, mode, errfile)
+        a, b = symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile)
         syms |= a
         inl |= b
     return syms, inl
 
 
-def symbols_mode(sdk, clang, hdrs, arch, mode, errfile):
+def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile):
     syms = set()
     inl = set()
     with tempfile.TemporaryDirectory() as td:
@@ -124,7 +125,7 @@ def symbols_mode(sdk, clang, hdrs, arch, mode, errfile):
                     "#include <mach/mach.h>\n#include <unistd.h>\n#include <dispatch/dispatch.h>\n")
             for h in hdrs:
                 f.write('#if __has_include(<%s>)\n#include <%s>\n#endif\n' % (h, h))
-        r = subprocess.run([clang] + target_args(clang, arch) + ["-isysroot", sdk, "-fsyntax-only"] + mode + [
+        r = subprocess.run([clang] + target_args(clang, arch, release) + ["-isysroot", sdk, "-fsyntax-only"] + mode + [
                             "-fno-color-diagnostics", "-ferror-limit=0", "-Xclang", "-ast-dump=json", src],
                            capture_output=True, text=True)
         for l in r.stderr.splitlines():
@@ -194,6 +195,25 @@ def alias_pairs(srcdir):
     return res
 
 
+def i386_custom_globals(srcdir, arch):
+    """The globals of the ARCH part (i386 or x86_64) of xnu's libsyscall/custom/custom.s that are named _i386_*
+    (_i386_get_ldt, _i386_set_ldt).  <i386/user_ldt.h> declares them, but the scan skips the headers of the
+    directory i386 (the machine-dependent ones of other systems), and syscall_syms.py drops the names (they are
+    no system call stubs)."""
+    names = set()
+    ours = False
+    with open(os.path.join(srcdir, "xnu/libsyscall/custom/custom.s"), errors="replace") as f:
+        for line in f:
+            m = re.match(r"\s*#\s*(if|elif)\s+defined\((\w+)\)", line)
+            if m:
+                ours = m.group(2) == "__%s__" % arch
+                continue
+            m = re.match(r"\s*\.globl\s+(_i386_\w+)", line)
+            if ours and m:
+                names.add(m.group(1))
+    return names
+
+
 def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded):
     kept = {s for s in syms if has_evidence(s, corpus)}
     # functions that are inline in the headers but also have an out-of-line
@@ -214,6 +234,8 @@ def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded):
     # raw system call stubs of libsystem_kernel (___open, ___ulock_wait, ...):
     # the stubs that xnu's create-syscalls.pl makes (helpers/syscall_syms.py)
     kept |= syscalls
+    if arch in ("i386", "x86_64"):
+        kept |= i386_custom_globals(srcdir, arch)
     if arch in ("x86_64", "i386"):
         # Libm's own export list for Intel (libsystem_m)
         with open(os.path.join(srcdir, "Libm/Exports/libm_Intel.a.exp")) as f:
@@ -231,6 +253,8 @@ def main(argv):
     p.add_argument("clang")
     p.add_argument("out")
     p.add_argument("srcdir")
+    p.add_argument("--archs", required=True, help="the architectures (split at spaces)")
+    p.add_argument("--macos", required=True, help="the macOS release of the SDK")
     p.add_argument("--exclude", required=True, help="data/symbols/libsystem-exclude.txt")
     p.add_argument("--errors", help="the file for the errors of clang")
     p.add_argument("--syscalls", help="the system call stubs (syscall_syms.py)")
@@ -245,8 +269,8 @@ def main(argv):
         syscalls = set(read_symbols(a.syscalls)) if a.syscalls else set()
         excluded = set(read_symbols(a.exclude))
         with open(a.out, "w") as f:
-            for arch in ARCHS:
-                syms, inl = symbols(a.sdk, a.clang, hdrs, arch, errfile)
+            for arch in a.archs.split():
+                syms, inl = symbols(a.sdk, a.clang, hdrs, arch, a.macos, errfile)
                 for s in sorted(kept_symbols(arch, syms, inl, corpus, defs0, a.srcdir, syscalls, excluded)):
                     f.write("%s %s\n" % (arch, s))
     finally:

@@ -171,18 +171,24 @@ def startup_objects(sdk):
     return os.path.isdir(lib) and any(f.endswith(".o") for f in os.listdir(lib))
 
 
-def install(src, out, variant, apache, sqlite, swift_lic, scl_lic, sdk=None):
-    """Copy the license texts; [(name, tag, license, what, note)], [(project, tag, commit)]"""
+def install(src, out, variant, apache, sqlite, swift_lic, scl_lic, sdk=None, manifest=None):
+    """Copy the license texts; [(name, tag, license, what, note)], [(project, tag, commit)].  MANIFEST is the
+    set of the projects of the release's manifest: SRC is shared by the releases, so it can have the sources of
+    a project of another release (libstdcxx, Csu and keymgr are only in some manifests)"""
+
+    def has(d):
+        return os.path.isdir(os.path.join(src, d)) and (manifest is None or d in manifest)
+
     apsl = os.path.join(src, "xnu/APPLE_LICENSE")
     rows = []
     projects = []
     for ent in P:
         name, d, lic, what, var = ent[:5]
-        if d == "libstdcxx" and not os.path.isdir(os.path.join(src, d)):
+        if d == "libstdcxx" and not has(d):
             continue  # only the releases of macOS 10.9 to 10.13 have libstdc++
-        if d == "Csu" and not (os.path.isdir(os.path.join(src, d)) and startup_objects(sdk)):
+        if d == "Csu" and not (has(d) and startup_objects(sdk)):
             continue  # only the SDKs with a deployment target below macOS 10.8 have its objects
-        if d == "keymgr" and not os.path.isdir(os.path.join(src, d)):
+        if d == "keymgr" and not has(d):
             continue  # only the releases of macOS 10.9 to 10.15 have keymgr in their manifest
         if d == "libunwind/libunwind" and not os.path.isdir(os.path.join(src, d)):
             d = "libunwind"  # libunwind before about 200 has no subdirectory
@@ -272,10 +278,12 @@ def main(argv):
     ap.add_argument("--own-files", required=True, help="data/own-files.txt")
     ap.add_argument("--own-headers", required=True, help="data/headers")
     ap.add_argument("--sdk", required=True, help="the SDK directory (the staged files, for the fallback entries)")
+    ap.add_argument("--manifest-projects", help="the projects of the release's manifest, separated by spaces")
     a = ap.parse_args(argv[1:])
     out = a.out
     os.makedirs(out, exist_ok=True)
-    rows, projects = install(a.src, out, a.variant, a.apache_license, a.sqlite, a.swift_license, a.scl_license, a.sdk)
+    rows, projects = install(a.src, out, a.variant, a.apache_license, a.sqlite, a.swift_license, a.scl_license, a.sdk,
+                             set(a.manifest_projects.split()) if a.manifest_projects is not None else None)
     with open(os.path.join(out, "LICENSES.md"), "w") as f:
         f.write("# Licenses of the open SDK (%s)\n\n" % TITLE[a.variant])
         f.write("Every directory next to this file holds the full license text(s) taken from the source tag the SDK\n"

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""What the symbol scans (libsystem_syms.py, header_syms.py) share: the architectures,
-the clang command line prefix and the test of a declaration.
+"""What the symbol scans (libsystem_syms.py, header_syms.py) share: the clang command line
+prefix (the target of the scans) and the test of a declaration.
 
 Clang 17 and later define __ENVIRONMENT_OS_VERSION_MIN_REQUIRED__ for the
 target, which AvailabilityInternal.h (from Apple's open source release of
@@ -21,12 +21,28 @@ import shutil
 import subprocess
 import tempfile
 
-VERSION = "14.0"
-VALUE = "140000"  # the same, as the number clang gives the target
-if os.environ.get("OPEN_SDK_SCAN_VERSION"):  # a release before macOS 11: the release itself (make-open-sdk.sh)
-    VERSION = os.environ["OPEN_SDK_SCAN_VERSION"]
-    _maj, _min = VERSION.split(".")
-    VALUE = "%d%02d00" % (int(_maj), int(_min))
+
+def scan_target(release):
+    """The deployment target of the scans for the SDK of the macOS release RELEASE.  The target selects the
+    branches of headers that test it (__MAC_OS_X_VERSION_MIN_REQUIRED: dirent.h declares dirfd as a function
+    only from macOS 10.8 on, ncurses.h of macOS 15.5 and later chooses the names of its functions by the target).
+      - before macOS 11: the release itself;
+      - from macOS 11 on: 14.0, the target that the lists of the first releases of the generator (14.3 and later)
+        were made with.  The lists of 11.3 to 14.3 are the same with the release itself as the target (a
+        comparison of the SDKs made both ways); those of 15.5 and later are not (libcurses).
+    tests/sdk-check.py compiles the headers with the same target."""
+    return "14.0" if release_key(release) >= (11, 0) else release
+
+
+def min_required_value(version):
+    """__MAC_OS_X_VERSION_MIN_REQUIRED as clang defines it for the target VERSION (LLVM's
+    clang/lib/Basic/Targets/OSTargets.cpp, getDarwinDefines): 10.9 is 1090 (four digits before
+    macOS 10.10: major, minor and patch level 0-9), 10.10 and later 101000 (two digits each)."""
+    v = [int(x) for x in (version.split(".") + ["0", "0"])[:3]]
+    if v[:2] < [10, 10]:
+        return "%d%d%d" % (v[0], v[1], min(v[2], 9))
+    return "%d%02d%02d" % tuple(v)
+
 
 def float_h():
     """float.h of ISO C99/C11 5.2.4.2.2: every macro is clang's predefined __NAME__ of the type
@@ -82,8 +98,10 @@ def fallback_dir(clang, target):
     return _FALLBACK_DIR or None
 
 
-def target_args(clang, arch):
-    target = arch + "-apple-macosx" + VERSION
+def target_args(clang, arch, release):
+    """the arguments of clang for the scans of ARCH in the SDK of the macOS release RELEASE (scan_target)"""
+    version = scan_target(release)
+    target = arch + "-apple-macosx" + version
     r = subprocess.run([clang, "-target", target, "-dM", "-E", "-x", "c", "/dev/null"],
                        capture_output=True, text=True)
     if r.returncode != 0:
@@ -93,12 +111,8 @@ def target_args(clang, arch):
     if d:
         args += ["-isystem", d]
     if "__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__" not in r.stdout:
-        args.append("-D__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__=" + VALUE)
+        args.append("-D__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__=" + min_required_value(version))
     return args
-
-
-# the architectures of the symbol lists ("ARCH SYMBOL" lines)
-ARCHS = tuple(os.environ.get("OPEN_SDK_ARCHS", "x86_64 arm64").split())
 
 
 def release_key(version):

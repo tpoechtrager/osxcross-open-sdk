@@ -7,7 +7,10 @@ release (default: the default release of data/releases.txt) against the sources 
 its projects: SRC is the directory with the clones of that release (the src/ of the
 work directory of a build).  For every library it looks for the lines of the project
 that define install name and versions, with the values of the tables for the release
-filled in, and prints what it does not find.  A release with only the core SDK is
+filled in, and prints what it does not find.  Every value of the tables (install name, current and
+compatibility version) counts as checked only if a line that was found contains it (a check whose pattern
+has no placeholder for it does not check it); the values without such a line are listed as "not checked".
+A release with only the core SDK is
 checked for the libraries of the core SDK.  Maintenance tool, run it for a new macOS
 release; every difference must be understood (a release whose project sets other
 versions gets a line in data/library-versions.txt).
@@ -19,59 +22,87 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "helpers"))
-from data_files import library_values, read_manifest, read_releases  # noqa: E402
+from data_files import library_values, read_libraries, read_manifest, read_releases  # noqa: E402
 
 # name: [check, ...]; a check is a list of alternatives (file below SRC, regular expression that must match a
 # line), one of which must be found (the files of the projects differ between releases).  {current},
 # {compat} and {install} are the values of the release (as regular expressions that match them literally).
 CHECKS = {
-    "libSystem.B": [[("Libsystem/Libsystem.xcconfig", r"^INSTALL_PATH = (\$\(SDK_INSTALL_ROOT\))?/usr/lib")],
-                    [("Libsystem/Libsystem.xcconfig", r"^DYLIB_NAME_VERSION_SUFFIX = \.B"),
-                     ("Libsystem/Libsystem.xcodeproj/project.pbxproj", r'PRODUCT_NAME = "\$\(TARGET_NAME\)\.B";')]],
+    # (the projects of macOS 10.10 set INSTALL_PATH to $(INSTALL_PATH_ACTUAL))
+    "libSystem.B": [[("Libsystem/Libsystem.xcconfig", r"^INSTALL_PATH(_ACTUAL)? = (\$\(SDK_INSTALL_ROOT\))?{installdir}$")],
+                    [("Libsystem/Libsystem.xcconfig", r"^DYLIB_NAME_VERSION_SUFFIX = {ext}$"),
+                     ("Libsystem/Libsystem.xcodeproj/project.pbxproj", r'PRODUCT_NAME = "\$\(TARGET_NAME\){ext}";')]],
     # (the libresolv of macOS 10.9 to 10.11 has the settings in libresolv.xcodeproj, before 10.14 it links no .tbd)
-    "libresolv.9": [[("libresolv/xcodescripts/libresolv.xcconfig", r"^INSTALL_PATH = /usr/lib"),
-                     ("libresolv/libresolv.xcodeproj/project.pbxproj", r"INSTALL_PATH = /usr/lib;")],
-                    [("libresolv/xcodescripts/libresolv.xcconfig", r"^FRAMEWORK_VERSION = 9"),
-                     ("libresolv/libresolv.xcodeproj/project.pbxproj", r"path = libresolv\.9\.dylib;")],
-                    [("libresolv/xcodescripts/links.sh", r"ln -s libresolv\.9\.(tbd|dylib)")]],
+    "libresolv.9": [[("libresolv/xcodescripts/libresolv.xcconfig", r"^INSTALL_PATH(_ACTUAL)? = {installdir}$"),
+                     ("libresolv/libresolv.xcodeproj/project.pbxproj", r"INSTALL_PATH = {installdir};")],
+                    [("libresolv/xcodescripts/libresolv.xcconfig", r"^FRAMEWORK_VERSION = {ver}$"),
+                     ("libresolv/libresolv.xcodeproj/project.pbxproj", r"path = lib{product}\.dylib;")],
+                    [("libresolv/xcodescripts/links.sh", r"ln -s lib{product}\.(tbd|dylib)")]],
     "libiconv.2": [[("libiconv/libiconv.xcodeproj/project.pbxproj", r"DYLIB_CURRENT_VERSION = {current};")],
-                   [("libiconv/libiconv.xcodeproj/project.pbxproj", r"PRODUCT_NAME = iconv\.2;")]],
+                   [("libiconv/libiconv.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
+                   [("libiconv/xcodeconfig/lib.xcconfig", r"^INSTALL_PATH(_ACTUAL)? = {installdir}$"),
+                    ("libiconv/libiconv.xcodeproj/project.pbxproj", r"INSTALL_PATH = {installdir};")],
+                   [("libiconv/libiconv.xcodeproj/project.pbxproj", r"PRODUCT_NAME = {product};")]],
     "libc++.1": [[("llvm-project/libcxx/test/libcxx/vendor/apple/system-install-properties.sh.cpp", r"{install}")],
                  [("llvm-project/libcxx/test/libcxx/vendor/apple/system-install-properties.sh.cpp",
                    r"compatibility version {compat}")]],
-    "libc++abi": [[("llvm-project/libcxxabi/test/vendor/apple/system-install-properties.sh.cpp",
+    "libc++abi": [[("llvm-project/libcxxabi/test/vendor/apple/system-install-properties.sh.cpp", r"{install}")],
+                  [("llvm-project/libcxxabi/test/vendor/apple/system-install-properties.sh.cpp",
                     r"compatibility version {compat}")]],
-    "libz.1": [[("zlib/zlib.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}$")],
+    # (DYLIB_CURRENT_VERSION is $(RC_ProjectSourceVersion), the number of the tag that the build gets)
+    "libstdc++.6.0.9": [[("libstdcxx/libstdcxx.xcodeproj/project.pbxproj", r'LD_DYLIB_INSTALL_NAME = "{install}";')],
+                        [("libstdcxx/libstdcxx.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
+                        [("libstdcxx/libstdcxx.xcodeproj/project.pbxproj",
+                          r'DYLIB_CURRENT_VERSION = "\$\(RC_ProjectSourceVersion\)";')],
+                        [("libstdcxx/libstdcxx.xcodeproj/project.pbxproj", r'path = "libstdc\+\+\.6\.0\.9\.dylib";')]],
+    # (PRODUCT_NAME = z.$(DYLIB_COMPATIBILITY_VERSION): the name has the compatibility version)
+    "libz.1": [[("zlib/zlib.xcconfig", r"^INSTALL_PATH = {installdir}$")],
+               [("zlib/zlib.xcconfig", r"^PRODUCT_NAME = z\.\$\(DYLIB_COMPATIBILITY_VERSION\)$")],
+               [("zlib/zlib.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {ver}$")],
+               [("zlib/zlib.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}$")],
                [("zlib/zlib.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {compat}$")]],
-    "libbz2.1.0": [[("bzip2/xcodeconfig/libs.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}$")]],
-    "libexpat.1": [[("expat/expat.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
+    "libbz2.1.0": [[("bzip2/xcodeconfig/libs.xcconfig", r"^INSTALL_PATH = {installdir}$")],
+                   [("bzip2/xcodeconfig/libs.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}$")]],
+    "libexpat.1": [[("expat/expat.xcodeproj/project.pbxproj", r"INSTALL_PATH = {installdir};")],
+                   [("expat/expat.xcodeproj/project.pbxproj", r'PRODUCT_NAME = "?\$\(TARGET_NAME\){ext}"?;')],
+                   [("expat/expat.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
                    [("expat/expat.xcodeproj/project.pbxproj", r"DYLIB_CURRENT_VERSION = {current};")]],
     # (libffi-18.1 of macOS 10.14 sets no version: the current version is the tag, the compatibility
     # version the default 1)
     "libffi": [[("libffi/libffi.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};"),
                 ("libffi/libffi.xcodeproj/project.pbxproj", r"(?s)\A(?!.*DYLIB_COMPATIBILITY_VERSION)")],
-               [("libffi/libffi.xcodeproj/project.pbxproj", r"PRODUCT_NAME = ffi;")]],
+               [("libffi/libffi.xcodeproj/project.pbxproj", r"PRODUCT_NAME = {product};")],
+               [("libffi/libffi.xcodeproj/project.pbxproj", r"INSTALL_PATH = {installdir};")]],
     "libedit.3": [[("libedit/xcodescripts/libedit.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {compat}")],
                   [("libedit/xcodescripts/libedit.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}")],
-                  [("libedit/xcodescripts/libedit.xcconfig", r"^PRODUCT_NAME = edit\.3")]],
-    "libxml2.2": [[("libxml2/Configurations/libxml2.xcconfig", r"^PRODUCT_NAME = libxml2\.2")],
+                  [("libedit/xcodescripts/libedit.xcconfig", r"^PRODUCT_NAME = {product}$")],
+                  [("libedit/xcodescripts/libedit.xcconfig", r"^INSTALL_PATH = {installdir}$")]],
+    "libxml2.2": [[("libxml2/Configurations/libxml2.xcconfig", r"^PRODUCT_NAME = lib{product}")],
+                  [("libxml2/Configurations/libxml2.xcconfig", r"^INSTALL_PATH = {installdir}")],
                   [("libxml2/Configurations/libxml2.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {compat}")],
                   [("libxml2/Configurations/libxml2.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}")]],
-    "libobjc.A": [[("objc4/objc.xcodeproj/project.pbxproj", r"DYLIB_CURRENT_VERSION = {current};")],
-                  [("objc4/objc.xcodeproj/project.pbxproj", r"PRODUCT_NAME = objc\.A;")]],
-    "libutil": [[("libutil/libutil.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
+    "libobjc.A": [[("objc4/objc.xcodeproj/project.pbxproj", r'INSTALL_PATH = "?(\$\(SYSTEM_PREFIX\))?{installdir}"?;')],
+                  [("objc4/objc.xcodeproj/project.pbxproj", r"DYLIB_CURRENT_VERSION = {current};")],
+                  [("objc4/objc.xcodeproj/project.pbxproj", r"PRODUCT_NAME = {product};")]],
+    "libutil": [[("libutil/libutil.xcodeproj/project.pbxproj", r"INSTALL_PATH = {installdir};")],
+                [("libutil/libutil.xcodeproj/project.pbxproj", r"path = lib{product}\.dylib;")],
+                [("libutil/libutil.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
                 [("libutil/libutil.xcodeproj/project.pbxproj", r"DYLIB_CURRENT_VERSION = {current};")]],
     "libpcap.A": [[("libpcap/Makefile",
                     r"-compatibility_version {compat} -current_version {current} .*-install_name {install}")]],
     "libarchive.2": [[("libarchive/xcodeconfig/libs.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {compat}")],
                      [("libarchive/xcodeconfig/libs.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}")],
-                     [("libarchive/libarchive.xcodeproj/project.pbxproj", r"path = libarchive\.2\.dylib;")]],
+                     [("libarchive/libarchive.xcodeproj/project.pbxproj", r"path = lib{product}\.dylib;")],
+                     [("libarchive/xcodeconfig/libs.xcconfig", r"^INSTALL_PATH = {installdir}$")]],
     "libpam.2": [[("OpenPAM/openpam.xcodeproj/project.pbxproj", r"DYLIB_COMPATIBILITY_VERSION = {compat};")],
-                 [("OpenPAM/openpam.xcodeproj/project.pbxproj", r"PRODUCT_NAME = pam\.2;")]],
-    "libxslt.1": [[("libxslt/Configurations/libxslt.xcconfig", r"^PRODUCT_NAME = libxslt\.1")],
+                 [("OpenPAM/openpam.xcodeproj/project.pbxproj", r"PRODUCT_NAME = {product};")],
+                 [("OpenPAM/openpam.xcodeproj/project.pbxproj", r"INSTALL_PATH = {installdir};")]],
+    "libxslt.1": [[("libxslt/Configurations/libxslt.xcconfig", r"^PRODUCT_NAME = lib{product}")],
+                  [("libxslt/Configurations/libxslt.xcconfig", r"^INSTALL_PATH = {installdir}")],
                   [("libxslt/Configurations/libxslt.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {compat}")],
                   [("libxslt/Configurations/libxslt.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}")]],
-    "libexslt.0": [[("libxslt/Configurations/libexslt.xcconfig", r"^PRODUCT_NAME = libexslt\.0")],
+    "libexslt.0": [[("libxslt/Configurations/libexslt.xcconfig", r"^PRODUCT_NAME = lib{product}")],
+                   [("libxslt/Configurations/libexslt.xcconfig", r"^INSTALL_PATH = {installdir}")],
                    [("libxslt/Configurations/libexslt.xcconfig", r"^DYLIB_COMPATIBILITY_VERSION = {compat}")],
                    [("libxslt/Configurations/libexslt.xcconfig", r"^DYLIB_CURRENT_VERSION = {current}")]],
     "libcurl.4": [[("curl/xcconfigs/libcurl-version.xcconfig", r"^CURL_LIBRARY_VERSION = 4")],
@@ -100,13 +131,17 @@ CHECKS = {
     # (the dyld of each release names the install name in another file)
     "Foundation": [[("dyld/cache_builder/NewSharedCacheBuilder.cpp", r"{install}"),
                     ("dyld/dyld3/shared-cache/update_dyld_shared_cache.cpp", r"{install}"),
-                    ("dyld/dyld3/APIs.cpp", r"{install}")]],
+                    ("dyld/dyld3/APIs.cpp", r"{install}"),
+                    ("dyld/dyld3/shared-cache/SharedCacheBuilder.cpp", r"{install}"),
+                    ("dyld/cache-builder/SharedCacheBuilder.cpp", r"{install}")]],
     "CoreServices": [[("CF/CFUtilities.c", r"/System/Library/Frameworks/CoreServices\.framework/Versions/A/Frameworks/")],
                      [("Security/OSX/libsecurity_translocate/lib/SecTranslocateLSNotification.cpp",
                        r"/System/Library/Frameworks/CoreServices\.framework/Versions/A/Frameworks/")]],
 }
 # the libraries of the core SDK (--core): the others are checked only for a release with a full SDK
-CORE = {"libSystem.B", "libresolv.9", "libiconv.2", "libc++.1", "libc++abi"}
+CORE = {"libSystem.B", "libresolv.9", "libiconv.2", "libc++.1", "libc++abi", "libstdc++.6.0.9"}
+# the libraries that only the releases whose manifest has the project have (libstdc++: macOS 10.9 to 10.13)
+PROJECT_OF = {"libstdc++.6.0.9": "libstdcxx"}
 
 
 def tag_number(tag):
@@ -128,8 +163,28 @@ def tag_numbers(release):
     return {r[0]: tag_number(r[1][len(r[0]) + 1:]) for r in rows if r[1].startswith(r[0] + "-")}
 
 
-def check(src, release):
-    """The differences (lines of text) between the tables and the sources SRC of RELEASE."""
+# what a placeholder of a pattern checks: the install name needs a "dir" and a "name" placeholder (or {install})
+USES = {"{install}": ("install",), "{installdir}": ("dir",), "{product}": ("name",), "{ext}": ("name",),
+        "{ver}": ("name",), "{current}": ("current",), "{compat}": ("compat",)}
+
+
+def placeholders(rx):
+    return [k for k in USES if k in rx]
+
+
+def name_parts(install):
+    """(directory, product, ext, ver) of an install name like /usr/lib/libz.1.dylib"""
+    d, base = os.path.split(install)
+    prod = base[3:] if base.startswith("lib") else base
+    if prod.endswith(".dylib"):
+        prod = prod[:-6]
+    ext = prod[prod.index("."):] if "." in prod else ""
+    return d, prod, ext, ext[1:]
+
+
+def check(src, release, notes=None):
+    """The differences (lines of text) between the tables and the sources SRC of RELEASE.  Into the list NOTES
+    go the values that no check compares ("library: what")."""
     data = os.path.join(ROOT, "data")
     rels = {r[0]: r for r in read_releases(os.path.join(data, "releases.txt"))}
     if release not in rels:
@@ -140,15 +195,21 @@ def check(src, release):
     for name, checks in sorted(CHECKS.items()):
         if not full and name not in CORE:
             continue
+        if name in PROJECT_OF and PROJECT_OF[name] not in tags:
+            continue
         install, current, compat = library_values(data, name, release)
         if current.startswith("tag:"):
             current = tags.get(current[4:], current)
-        vals = {"install": re.escape(install), "current": re.escape(current), "compat": re.escape(compat)}
+        d, prod, ext, ver = name_parts(install)
+        vals = {"install": install, "current": current, "compat": compat, "installdir": d, "product": prod,
+                "ext": ext, "ver": ver}
+        done = set()
         for alts in checks:
             found, why = False, []
-            for rel, rx in alts:
-                rx = rx.replace("{install}", vals["install"]).replace("{current}", vals["current"]) \
-                    .replace("{compat}", vals["compat"])
+            for rel, rx0 in alts:
+                rx = rx0
+                for k, v in vals.items():
+                    rx = rx.replace("{%s}" % k, re.escape(v))
                 try:
                     with open(os.path.join(src, rel), errors="replace") as f:
                         text = f.read()
@@ -157,10 +218,23 @@ def check(src, release):
                     continue
                 if re.search(rx, text, re.M):
                     found = True
+                    for k in placeholders(rx0):
+                        done.update(USES[k])
                     break
                 why.append("no line /%s/ in %s" % (rx, rel))
             if not found:
                 res.append("%s: %s" % (name, "; or ".join(why)))
+        if notes is not None:
+            if not ({"install"} <= done or {"dir", "name"} <= done):
+                notes.append("%s: install name %s" % (name, install))
+            if "current" not in done:
+                notes.append("%s: current version %s" % (name, current))
+            if "compat" not in done:
+                notes.append("%s: compatibility version %s" % (name, compat))
+    if notes is not None:
+        for name in sorted(read_libraries(os.path.join(data, "libraries.txt"))):
+            if name not in CHECKS and (full or name in CORE) and not (name in PROJECT_OF and PROJECT_OF[name] not in tags):
+                notes.append("%s: no check (install name, current and compatibility version)" % name)
     return res
 
 
@@ -170,10 +244,13 @@ def main(argv):
     p.add_argument("--macos", help="the release (default: the default release of data/releases.txt)")
     a = p.parse_args(argv[1:])
     release = a.macos or next(r[0] for r in read_releases(os.path.join(ROOT, "data", "releases.txt")) if r[6])
-    res = check(a.src, release)
+    notes = []
+    res = check(a.src, release, notes)
     for line in res:
         print(line)
-    print("macOS %s: %d differences" % (release, len(res)))
+    for line in notes:
+        print("not checked: " + line)
+    print("macOS %s: %d differences, %d values not checked" % (release, len(res), len(notes)))
     return 1 if res else 0
 
 

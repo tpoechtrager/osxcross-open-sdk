@@ -3,6 +3,7 @@
 """Build the startup objects of Apple's Csu project (crt1.10.6.o, ...) for usr/lib of the SDK.
 
 usage: write_csu_objects.py --min-target VERSION --needed
+       write_csu_objects.py --remove OUTDIR --min-target VERSION
        write_csu_objects.py CSU OUTDIR --min-target VERSION --archs "i386 x86_64"
                             --clang CLANG --sysroot DIR
 
@@ -24,6 +25,8 @@ of the rules): one object per source file, for the architectures i386 and x86_64
 arm64 start at macOS 11.0), put together to one object, and a fat file for more than one
 architecture.  Csu links the objects with "clang -r", which needs ld64: here the assembler text of
 the sources is joined and assembled instead, so that clang is the only tool.
+--remove deletes the objects of OUTDIR that --min-target does not need (a rerun of the step with a higher
+minimum must not leave the old ones).
 --needed only answers whether --min-target needs any object (exit status 0), and prints nothing.
 """
 import argparse
@@ -82,6 +85,18 @@ def needed(min_target):
     """The objects that a deployment target from min_target needs, in the order of NEEDS"""
     m = version(min_target)
     return [name for name, lt in NEEDS if m < lt]
+
+
+def remove_unneeded(outdir, min_target):
+    """Delete the startup objects in OUTDIR that min_target does not need; the names that were deleted"""
+    keep = set(needed(min_target))
+    gone = []
+    for name, _ in NEEDS:
+        p = os.path.join(outdir, name)
+        if name not in keep and os.path.lexists(p):
+            os.remove(p)
+            gone.append(name)
+    return gone
 
 
 def run(cmd):
@@ -150,12 +165,17 @@ def main(argv):
     ap.add_argument("csu", nargs="?", help="the clone of Csu")
     ap.add_argument("outdir", nargs="?", help="usr/lib of the SDK")
     ap.add_argument("--min-target", required=True)
+    ap.add_argument("--remove", metavar="OUTDIR", help="delete the objects that --min-target does not need")
     ap.add_argument("--needed", action="store_true", help="exit status 0 if --min-target needs any object")
     ap.add_argument("--archs", default="", help="the architectures of the SDK, separated by spaces")
     ap.add_argument("--clang")
     ap.add_argument("--sysroot", help="the stage of the SDK (has usr/include/Availability.h)")
     a = ap.parse_args(argv[1:])
     objs = needed(a.min_target)
+    if a.remove:
+        for name in remove_unneeded(a.remove, a.min_target):
+            print("removed %s" % name)
+        return 0
     if a.needed:
         return 0 if objs else 1
     if not (a.csu and a.outdir and a.clang and a.sysroot):

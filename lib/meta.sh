@@ -6,6 +6,18 @@
 # ---------------------------------------------------------------------------
 # Metadata and licenses (the tarball: lib/tarball.sh)
 # ---------------------------------------------------------------------------
+# meta_version_map V IOSV: the "VersionMap" of SDKSettings.json for macOS V (10.15 or later), whose iOS version is
+# IOSV.  Every key appears once: the JSON reader of clang keeps the last value of a repeated key.  10.15, the first
+# release with Mac Catalyst, is 13.1 (clang's minimum, docs/SOURCES.md), whatever the iOS version of the release is.
+meta_version_map() {
+  local V=$1 IOSV=$2 a='"10.15": "13.1"' b='"13.1": "10.15"'
+  if [ "$V" != 10.15 ]; then
+    a="$a, \"$V\": \"$IOSV\""
+    b="$b, \"$IOSV\": \"$V\""
+  fi
+  printf '  "VersionMap": {\n    "macOS_iOSMac": {%s},\n    "iOSMac_macOS": {%s}\n  },' "$a" "$b"
+}
+
 step_meta() {
   log "Meta"
   local V=$SDK_VERSION M=$STAGE
@@ -63,11 +75,7 @@ EOF
   local IOSV VERSION_MAP=
   if ! version_lt "$V" 10.15; then
     IOSV=$(python3 -I "$HELPERS/avail_dsl.py" --ios-version "$STAGE/avail-src/availability.dsl" "$V")
-    VERSION_MAP='  "VersionMap": {
-    "macOS_iOSMac": {"10.15": "13.1", "'$V'": "'$IOSV'"},
-    "iOSMac_macOS": {"13.1": "10.15", "'$IOSV'": "'$V'"}
-  },
-'
+    VERSION_MAP=$(meta_version_map "$V" "$IOSV")$'\n'
   fi
   local ARCHS_JSON='"arm64", "arm64e", "x86_64", "x86_64h"'
   case " $TBD_ARCHS " in
@@ -103,6 +111,7 @@ EOF
   quiet python3 -I "$HELPERS/write_licenses.py" "$SRC" "$M/usr/share/licenses/open-sdk" "$lic_variant" \
     "$DATA/licenses/0BSD.txt" --apache-license "$DATA/licenses/Apache-2.0.txt" --scl-license "$DATA/licenses/swift-corelibs-foundation-LICENSE.txt" --sqlite "$(sqlite_dir)" \
     --own-files "$DATA/own-files.txt" --own-headers "$DATA/headers" --sdk "$M" \
+    --manifest-projects "$(echo "$PROJECTS" | awk '{ print $1 }' | tr '\n' ' ')" \
     ${swl:+--swift-license "$swl"} --projects-out "$STAGE_WORK/projects.tsv"   # (it prints a count)
   local sq=
   [ "$VARIANT" = core ] || sq="sqlite_url=$SQLITE_URL sqlite_sha256=$SQLITE_SHA256"

@@ -79,7 +79,7 @@ Pages of Apple's online documentation that were read for this project may be cac
 | `docs/` | `SOURCES.md` (the public source of every value: headers, symbols, install names, versions, `SDKSettings.json` keys), `FEATURES.md` (what works, what does not, known limits), `BUILDING.md` (dependencies, options, tests), `TESTED.md`, `LIBCXX.md`, `DETAILS.md`. |
 | `data/` | The releases (`releases.txt`), own files (`own-files.txt`; the copied ones in `headers/`, by their path in the SDK, 0BSD), symbol lists with their sources (`symbols/`), install names and versions (`libraries.txt`), `libcxx-versions.txt`, `availability-extra.dsl`, `CFCompat.h.in`, license texts (`licenses/`). |
 | `extras/` | Optional tools, e.g. `build-libcxx-static.sh`. |
-| `tests/` | Unit tests (`unit/`), the lint script (`lint.sh`), the header check (`sdk-check.sh` with `sdk-check.py`; its allow list is `tests/data/header-allow.txt`), the test programs (`programs/`, `run.sh`) and the open source projects of `docs/TESTED.md` (`projects.sh`). |
+| `tests/` | Unit tests (`unit/`), the lint script (`lint.sh`), the header check (`sdk-check.sh` with `sdk-check.py`; its allow lists are `tests/data/header-allow.txt` for every release and `header-allow-<release>.txt` for one release), the test programs (`programs/`, `run.sh`) and the open source projects of `docs/TESTED.md` (`projects.sh`). |
 | `.github/workflows/` | `ci.yml` (tests, all releases, an OSXCross build) and `release.yml` (tarballs of a tag). |
 
 ## Conventions
@@ -95,8 +95,8 @@ Pages of Apple's online documentation that were read for this project may be cac
   (`OpenSDK.json` names the generator commit, so compare without it or
   build both from a clean tree).
 - The generator builds with Clang 11 or newer (the result is the same with every
-  version); the full SDK is made for macOS 10.14 and later, the core SDK (`--core`)
-  for 10.9 and later.
+  version); the SDKs with i386 (macOS 10.9 to 10.13) need Clang 13 or newer and `llvm-nm`.
+  The full SDK is made for macOS 10.14 and later, the core SDK (`--core`) for 10.9 and later.
 - Builds run with a clean environment (`env -i`), one at a time, in a work
   directory of their own (`--work-dir`, `--output-dir`).
 - Licenses: the generator is GPL-2.0-only (`LICENSE`); files

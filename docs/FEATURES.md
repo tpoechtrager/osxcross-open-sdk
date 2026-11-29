@@ -1,6 +1,7 @@
 # What the Open SDK can do
 
-What works with the full Open SDK, what does not, and its known limits. Back to the [README](../README.md).
+What works with the Open SDK (the full SDK, where an item does not say otherwise), what does not, and its known limits.
+Back to the [README](../README.md).
 
 - [What works](#what-works)
 - [What does not work](#what-does-not-work)
@@ -10,7 +11,7 @@ What works with the full Open SDK, what does not, and its known limits. Back to 
 
 - **Languages:** C, C++, Objective-C and Swift (without Foundation).
 - **GCC:** OSXCross `build_gcc.sh` builds GCC with its own libstdc++, for C, C++ and Fortran.
-- The SDKs of macOS 10.9 to 10.13 also build 32-bit (i386) programs and have libstdc++ of GCC 4.2.1
+- The core SDKs of macOS 10.9 to 10.13 also build 32-bit (i386) programs and have libstdc++ of GCC 4.2.1
   (`-stdlib=libstdc++`), as Apple's SDKs of that time.
 - Programs for older macOS releases, as with Apple's SDKs: down to 10.6 with the Open SDKs of macOS 10.9 to 10.15,  
   10.9 with those of 11.3 and 12.3, 10.13 with those of 13.3 to 15.5, and 11.0 with those of 26.0 and 26.5 (arm64: 11.0).
@@ -38,7 +39,9 @@ What works with the full Open SDK, what does not, and its known limits. Back to 
   The OpenGL part is made from the Khronos Registry's `gl.xml`; the CGL part from open projects that declare it.  
   A program makes a CGL context without a window, draws into a framebuffer object and reads the pixels back  
   (see [DETAILS.md](DETAILS.md#openglframework) and [TESTED.md](TESTED.md)).
-- The sanitizer runtimes of compiler-rt build against the full SDK: `asan`, `ubsan`, `lsan`, `tsan`, `rtsan`, `tysan`.
+- The sanitizer runtimes of compiler-rt build against the full SDK of macOS 26.5: `asan`, `ubsan`, `lsan`, `tsan`, `rtsan`, `tysan`.
+  The SDKs of macOS 11.3 to 26.0 have the same private functions that they call, except `_dyld_get_dyld_header`,
+  which the runtimes import weakly.
 
 **Tested projects.** Open source projects built with the full Open SDK of macOS 26.5 for x86_64 and arm64 include  
 `zlib`, `curl`, `git`, `cmake`, `sqlite`, `bash`, `coreutils`, `fmt`, `redis`, `LLVM/Clang` and `cctools-port`.  
@@ -69,10 +72,11 @@ Each of these SDKs is made from Apple's open source code of the last update of i
 - **libc++ is newer than the one on these Macs** (LLVM 16). The compiler stops you from using what the Mac's libc++
   lacks, for example `<filesystem>`, which needs macOS 10.15. For 10.9 to 10.11 and 10.15 there is no public list of what
   their libc++ had: there, a program can still link a newer function and then stop at start ([SOURCES.md](SOURCES.md#symbols-of-libc-and-libcabi)).
-- **What does not link:** `os_log`, the sanitizers (`-fsanitize=address`, ...) and a few rare functions, because the
-  open sources of these releases do not show them. The same holds for programs built with `__DARWIN_NON_CANCELABLE=1`.
+- **What does not link:** the sanitizers (`-fsanitize=address`, ...) and a few rare functions, because the
+  open sources of these releases do not show them. In macOS 10.9 to 10.13 there is no `os/log.h`
+  (the open sources of these releases do not show the functions that `os_log` calls; 10.14 and 10.15 have it).
 - **Some parts are newer than the release:** where Apple published no code of the release, the next published version is
-  used (libplatform, libmalloc, libpthread, Libm, AvailabilityVersions, bootstrap_cmds; [SOURCES.md](SOURCES.md#manifests)).
+  used (libplatform, libmalloc, libpthread, Libm, AvailabilityVersions; [SOURCES.md](SOURCES.md#manifests)).
   You only notice it if you use a function that came later: it links, but the old Mac does not have it.
 
 ### macOS 10.14 and 10.15 (full)
@@ -80,17 +84,20 @@ Each of these SDKs is made from Apple's open source code of the last update of i
 In addition to the limits of the core SDKs (above):
 
 - **Some parts are the same as in the newer releases**, because Apple published nothing older:
-  CoreFoundation (see [All releases](#all-releases)), the USB and serial headers of IOKit, launchd.
+  CoreFoundation (see [All releases](#all-releases)), the USB headers of IOKit, launchd, and the serial headers of IOKit in 10.15.
   So a header can show a function that only a later macOS has. You cannot use it: the compiler warns that it is
-  newer than the release, and the program does not link.
+  newer than the release, and the program usually does not link (launchd and the USB headers have declarations
+  without availability attributes).
 - **libpcap of 10.14** is that of macOS 10.12: Apple did not publish the one of 10.14.
 
-### macOS 11.3 to 13.3 (full)
+### macOS 11.3 to 13.3
 
-- **Some parts are newer than the release**, because Apple did not publish them for it: CoreFoundation, the USB and
-  serial headers of IOKit, launchd, and libpcap of 11.3. So a header can show a function that only a later macOS
+- **Some parts are newer than the release**, because Apple did not publish them for it: Libm, the `mach-o` headers of
+  cctools, objc4 of 11.3 and libunwind of 12.3 and 13.3 (also in the core SDKs), and in the full SDKs CoreFoundation,
+  the USB and serial headers of IOKit, launchd and libpcap of 11.3. So a header can show a function that only a later macOS
   has (for example the functions of libpcap 1.10 in 11.3). You cannot use it: the compiler warns that it is newer
-  than the release, and the program does not link.
+  than the release, and the program usually does not link (launchd and the USB headers have declarations
+  without availability attributes).
 - **`dns_sd.h` of 13.3** is that of macOS 13.2: Apple's code of 13.3 has none.
 - Headers that Apple's code of these releases does not have are missing (for example `IOKit/IOMapTypes.h` in 11.3).
 
@@ -107,3 +114,5 @@ In addition to the limits of the core SDKs (above):
   `liblzma`, Foundation, AppKit, Metal, ...), its stub has the lowest compatibility version. This only matters for
   tools that check those numbers.
 - **arm64e and x86_64h** use the symbols of arm64 and x86_64.
+- **`__DARWIN_NON_CANCELABLE=1`:** a program built with it does not link if it calls a function that Libc builds
+  in a non-cancelable variant of its own (`usleep`, `waitpid`, ...): the open sources do not show these names.

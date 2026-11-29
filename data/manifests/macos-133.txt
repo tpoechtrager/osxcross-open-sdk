@@ -1,7 +1,7 @@
 # osxcross-open-sdk: pinned sources for macOS 13.3
 # release: tag from release.json of distribution-macOS macos-133; devtools: from the archived page - of
 # opensource.apple.com (cctools, developer_cmds); page: from the archived page(s) -; fixed: in none of them,
-# the last published tag (the tag of the macOS 11.3 manifest); earlier: release.json of the earlier point release(s) -.
+# the tag of the base manifest macos-143.txt; earlier: release.json of the earlier releases -.
 # pinned: chosen instead of the tag of release.json (docs/SOURCES.md says why).
 # <project> <tag> <commit> <origin>
 AvailabilityVersions AvailabilityVersions-138.7 e106352b737e65fe0c9f73b958716183aeac2dfe fixed

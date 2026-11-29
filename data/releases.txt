@@ -13,8 +13,9 @@
 #                        supported, sources below; the arm64 Macs start at 11.0 (Clang raises
 #                        an arm64 target to it)
 #   archs                the architectures of the SDK, comma-separated: i386,x86_64 for
-#                        macOS 10.9 to 10.13 (10.13 is the last release with an i386 SDK),
-#                        x86_64,arm64 from 11.0
+#                        macOS 10.9 to 10.13 (a choice: the releases before the SDK of Xcode 10,
+#                        which dropped building 32-bit macOS apps, Wikipedia "Xcode"),
+#                        x86_64 for 10.14 and 10.15, x86_64,arm64 from 11.0
 #   default              the release that make-open-sdk.sh builds without --macos
 #
 # ProductBuildVersion: the public build of the release, from AppleDB

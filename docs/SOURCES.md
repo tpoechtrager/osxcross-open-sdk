@@ -87,9 +87,11 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 Every `.tbd` gives the install name of its library (the path at which a program looks for it at run time,  
 `/usr/lib/libSystem.B.dylib`, for example) and its current and compatibility version.  
 `data/libraries.txt` has one line per library with these values and, in its last column, the file that states them.  
-An older release whose project sets other versions has a line in `data/library-versions.txt` with them and their file:  
-`libz.1` is 1.2.11 in the `zlib/zlib.xcconfig` of macOS 10.14 and 10.15 (`zlib-70.200.4`, `zlib-76`),  
-`libbz2.1.0` 1.0.5 in their `bzip2/xcodeconfig/libs.xcconfig` (`bzip2-38.200.3`, `bzip2-44`).
+An older release whose project sets other versions has a line in `data/library-versions.txt` with them and their file:
+- `libz.1` is 1.2.11 in the `zlib/zlib.xcconfig` of macOS 10.14 to 13.3  
+  (`zlib-76` of 10.14 and 11.3, `zlib-70.200.4` of 10.15, `zlib-77` of 12.3, `zlib-83` of 13.3).
+- `libbz2.1.0` is 1.0.5 in the `bzip2/xcodeconfig/libs.xcconfig` of macOS 10.14 to 11.3  
+  (`bzip2-44` of 10.14 and 11.3, `bzip2-38.200.3` of 10.15).
 
 **Sources** (one per library, named in its line; for every release the file of the tag of its manifest):
 
@@ -108,7 +110,7 @@ An older release whose project sets other versions has a line in `data/library-v
 - libffi of macOS 10.14 ([libffi-18.1](https://github.com/apple-oss-distributions/libffi/tree/libffi-18.1)) sets no version in `libffi.xcodeproj`:  
   the current version is its tag, as for libresolv, and the compatibility version the default 1.
 
-**Checks:** `tools/check_libraries.py --macos RELEASE SRC` checks both tables against the clones of a release.
+**Checks:** `tools/check_libraries.py --macos RELEASE SRC` checks both tables against the clones of a release: every install name and version that a project file of the clones gives. It lists the values it cannot check there (the frameworks, the current versions of the form `tag:`) as "not checked".
 
 ---
 
@@ -128,7 +130,8 @@ An older release whose project sets other versions has a line in `data/library-v
 - [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): [`libsyscall`](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6/libsyscall) ([`syscall.map`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/Platforms/syscall.map), [`create-syscalls.pl`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/xcodescripts/create-syscalls.pl)), [`osfmk/mach`](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6/osfmk/mach), [`libkern/os`](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6/libkern/os), [`libkern/libkern/OSAtomic.h`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libkern/libkern/OSAtomic.h)
 - apple-oss [CommonCrypto](https://github.com/apple-oss-distributions/CommonCrypto/tree/CommonCrypto-600035), [launchd](https://github.com/apple-oss-distributions/launchd/tree/launchd-842.92.1): public headers, [`exports.exp-in`](https://github.com/apple-oss-distributions/CommonCrypto/blob/CommonCrypto-600035/exports.exp-in), [`liblaunch/*.c`](https://github.com/apple-oss-distributions/launchd/tree/launchd-842.92.1/liblaunch), [`liblaunch/bootstrap_priv.h`](https://github.com/apple-oss-distributions/launchd/blob/launchd-842.92.1/liblaunch/bootstrap_priv.h)
 - [Libsystem](https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1356): [`requiredlibs`](https://github.com/apple-oss-distributions/Libsystem/blob/Libsystem-1356/requiredlibs), source code
-- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`llvm/include/llvm/IR/RuntimeLibcalls.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/include/llvm/IR/RuntimeLibcalls.td)
+- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`llvm/include/llvm/IR/RuntimeLibcalls.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/include/llvm/IR/RuntimeLibcalls.td), [`llvm/include/llvm/IR/RuntimeLibcalls.h`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/include/llvm/IR/RuntimeLibcalls.h), [`llvm/lib/Analysis/TargetLibraryInfo.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/lib/Analysis/TargetLibraryInfo.cpp)
+- [Swift](https://github.com/swiftlang/swift/tree/swift-5.2.5-RELEASE) 5.2.5: [`stdlib/public/Darwin/os/os.m`](https://github.com/swiftlang/swift/blob/swift-5.2.5-RELEASE/stdlib/public/Darwin/os/os.m)
 
 **Details:**
 
@@ -163,12 +166,20 @@ Then names are added that the headers do not give:
   with `$UNIX2003`: `_opendir$UNIX2003`; `sys/cdefs.h` of xnu defines the macro) and the legacy mode.  
   The names with `$NOCANCEL$UNIX2003` of functions that Libc builds in a variant of their own (`_usleep`, `_waitpid`, ...)  
   are not in the list, as the `$NOCANCEL` names of those functions are missing for every architecture.
+- On i386 and x86_64 also `_i386_get_ldt` and `_i386_set_ldt` of `<i386/user_ldt.h>`: the i386 and the x86_64 part of xnu's  
+  `libsyscall/custom/custom.s` define them as globals (`.globl _i386_get_ldt`); the scan of the headers skips the directory `i386`.
 - Single names added or taken out by hand, each with the file that defines it (`data/symbols/libsystem-extra.txt`,  
-  `libsystem-exclude.txt`; the libcalls `__exp10` and `__sincos_stret` with LLVM's `RuntimeLibcalls.td`).  
+  `libsystem-exclude.txt`).
+  - The libcalls, the functions that the compiler calls instead of `exp10`, `pow(10, x)`, and `sin` and `cos` of the same value:  
+    `__exp10` and `__exp10f` (every architecture) and `__sincos_stret` and `__sincosf_stret` (64-bit architectures).  
+    LLVM's `RuntimeLibcalls.td` (`DarwinExp10`, `DarwinSinCosStret`), `RuntimeLibcalls.h` (`darwinHasSinCosStret`: macOS 10.9 and  
+    later, not i386) and `TargetLibraryInfo.cpp` (`exp10` is `__exp10` on macOS 10.9 and later) name them for macOS 10.9 and later.
+  - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).  
   The files that the list names are those of macOS 11 and later, so a release before it (macOS 10.9 to 10.15) gets a name of  
-  `libsystem-extra.txt` only if a source of that release (a project of its manifest) mentions it; the list names the releases  
-  whose sources do not (the third column): `__exp10`, `__availability_version_check`, `___chkstk_darwin`, the `__os_log_impl`  
-  and `_bootstrap_*` names are not in any of them, `__os_log_default` and `_os_log_create` not in those of 10.9 to 10.11.
+  `libsystem-extra.txt` only if a source of that release (a project of its manifest) mentions it, or another source says that  
+  it is there; the list names the releases whose sources do not (the third column): `__availability_version_check`,  
+  `___chkstk_darwin` and the `_bootstrap_*` names are not in any of them, `__os_log_default` and `_os_log_create` not in those  
+  of 10.9 to 10.11, `__os_log_impl` and `_os_log_type_enabled` not in those of 10.9 to 10.13.
 
 More symbols, each in a section of its own:
 - The builtins of compiler-rt: [below](#compiler-rt-builtins-in-libsystembtbd).
@@ -287,9 +298,11 @@ Each symbol is declared in a private header of its project and defined in its so
   and `private/layout_private.h` (`dispatch_queue_offsets`)
 - libplatform `private/os/lock_private.h` (`os_unfair_lock_lock_with_options`, `os_lock_lock`, `os_lock_unlock`, `os_lock_trylock`)
 
-**Checks:** `helpers/spi_syms.py` checks this for each release: the header must declare the name and a source file  
-of the project (not a test) must name it. `_dyld_get_dyld_header` is only in the sources of macOS 26.5,  
-so the other releases do not get it (compiler-rt imports it weakly).
+The list names the first release of each symbol: the first release whose header (the tag of its manifest) declares it.  
+`_dyld_get_dyld_header` is only in the sources of macOS 26.5, so the other releases do not get it (compiler-rt imports it weakly).
+
+**Checks:** `helpers/spi_syms.py` checks this for each release: from the first release on, the header must declare the name  
+and a source file of the project (not a test) must name it; the header of an earlier release must not declare it.
 
 ---
 
@@ -484,7 +497,8 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
 - macOS 10.12, 10.13 and 10.14: the libc++ of those releases is of the time of LLVM 4.0, so the stub has only the names that
   [`libcxx/lib/abi/x86_64-apple-darwin16.0.0.abilist`](https://github.com/llvm/llvm-project/blob/llvmorg-4.0.0/libcxx/lib/abi/x86_64-apple-darwin16.0.0.abilist)
   of `llvmorg-4.0.0` lists as defined (`data/symbols/libcxx-abi-4.0.0.txt`, `data/libcxx-abi.txt`; `llvmorg-5.0.0` has the same names). It is LLVM's own ABI list, not Apple's:
-  a filter for the names of the LLVM 16.0.6 list, not a source of names. LLVM has no such list before 4.0.0 (macOS 10.9 to 10.11) and none was
+  a filter for the names of the LLVM 16.0.6 list, not a source of names. For macOS 10.9 to 10.11 LLVM has no list of their time (the oldest,  
+  `libcxx/lib/abi/3.9/x86_64-apple-darwin16.abilist` of `llvmorg-4.0.0`, is of 2016, the time of 10.12) and none was  
   checked for macOS 10.15, so those stubs keep the names of 16.0.6. No public source says which LLVM release Apple's libc++ was made from:
   Apple's release pages list no libc++, and the mapping of Apple's clang to LLVM is not public after Xcode 6.
 - i386 (macOS 10.9 to 10.13): LLVM has `*.abilist` files for x86_64 and arm64 Apple targets, none for i386.  `helpers/cxx_i386_syms.py` derives the list:
@@ -498,6 +512,11 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
 - The ten typed `operator new`/`operator delete` (with `std::__type_descriptor_t`): `shims.cpp`  
   (LLVM 19 and later; the file does not exist in LLVM 18 and earlier).  
   The libc++ headers do not declare them; they are in `libc++abi.tbd` and re-exported by `libc++.tbd`.
+
+**Chosen by the generator:**
+
+- the libc++ of macOS 10.12 to 10.14 is of the time of LLVM 4.0, so its stub has only the names of the list of `llvmorg-4.0.0`;
+- the list of `x86_64-apple-darwin16` (macOS 10.12) is used for 10.14 too.
 
 ---
 
@@ -529,7 +548,8 @@ use it with `-stdlib=libstdc++` (OSXCross takes it for deployment targets before
   the Open SDK takes the lines without comments, sorted and unique (3267 names for each of x86_64 and i386).
 - The install name `/usr/lib/libstdc++.6.dylib`, the compatibility version 7 and the product `libstdc++.6.0.9.dylib` are those of the Xcode project;
   its current version is `RC_ProjectSourceVersion`, the number of the tag (`60` or `104.1`).
-- macOS 10.14 and 10.15 have no libstdc++ in the Open SDK: no source says that their SDKs had it.
+- Chosen by the generator: macOS 10.14 and 10.15 have no libstdc++ in the Open SDK, though `release.json` of `macos-10146` and `macos-10156`  
+  lists `libstdcxx-104.1`.
 
 **License:** the headers carry the GNU GPL version 2 or later with the "special exception" of libstdc++ (they may be used as part of a free
 software library without restriction); `doc/libstdcxx.txt` is the text of the GPL 2, copied as `LICENSE.txt` of the licenses of the SDK
@@ -670,9 +690,10 @@ The SDKs before macOS 11 (10.9 to 10.15):
 - `os/availability.h`: generated too; the SDKs of macOS 10.9 to 10.11 have no header that includes it, so they do not have it.
 - `sys/_symbol_aliasing.h` is made by xnu's own script with the `availability.pl` generated from the same DSL.
 - The os stand-in headers (`os/log.h` and the others, [below](#oslogh)) are installed only for the releases that have the API:
-  `os/log.h` and `os/trace.h` where the xnu tag has `libkern/os/log.h` and `libkern/os/trace.h` (macOS 10.12), `os/activity.h` where
+  `os/log.h` from macOS 10.14 (the xnu tag has `libkern/os/log.h` from 10.12, but only the sources of 10.14 name `_os_log_impl` and `os_log_type_enabled`,
+  which its macros call, so the stub of 10.12 and 10.13 does not have them and the header is not installed there), `os/trace.h` where the xnu tag has `libkern/os/trace.h` (macOS 10.12), `os/activity.h` where
   `libsystem_asl` of the release includes it (`syslog/libsystem_asl.tproj/src/asl.c`, macOS 10.10) and the stand-in compiles (it needs the `os/object.h` of
-  the libdispatch of macOS 10.12: the SDKs of macOS 10.10 and 10.11 have no `os/activity.h`, though Apple's had it), `os/signpost.h` from macOS 10.14
+  the libdispatch of macOS 10.12: the Open SDKs of macOS 10.10 and 10.11 have no `os/activity.h`, though their `asl.c` includes it), `os/signpost.h` from macOS 10.14
   (the page of `OSLog.signpostsEnabled` in Apple's online documentation names macOS 10.14; `os_log_create` names 10.12).
 
 The full SDKs of macOS 11.3 to 13.3:
@@ -807,6 +828,8 @@ For the earlier releases `data/headers/usr/include/libDER/DERItem.h` is an own f
 - [swift-5.2.5-RELEASE](https://github.com/swiftlang/swift/tree/swift-5.2.5-RELEASE): [`stdlib/public/Darwin/os/`](https://github.com/swiftlang/swift/tree/swift-5.2.5-RELEASE/stdlib/public/Darwin/os) (Apache-2.0 with Runtime Library Exception)
 - [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): [`libkern/os/log.h`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libkern/os/log.h), [`config/Libkern.exports`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/config/Libkern.exports)
 - [configd](https://github.com/apple-oss-distributions/configd/tree/configd-1405.120.5): [`SystemConfiguration.fproj/SCD.c`](https://github.com/apple-oss-distributions/configd/blob/configd-1405.120.5/SystemConfiguration.fproj/SCD.c)
+- configd of macOS 10.14 and 10.15: [configd-963.270.3](https://github.com/apple-oss-distributions/configd/tree/configd-963.270.3), [`SystemConfiguration.fproj/SCPrivate.h`](https://github.com/apple-oss-distributions/configd/blob/configd-963.270.3/SystemConfiguration.fproj/SCPrivate.h); [configd-1061.141.1](https://github.com/apple-oss-distributions/configd/tree/configd-1061.141.1), [`SystemConfiguration.fproj/SCD.c`](https://github.com/apple-oss-distributions/configd/blob/configd-1061.141.1/SystemConfiguration.fproj/SCD.c)
+- apple-oss [Security](https://github.com/apple-oss-distributions/Security/tree/Security-58286.270.3.0.1) of macOS 10.14: [`OSX/utilities/src/debugging.c`](https://github.com/apple-oss-distributions/Security/blob/Security-58286.270.3.0.1/OSX/utilities/src/debugging.c)
 - [Libsystem](https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1356): [`init.c`](https://github.com/apple-oss-distributions/Libsystem/blob/Libsystem-1356/init.c)
 - Apple's online documentation: [`os_log_create`](https://developer.apple.com/documentation/os/os_log_create) (macOS 10.12), [`OSLog.signpostsEnabled`](https://developer.apple.com/documentation/os/oslog/signpostsenabled) (macOS 10.14): the release that has `os/log.h` and `os/signpost.h`
 - the xnu and syslog tags of the releases before macOS 11 (`libkern/os/log.h`, `libkern/os/trace.h`, `syslog/libsystem_asl.tproj/src/asl.c`): the release that has `os/log.h`, `os/trace.h` and `os/activity.h` ([Headers of the Open SDK](#headers-of-the-open-sdk))
@@ -823,7 +846,13 @@ Own text (0BSD). The format string is an ordinary C string literal; no section n
   `OS_LOG_DISABLED` as `NULL`, `__dso_handle`: xnu `libkern/os/log.h` (kernel copy, APSL 2.0; only these facts, no text).
 - The exports `__os_log_default`, `_os_log_create`: xnu `config/Libkern.exports`.
 - `os_log_type_enabled(log, type)` and its use: configd `SCD.c` (line 590).
+- The symbols of the stub from macOS 10.14 on, where the header is installed: configd calls `os_log_type_enabled` (macOS 10.14:  
+  `SCPrivate.h`, macOS 10.15: `SCD.c`), Security `debugging.c` of macOS 10.14 names it and `_os_log_impl` (`weak_log_f`),  
+  and Swift `os.m` calls `_os_log_impl` (macOS 10.15 too).
 - That the symbols are in libSystem: `libsystem_trace.dylib` is part of it, `Libsystem/init.c` (`_libtrace_init`).
+
+**Not in the Open SDK:** `os/log.h` for macOS 10.12 and 10.13: no source of these releases names `_os_log_impl` and  
+`os_log_type_enabled`, which its macros need, so the stub would lack them.
 
 **Checks:** whether the result runs (messages with the right type and arguments in `log show`) was tested on macOS;  
 that is a test result, not a source.
@@ -1343,7 +1372,7 @@ The framework of each list is the module that the pages of Apple's documentation
 framework's page (`developer.apple.com/documentation/metal`, pages downloaded 2026-11-26/27); for Vision, whose page names none, that of  
 `VNRequest` (10.13). The Open SDK of an older release leaves the framework out (Metal and MetalKit before 10.11, Vision before 10.13,  
 UniformTypeIdentifiers before 11.0). Carbon, OpenGL and Cocoa have no page that names a release: `-`, older than every release of the Open SDK.  
-The table has the architectures of each framework too; all of them have every architecture of the release (no public source says otherwise).
+Every framework has every architecture of the release (no public source says otherwise).
 
 | Framework | Modules of the documentation | Notes |
 |---|---|---|
@@ -1663,8 +1692,9 @@ Files that tell Clang and OSXCross the version of the Open SDK and what it suppo
   - macOS 26.5: `25F71`, released on 2026-05-11
 
 **Chosen by the generator:** the releases, their default libc++, the variants (full and core, or core only), the lowest deployment target  
-(`min-target`, [details](#supportedtargetsmacosxminimumdeploymenttarget)) and the architectures per release (`i386,x86_64` for macOS 10.9 to 10.13, x86_64 for 10.14 and 10.15,  
-the last releases with an i386 SDK; `x86_64,arm64` from macOS 11.0) are choices of the generator.
+(`min-target`, [details](#supportedtargetsmacosxminimumdeploymenttarget)) and the architectures per release (`i386,x86_64` for macOS 10.9 to 10.13,  
+the releases before the SDK of Xcode 10 (macOS 10.14), which dropped building 32-bit macOS apps ([Xcode](https://en.wikipedia.org/wiki/Xcode), Wikipedia);  
+x86_64 for 10.14 and 10.15; `x86_64,arm64` from macOS 11.0) are choices of the generator.
 
 ---
 
@@ -1711,7 +1741,7 @@ only version numbers. They give the macros of `Availability.h` for the newer rel
   [1807.101.2](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1807.101.2), [1807.121.1](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1807.121.1), [1807.140.16](https://github.com/apple-oss-distributions/mDNSResponder/tree/mDNSResponder-1807.140.16) (without it)
 - `git ls-remote` of the projects
 - [Xcode](https://en.wikipedia.org/wiki/Xcode) (Wikipedia): the table of the SDK that each Xcode shipped
-- the archived release pages of opensource.apple.com (the web.archive.org copy of 2020 to 2021), allowed by the user for this (AGENTS.md):  
+- the archived release pages of opensource.apple.com (the web.archive.org copy of 2020 to 2021), allowed as a source for this by the rules of the project (AGENTS.md):    
   [os-x-1095](https://web.archive.org/web/2020/https://opensource.apple.com/release/os-x-1095.html), [os-x-10105](https://web.archive.org/web/2020/https://opensource.apple.com/release/os-x-10105.html), [os-x-10116](https://web.archive.org/web/2020/https://opensource.apple.com/release/os-x-10116.html), [macos-10126](https://web.archive.org/web/2020/https://opensource.apple.com/release/macos-10126.html), [macos-10136](https://web.archive.org/web/2020/https://opensource.apple.com/release/macos-10136.html), [macos-10146](https://web.archive.org/web/2020/https://opensource.apple.com/release/macos-10146.html), [macos-10156](https://web.archive.org/web/2020/https://opensource.apple.com/release/macos-10156.html)
 - the archived developer-tools pages of opensource.apple.com, of an Xcode of each release's time:  
   [developer-tools-64](https://web.archive.org/web/2020/https://opensource.apple.com/release/developer-tools-64.html), [developer-tools-73](https://web.archive.org/web/2020/https://opensource.apple.com/release/developer-tools-73.html), [developer-tools-83](https://web.archive.org/web/2020/https://opensource.apple.com/release/developer-tools-83.html), [developer-tools-94](https://web.archive.org/web/2020/https://opensource.apple.com/release/developer-tools-94.html), [developer-tools-102](https://web.archive.org/web/2020/https://opensource.apple.com/release/developer-tools-102.html), [developer-tools-120](https://web.archive.org/web/2020/https://opensource.apple.com/release/developer-tools-120.html)
@@ -1734,17 +1764,21 @@ The releases of macOS 10.9 to 10.15 take the newest point release (10.9.5, 10.10
 from the first of these that has it (the column `origin` of the manifest):
 - `release`: `release.json` of the tag of the point release in distribution-macOS (`os-x-1095`, `os-x-10105`, `os-x-10116`, `macos-10126`,
   `macos-10136`, `macos-10146`, `macos-10156`).
-- `devtools`: cctools and developer_cmds, which `release.json` does not list, from the developer-tools page of the last Xcode that shipped the SDK
-  of the release (the Xcode table of Wikipedia names the SDK of each Xcode; the page of Xcode 10.3 and 11.7 is not archived, so macOS 10.14 uses the page
-  of Xcode 10.2 and macOS 10.15 that of Xcode 12.0, which also shipped the SDK of 10.15.6). So cctools and developer_cmds of macOS 10.14 are those of
-  Xcode 10.2 (`cctools-927.0.2`, `developer_cmds-66`) and of macOS 10.15 those of Xcode 12.0 (`cctools-973.0.1`, `developer_cmds-66`); the user confirmed this choice.
-- `earlier`: `release.json` of an earlier point release (for example Libc of macOS 10.11, which the page and `release.json` of 10.11.6 lack:
-  `Libc-1082.50.1`, libmalloc of macOS 10.14).
+- `devtools`: cctools and developer_cmds, which `release.json` does not list, from the developer-tools page of the last Xcode that shipped the SDK  
+  of the release and whose page is archived (the Xcode table of Wikipedia names the SDK of each Xcode): for macOS 10.11 to 10.13 Xcode 7.3, 8.3 and 9.4  
+  (not their point releases 7.3.1, 8.3.3 and 9.4.1). The page of Xcode 10.3 and 11.7 is not archived, so macOS 10.14 uses the page  
+  of Xcode 10.2 and macOS 10.15 that of Xcode 12.0, which also shipped the SDK of 10.15.6. So cctools and developer_cmds of macOS 10.14 are those of  
+  Xcode 10.2 (`cctools-927.0.2`, `developer_cmds-66`) and of macOS 10.15 those of Xcode 12.0 (`cctools-973.0.1`, `developer_cmds-66`).  
+  Chosen by the generator: the page of the last such Xcode.
+- `earlier`: `release.json` of an earlier point release (for example Libc of macOS 10.11, which `release.json` of 10.11.6 lacks:  
+  `Libc-1082.50.1`, libmalloc of macOS 10.14).  
+  The release pages name some versions "(coming soon!)" that were never published (there is no such tag): `Libc-1082.60.1` on the page of 10.11.6,  
+  `libmalloc-23.10.1` and `libpthread-53.1.4` on that of 10.9.5, `libmalloc-166.270.1` on that of 10.14.6.
 - `page`: the archived release page (none was needed: every project that the page has is in `release.json` too).
 - `first`: the first tag that was ever published of a project that the release has no tag of: libplatform (`libplatform-126.1.2`, macOS 10.12) for macOS 10.9
-  to 10.11, libmalloc (`libmalloc-53.1.1`, macOS 10.10) and libpthread (`libpthread-105.1.4`, macOS 10.10) for macOS 10.9. Their headers (`setjmp.h`,
+  to 10.11, libmalloc (`libmalloc-53.1.1`, macOS 10.10) and libpthread (`libpthread-105.1.4`, macOS 10.10) for macOS 10.9 (no published tag of the release). Their headers (`setjmp.h`,
   `ucontext.h`, `libkern/OSAtomic.h`, `pthread.h`, `malloc/malloc.h`) are newer than those of the release.
-- `fixed`: the last tag that was ever published, from the manifest of macOS 11.3: Libm (`Libm-2026`, the only tag after `Libm-315`),
+- `fixed`: the tag of the manifest of macOS 11.3 (for Libm also the last published tag): Libm (`Libm-2026`, the only tag after `Libm-315`),
   bootstrap_cmds (`bootstrap_cmds-121.100.1`) for macOS 10.9 and 10.11 (it only makes the host tool `mig`), and AvailabilityVersions
   (`AvailabilityVersions-138.7`): the tag of every release page (6, 9.20.1, 22.40.2, 26.50.4, 32.60.1, 33.200.7, 45.11) has no DSL, only a Perl script
   and a fixed header that the generator cannot read (`tools/manifest.py` keeps 138.7 before tag 135), so the headers `Availability*.h`, `os/availability.h` and the script `availability.pl` come from
@@ -1765,8 +1799,8 @@ Every entry of every manifest was compared with its release page and its develop
 (`fixed`, `first`, `earlier`) and AvailabilityVersions; the other entries are the same. The tag of bootstrap_cmds of macOS 10.13 is
 `bootstrap_cmds-98` (`release.json` and the release page), the developer-tools page of Xcode 9.4 says `bootstrap_cmds-96.20.2`: `release.json` wins.
 
-Places that an earlier point-release page of opensource.apple.com could correct (it was not used: the user allows only the page of the last point
-release): Libc of macOS 10.11 (the page of 10.11.6 lacks it), libplatform of macOS 10.10 and 10.11, libmalloc of macOS 10.14, bootstrap_cmds of macOS 10.9
+Places that an earlier point-release page of opensource.apple.com could correct (it was not used: the rules of the project allow only the page of the last point  
+release, AGENTS.md): Libc of macOS 10.11 (the page of 10.11.6 names no published tag), libplatform of macOS 10.10 and 10.11, libmalloc of macOS 10.14, bootstrap_cmds of macOS 10.9
 and 10.11. For every one of them a tag of an earlier release.json is used, or the first published one.
 
 <br>
@@ -1829,6 +1863,8 @@ The release with `.99`, the form that clang accepts for "any later bugfix releas
 - 10.15 is 13.1: `minimumMacCatalystDeploymentTarget()` in `Darwin.cpp`.  The Open SDK of a release before 10.15 (macOS 10.9 to 10.13)  
   has no `VersionMap`: Mac Catalyst starts with 10.15, and Clang reads the map only for it.
 - The iOS version of the Open SDK's macOS release comes from the DSL of AvailabilityVersions (`helpers/avail_dsl.py --ios-version`).
+- The map of macOS 10.15 has only the entries `10.15` and `13.1`: the iOS version of its own release (13.0) would be a second `10.15` key
+  that replaces 13.1 in Clang's reader.
 
 ---
 

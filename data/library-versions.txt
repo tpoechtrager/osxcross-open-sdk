@@ -10,6 +10,6 @@
 #   compat     the compatibility version
 #   source     where the values are written
 #
-# name        releases     current  compat  source
-libz.1        10.14,10.15  1.2.11   1       zlib/zlib.xcconfig (DYLIB_*_VERSION)
-libbz2.1.0    10.14,10.15  1.0.5    1       bzip2/xcodeconfig/libs.xcconfig (DYLIB_CURRENT_VERSION; no compatibility version: default 1)
+# name        releases                     current  compat  source
+libz.1        10.14,10.15,11.3,12.3,13.3   1.2.11   1       zlib/zlib.xcconfig (DYLIB_*_VERSION)
+libbz2.1.0    10.14,10.15,11.3             1.0.5    1       bzip2/xcodeconfig/libs.xcconfig (DYLIB_CURRENT_VERSION; no compatibility version: default 1)

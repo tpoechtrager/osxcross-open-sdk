@@ -48,8 +48,8 @@ install name and version. A real SDK was used only to test a result, never as a 
 |---|---|---|---|---|
 | 26.5 (default), 26.0 | full, core | x86_64, arm64 | 11.0 | |
 | 15.5, 14.3 | full, core | x86_64, arm64 | 10.13 | |
-| 13.3 | full, core | x86_64, arm64 | 10.13 | [what differs](docs/FEATURES.md#macos-113-to-133-full) |
-| 12.3, 11.3 | full, core | x86_64, arm64 | 10.9 | [what differs](docs/FEATURES.md#macos-113-to-133-full) |
+| 13.3 | full, core | x86_64, arm64 | 10.13 | [what differs](docs/FEATURES.md#macos-113-to-133) |
+| 12.3, 11.3 | full, core | x86_64, arm64 | 10.9 | [what differs](docs/FEATURES.md#macos-113-to-133) |
 | 10.15, 10.14 | full, core | x86_64 | 10.6 | [what differs](docs/FEATURES.md#macos-1014-and-1015-full) |
 | 10.13, 10.12, 10.11, 10.10, 10.9 | core | i386, x86_64 | 10.6 | libstdc++ (GCC 4.2.1); [what differs](docs/FEATURES.md#macos-109-to-1015-core) |
 
@@ -58,7 +58,7 @@ The lowest target is the lowest deployment target, as with Apple's SDK of the re
 
 - **full** (the default) has everything listed under [What works](#what-works); 2.7 MB for 26.5.
 - **core** (`--core`) has only C, C++ and POSIX: the headers of the C library and `libc++`, and the stubs of `libSystem`,  
-  `libresolv`, `libc++`, `libc++abi` and `libiconv`. It is meant for code that needs only the C and C++ library:  
+  `libresolv`, `libc++`, `libc++abi`, `libiconv` and, for macOS 10.9 to 10.13, `libstdc++` (with its headers). It is meant for code that needs only the C and C++ library:  
   GCC with `libstdc++`, and small CI jobs; 1.7 MB for 26.5.
 
 ## Getting the Open SDK

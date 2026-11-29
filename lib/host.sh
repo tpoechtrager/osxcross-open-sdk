@@ -130,8 +130,11 @@ EOF
   echo '#include <stdint.h>' > "$S/sys/_types/_uuid_t.h"
 }
 
+# sh_quote STRING: STRING as one word for sh (in single quotes)
+sh_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
 make_shims() {
-  local b=$HOST/bin
+  local b=$HOST/bin inst
   # `ed - FILE < strip-header.ed` as used by Libc/xcodescripts/headers.sh
   cat > "$b/ed" <<'EOF'
 #!/bin/sh
@@ -163,18 +166,22 @@ while [ $# -gt 0 ]; do
     *) args="$args $1"; shift;;
   esac
 done
-# xnu before 7195: mach_install_mig.sh has no -I of osfmk (mach/std_types.defs came from the SDK)
-d=$(dirname "$0")
-exec ${CLANG:-clang} $args -idirafter "$d/../../src/xnu/osfmk"
 EOF
-  # install without -o and -g: the scripts of xnu before macOS 10.12 (libsyscall) call `install -o 0`, which fails as a user
+  # the osfmk of the release's xnu after every -I (-idirafter): needed by xnu before 7195, whose
+  # mach_install_mig.sh has no -I of osfmk (mach/std_types.defs came from the SDK); with a later
+  # xnu the -I of the script finds the same files first
+  printf 'exec ${CLANG:-clang} $args -idirafter %s\n' "$(sh_quote "$SRC/xnu/osfmk")" >> "$b/mig-cc"
+  # install without -o and -g: the scripts of xnu before macOS 10.12 (libsyscall) call `install -o 0`, which
+  # fails as a user.  The shim runs the install of the PATH, found now (the scripts run with another PATH).
+  inst=$(command -v install) || die "no install in the PATH"
+  [ "$inst" != "$b/install" ] || die "the install of the PATH is the shim $b/install: take $b out of the PATH"
   cat > "$b/install" <<'EOF'
 #!/usr/bin/env bash
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in -o|-g) shift 2;; *) args+=("$1"); shift;; esac
 done
-exec /usr/bin/install "${args[@]}"
 EOF
+  printf 'exec %s "${args[@]}"\n' "$(sh_quote "$inst")" >> "$b/install"
   chmod +x "$b/ed" "$b/xcrun" "$b/mig-cc" "$b/mig" "$b/install"
 }

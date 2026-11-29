@@ -12,7 +12,6 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
-from clang_scan import ARCHS  # noqa: E402
 from data_files import read_symbols  # noqa: E402
 
 # the ABI list of each architecture (libcxx/lib/abi/<target>.libcxxabi.v1.stable.exceptions.nonew.abilist)
@@ -71,6 +70,7 @@ def main(argv):
     p = argparse.ArgumentParser(prog="cxx_syms.py", description="The symbols of libc++ and libc++abi.")
     p.add_argument("llvm_project")
     p.add_argument("outdir")
+    p.add_argument("--archs", required=True, help="the architectures (split at spaces)")
     p.add_argument("--abi-filter", help="a list of names (data/symbols/libcxx-abi-*.txt): only those of libc++ stay")
     # (i386 only: cxx_i386_syms.py compiles libcxx/src with them)
     p.add_argument("--stage", help="the stage with the headers")
@@ -80,8 +80,9 @@ def main(argv):
     # the libc++ of the macOS release has only the names of the filter (the list of an LLVM release of its time)
     keep = set(read_symbols(a.abi_filter)) if a.abi_filter else None
     root, out = a.llvm_project, a.outdir
+    archs = a.archs.split()
     cxx = {}
-    for arch in ARCHS:
+    for arch in archs:
         if arch == "i386":
             import cxx_i386_syms
             cxx[arch] = cxx_i386_syms.derive(root, a.stage, a.clang, a.target_version, keep)
@@ -89,20 +90,20 @@ def main(argv):
             cxx[arch] = {n for n in abilist(root, arch) if keep is None or n in keep}
     abiexp, extra_abi = abi_exports(root)
     with open(os.path.join(out, "libcxx.syms"), "w") as f:
-        for arch in ARCHS:
+        for arch in archs:
             for s in sorted(cxx[arch] - abiexp):
                 f.write("%s %s\n" % (arch, s))
     with open(os.path.join(out, "libcxxabi.syms"), "w") as f:
-        for arch in ARCHS:
+        for arch in archs:
             for s in sorted(abiexp | extra_abi):
                 f.write("%s %s\n" % (arch, s))
     # libc++ re-exports the export lists of libc++abi, not the names of
     # symbols-not-reexported.exp (libcxxabi/src/CMakeLists.txt: reexport_symbols, export_symbols)
     with open(os.path.join(out, "libcxxabi-reexported.syms"), "w") as f:
-        for arch in ARCHS:
+        for arch in archs:
             for s in sorted(abiexp):
                 f.write("%s %s\n" % (arch, s))
-    print("libc++ %s symbols, libc++abi %d" % ("/".join(str(len(cxx[a] - abiexp)) for a in ARCHS), len(abiexp)))
+    print("libc++ %s symbols, libc++abi %d" % ("/".join(str(len(cxx[a] - abiexp)) for a in archs), len(abiexp)))
     return 0
 
 

@@ -23,7 +23,9 @@ All hosts need:
 
 - `bash` 3.2 or newer, `git`, `python3` 3.7 or newer, `perl`, GNU `make`
 - `flex` and `yacc` (or `bison`)
-- `clang` 11 or newer (tested: 11, 14, 16, 17 and 23; Clang 10 does not know macOS 11)
+- `clang` 11 or newer (tested: 11, 14, 16, 17 and 23; Clang 10 does not know macOS 11);  
+  the SDKs with i386 (macOS 10.9 to 10.13) need Clang 13 or newer and `llvm-nm` (next to `clang` or in the `PATH`):  
+  they compile the sources of libc++ for i386 (Clang 12 lacks what the headers of LLVM 16 use)
 - `tar` and `xz` (or `bsdtar`)
 - `curl`, for the full SDK (the sqlite archive)
 
@@ -145,7 +147,7 @@ Two builds give the same file tree if they use
 - the same commit of this repository, and
 - the same macOS release and the same options (`--core`, `--libcxx`, `--min-deployment-target`).
 
-The compiler does not matter (tested: Clang 11 to 23). The `.tar.xz` files themselves can still differ,  
+The compiler does not matter (tested: Clang 11 to 23; the libc++ names of i386 with Clang 13 to 23). The `.tar.xz` files themselves can still differ,  
 depending on the versions of `tar` and `xz`. `make-open-sdk.sh --tree-hash` prints a hash of the file tree  
 instead: two builds that match in the points above print the same hash.
 
@@ -162,9 +164,9 @@ tests/projects.sh --osxcross ~/dev/osxcross --sdk out/MacOSX26.5-open-sdk-<hash>
 `tests/sdk-check.sh` compiles every header of `usr/include` on its own (C and C++, for the architectures of the SDK;  
 `--gcc` also with GCC); the headers that fail in every release are in `tests/data/header-allow.txt`, those of  
 macOS 10.9 to 10.15, 12.3 and 13.3 in `tests/data/header-allow-<release>.txt`. `tests/run.sh` builds `tests/programs/` for the architectures of the SDK  
-and runs them on a Mac with `--ssh HOST`. Last result: all 11 SDKs of macOS 11.3 and later (7 core, 4 full) pass both checks,  
-and their x86_64 programs ran on macOS 26.0; the 7 SDKs of macOS 10.9 to 10.15 too, and their i386 programs on macOS 10.14.  
-The full SDKs of macOS 10.14 to 13.3 pass both checks, and their x86_64 programs ran on macOS 26.0.
+and runs them on a Mac with `--ssh HOST`. Last result: every SDK passes both checks, the core SDKs of all 14 releases  
+(macOS 10.9 to 26.5) and the full SDKs of the 9 releases from macOS 10.14 on. Their x86_64 programs ran on macOS 26.0,  
+the i386 programs of the core SDKs of macOS 10.9 to 10.13 on macOS 10.14.
 
 **OSXCross of the tests** (`tests/run.sh`, `tests/projects.sh`):
 - `--osxcross DIR`: an OSXCross target, or a checkout whose `target/` is used if it is built;  
