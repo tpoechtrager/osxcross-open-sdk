@@ -178,6 +178,11 @@ full_only() { local f; f=$(proj_field "$1" 5); [ -n "$f" ] && [ "$f" != - ] && e
 missing_tool() {
   case $1 in
     sauerbraten) command -v 7zz >/dev/null 2>&1 || command -v 7z >/dev/null 2>&1 || echo 7z;;
+    # redis calls __builtin_cpu_supports on x86_64: __cpu_model is in the compiler-rt of the toolchain (libclang_rt.osx.a),
+    # which a clang built without the Darwin part of compiler-rt lacks (arm64 needs nothing of it)
+    redis) [ "$arch" = x86_64 ] && ! printf 'int main(void) { return __builtin_cpu_supports("popcnt"); }\n' |
+             "$CC" -x c - -o "$RUN/rtprobe.$arch" >/dev/null 2>&1 && echo "compiler-rt (libclang_rt.osx.a) for $arch"
+           rm -f "$RUN/rtprobe.$arch";;
   esac
 }
 # extra_sources NAME: the sources that the recipe of NAME fetches besides its own
