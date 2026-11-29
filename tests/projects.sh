@@ -32,7 +32,8 @@
 #   --ssh HOST        copy the x86_64 (and i386) programs and tests to the Mac HOST (a directory of its own below
 #                     ~/oc-projects.noindex), run them and delete it; nothing is installed there
 #   --keep            keep the directory of the run (WORK/run.PID.XXXXXX); without it, it is deleted
-#                     at the end unless something failed
+#                     at the end and after Ctrl-C unless something failed (then it is kept, also from
+#                     later runs, and the user deletes it)
 #   -v, --verbose     also show the output of the downloads, builds and tests (it is in the logs anyway),
 #                     each line with [ARCH PROJECT] in front
 #   --list            list the projects and exit
@@ -222,7 +223,7 @@ DL=$WORK/dl
 mkdir -p "$DL" || exit 2
 # every run builds in a directory of its own below WORK (run.PID.XXXXXX): the SDK, builds, installations,
 # logs and results. It is deleted at the end and after Ctrl-C; --keep keeps it, and so does a run with
-# failures (for the logs). Runs at the same time share only the downloads.
+# failures (for the logs and the builds of the failed projects). Runs at the same time share only the downloads.
 for d in "$WORK"/run.*; do
   [ -d "$d" ] || continue
   [ -f "$d/.kept" ] && continue   # kept on purpose (--keep or a failure): the user deletes it
@@ -237,7 +238,7 @@ LOGS=$RUN/logs; RES=$RUN/results
 mkdir -p "$LOGS" "$RES" || exit 2
 RUN_OK=0; INTERRUPTED=0
 finish() {
-  if [ "$INTERRUPTED" = 1 ] && [ "$KEEP" != 1 ]; then
+  if [ "$INTERRUPTED" = 1 ] && [ "$KEEP" != 1 ] && [ ! -f "$RUN/.kept" ]; then
     say "interrupted: deleting $RUN"; rm -rf "$RUN"; say "deleted $RUN"
   elif [ "$KEEP" = 1 ] || [ "$RUN_OK" != 1 ]; then
     : > "$RUN/.kept"
@@ -255,7 +256,7 @@ kill_tree() {
   kill "$1" 2>/dev/null
 }
 BUILDERS=
-# Ctrl-C: stop the builds of both architectures, then finish deletes the directory (unless --keep)
+# Ctrl-C: stop the builds of both architectures, then finish deletes the directory (unless --keep or something failed)
 interrupted() {
   INTERRUPTED=1
   trap '' INT TERM
@@ -672,7 +673,11 @@ find_macho() {
 
 # result NAME ARCH BUILD TEST: BUILD is ok, build, link, check, skip (a dependency failed), core (needs the full
 # SDK) or tool (needs a tool that the build host lacks; neither of the last two is a failure); TEST is ok, FAIL or -
-result() { echo "$3 $4" > "$RES/$1.$2"; }
+# (a failure marks the run as kept at once, so that neither Ctrl-C nor a later run deletes its logs and builds)
+result() {
+  echo "$3 $4" > "$RES/$1.$2"
+  case "$3 $4" in "ok -"|"ok ok"|"skip "*|"core "*|"tool "*) ;; *) : > "$RUN/.kept";; esac
+}
 
 # psay TEXT: a line of progress of the project being built, with DONE/TOTAL (the projects of this architecture
 # that are done, also those that failed or were skipped, and all of them) and the architecture

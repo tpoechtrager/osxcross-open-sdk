@@ -83,7 +83,7 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 | `-o`, `--output-dir DIR` | where the tarball goes (default `out/`) |
 | `-s`, `--steps "STEPS"` | run only these steps; they use the staging of an earlier run and stop if it was made for another release, variant, libc++ or deployment target |
 | `--tree-hash` | print a SHA-256 over the file tree (types, names, link targets, executable bits and contents) after the tarball |
-| `--force` | replace an output file that this script did not make |
+| `--force` | replace an output file that this script did not make; with `--release`, also build from a checkout with changes |
 | `-v`, `--verbose` | also show the output that otherwise goes only to logs, and every command that the steps run (lines that start with `+`); it is in `build.log` too |
 | `--clean`, `--clean-all` | delete the build files (keeping `src/`), or the work directory |
 | `--show-config`, `--version` | print what would be built, or the commit of the script |
@@ -176,6 +176,8 @@ the i386 programs of the core SDKs of macOS 10.9 to 10.13 on macOS 10.14.
 - A built target is kept in `build/osxcross` for the next run; `--flavor llvm|stable` builds one also  
   if the checkout has a target.
 - `--sdk` is needed: it is always the SDK that is tested, selected with `SDKROOT`, so one target builds with every SDK.
+- The directory of a run (the programs of `tests/run.sh`, the builds and logs of `tests/projects.sh`) is deleted at the end; if something failed it is kept
+  (`--keep` keeps it always), and `tests/projects.sh` does not delete it after Ctrl-C or in a later run then: you delete it.
 - `tests/run.sh --without-osxcross --sdk SDK --llvm DIR` uses clang and `ld64.lld` directly.
 - **i386** (the SDKs of macOS 10.9 to 10.13) needs an OSXCross of the build flavor `stable` or `latest`: they link with cctools `ld64`
   and libtapi, which read the `.tbd` files and know i386. Their `osxcross-conf` lists i386 in `OSXCROSS_SUPPORTED_ARCHS`; the `llvm`

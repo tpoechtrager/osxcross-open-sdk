@@ -17,7 +17,7 @@
 #       with clang and ld64.lld of LLVM directly
 # Options:
 #   --out DIR       where the programs go (default: a new directory in $TMPDIR; deleted at the end
-#                   unless --keep)
+#                   unless --keep or something failed)
 #   --keep          keep the programs
 #   --core          the SDK is a --core SDK: only the programs that it supports
 #   --arch "A B"    architectures (default: those of the SDK: x86_64 arm64, and i386 x86_64 for macOS 10.9 to 10.13).
@@ -74,7 +74,8 @@ case $FLAVOR in ''|llvm|stable) ;; *) echo "run.sh: --flavor is llvm or stable" 
 
 if [ -z "$OUT" ]; then
   OUT=$(mktemp -d "${TMPDIR:-/tmp}/open-sdk-programs.XXXXXX") || exit 2
-  [ "$KEEP" = 1 ] || trap 'rm -rf "$OUT"' EXIT
+  # (kept if something failed: the logs and programs of the failures)
+  [ "$KEEP" = 1 ] || trap 'if [ $? = 0 ]; then rm -rf "$OUT"; else echo "run.sh: kept $OUT" >&2; fi' EXIT
 else
   mkdir -p "$OUT"
 fi

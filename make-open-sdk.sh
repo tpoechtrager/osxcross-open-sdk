@@ -61,7 +61,8 @@
 #   --clang PATH         the clang that builds the host tools and parses the
 #                        headers (default: clang in the PATH)
 #   --force              replace an existing tarball of the same name even if
-#                        it does not look like a tarball of this script
+#                        it does not look like a tarball of this script; with
+#                        --release, also build from a checkout with changes
 #   --clean              delete the build files of the work directory, keep
 #                        the downloaded sources (src/), and exit
 #   --clean-all          delete the work directory, sources included, and exit
@@ -222,9 +223,9 @@ if [ -n "$MULTI_LIST" ]; then
   MULTI_OUT=$OUT_DIR
   if [ "$RELEASE" = 1 ]; then
     c=$(generator_commit)
-    if [ -z "$CLEAN" ] && [ "$SHOW" = 0 ]; then
+    if [ -z "$CLEAN" ] && [ "$SHOW" = 0 ] && [ "$FORCE" = 0 ]; then
       case $c in
-        unknown|*-modified) die "--release needs a clean commit of this repository, this one is \"$(generator_label "$c")\"";;
+        unknown|*-modified) die "--release needs a clean commit of this repository (or --force), this one is \"$(generator_label "$c")\"";;
       esac
     fi
     MULTI_OUT=$OUT_DIR/release/$(generator_label "$c")
