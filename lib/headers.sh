@@ -32,7 +32,7 @@ step_headers() {
   mkdir -p "$STAGE/gen/sdkroot/usr/local/libexec" "$STAGE/gen/work"
   headers_availability
   cp "$STAGE/avail/availability" "$STAGE/gen/sdkroot/usr/local/libexec/availability.pl"
-  sh "$SRC/xnu/bsd/sys/make_posix_availability.sh" "$STAGE_INC/sys/_posix_availability.h"
+  bash "$SRC/xnu/bsd/sys/make_posix_availability.sh" "$STAGE_INC/sys/_posix_availability.h"
   bash "$SRC/xnu/bsd/sys/make_symbol_aliasing.sh" "$STAGE/gen/sdkroot" "$STAGE_INC/sys/_symbol_aliasing.h"
   (cd "$STAGE/gen/work" && run_unifdef -t "$SRC/xnu/bsd/kern/syscalls.master" > bsd.syscalls.master
    run_logged "$STAGE/gen/makesyscalls.log" sh "$SRC/xnu/bsd/kern/makesyscalls.sh" bsd.syscalls.master header
