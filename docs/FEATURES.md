@@ -28,7 +28,9 @@ Back to the [README](../README.md).
 - File System Events (`<CoreServices/CoreServices.h>`, the only headers of `CoreServices`), see [DETAILS.md](DETAILS.md#headers-written-for-this-sdk).
 - Link stubs without headers of `Foundation`, `CoreGraphics`, `AppKit`, `CoreText`, `CoreVideo`, `QuartzCore`, `Metal`,  
   `CoreAudio`, `AudioToolbox`, `ApplicationServices` (with `ColorSync`), `Carbon`, `WebKit`,  
-  `UniformTypeIdentifiers`, `OpenDirectory`, `AVFoundation`, `CoreMedia`, `ImageIO`, `Vision` and `MetalKit`:  
+  `UniformTypeIdentifiers`, `OpenDirectory`, `AVFoundation`, `CoreMedia`, `ImageIO`, `Vision`, `MetalKit`,  
+  `CoreMIDI`, `CoreBluetooth`, `ScreenCaptureKit` (from macOS 12.3), `UserNotifications`, `CoreLocation`,  
+  `LocalAuthentication` and `ServiceManagement`:  
   the C functions and constants of Apple's documentation, for languages and crates that declare what they use themselves  
   (Rust: `winit`, `wgpu`, `cpal`, `enigo`, `global-hotkey`, `xcap`, `nokhwa`, `macroquad`), see [DETAILS.md](DETAILS.md#stub-libraries-tbd) and [TESTED.md](TESTED.md).
 - `Cocoa.framework`: the umbrella, a stub that re-exports `AppKit` and `Foundation` (`-framework Cocoa`; no headers, no `CoreData`).

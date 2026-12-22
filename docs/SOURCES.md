@@ -1305,7 +1305,8 @@ The declarations of these headers (as for the other frameworks), defined in IOKi
 **Sources:**
 
 - [Apple's documentation](https://developer.apple.com/documentation) (each list names the days its pages were fetched; the pages of the frameworks  
-  and of [VNRequest](https://developer.apple.com/documentation/vision/vnrequest), downloaded 2026-11-26/27: the first release of each)
+  and of [VNRequest](https://developer.apple.com/documentation/vision/vnrequest) give the first releases, downloaded 2026-11-26/27,  
+  or 2026-12-22 for CoreMIDI, CoreBluetooth, ScreenCaptureKit, UserNotifications, CoreLocation, LocalAuthentication and ServiceManagement)
 - GNUstep: [libs-base](https://github.com/gnustep/libs-base/tree/f3d4795594c5) f3d4795 (`Headers/Foundation`), [libs-gui](https://github.com/gnustep/libs-gui/tree/af9ee9812aae) af9ee98 (`Headers/AppKit`) (LGPL; names only)
 - [winit](https://github.com/rust-windowing/winit/tree/b1a0534) b1a0534: [`winit-appkit/src/ffi.rs`](https://github.com/rust-windowing/winit/blob/b1a0534/winit-appkit/src/ffi.rs), [`winit-appkit/src/window_delegate.rs`](https://github.com/rust-windowing/winit/blob/b1a0534/winit-appkit/src/window_delegate.rs)
 - [GLFW](https://github.com/glfw/glfw/tree/92dcf4c) 92dcf4c: [`src/cocoa_init.m`](https://github.com/glfw/glfw/blob/92dcf4c/src/cocoa_init.m)
@@ -1371,7 +1372,7 @@ The framework of each list is the module that the pages of Apple's documentation
 `data/frameworks.txt` has the first macOS release of every framework of the full Open SDK: the platform "macOS 10.11+" of the  
 framework's page (`developer.apple.com/documentation/metal`, pages downloaded 2026-11-26/27); for Vision, whose page names none, that of  
 `VNRequest` (10.13). The Open SDK of an older release leaves the framework out (Metal and MetalKit before 10.11, Vision before 10.13,  
-UniformTypeIdentifiers before 11.0). Carbon, OpenGL and Cocoa have no page that names a release: `-`, older than every release of the Open SDK.  
+UniformTypeIdentifiers before 11.0, ScreenCaptureKit before 12.3). Carbon, OpenGL and Cocoa have no page that names a release: `-`, older than every release of the Open SDK.  
 Every framework has every architecture of the release (no public source says otherwise).
 
 | Framework | Modules of the documentation | Notes |
@@ -1386,6 +1387,9 @@ Every framework has every architecture of the release (no public source says oth
 | CoreServices | "Core Services" | [FSEvents](#coreservicesfseventsh-and-its-symbols) |
 | AVFoundation, CoreMedia, ImageIO, Vision, MetalKit | "AVFoundation", "Core Media", "Image I/O", "Vision", "MetalKit" | [3] |
 | WebKit, UniformTypeIdentifiers, OpenDirectory | "WebKit", "Uniform Type Identifiers", "Open Directory" | [4] |
+| CoreMIDI, CoreBluetooth, CoreLocation | "Core MIDI", "Core Bluetooth", "Core Location" | |
+| ScreenCaptureKit, UserNotifications | "ScreenCaptureKit", "User Notifications" | |
+| LocalAuthentication, ServiceManagement | "Local Authentication", "Service Management" | |
 
 1. The pages of four `NS...` constants (`NSProcessPerformanceProfileDefault`, `NSDeviceCertificationiPhonePerformanceGaming`, ...)  
    name Metal as their module, so they are in the stub of Metal.
@@ -1461,6 +1465,9 @@ the directory of the version in the bundle (see [framework layout](#framework-la
 | WebKit | A | WebKit's own `WebKit.xcconfig`, Webviews.jl, gosx [3] |
 | UniformTypeIdentifiers | A | python-build-standalone [1] |
 | OpenDirectory | A | OpenDirectory-146 [3] |
+| CoreMIDI, CoreBluetooth, CoreLocation, LocalAuthentication | A | [Natron's list of system libraries](https://github.com/NatronGitHub/Natron/blob/102a505d9153582d15118e2c59f5fdb9895958b8/tools/tart/macos14-system-libs.txt) (102a505) |
+| ScreenCaptureKit | A | [Voicebox issue 391](https://github.com/jamiepine/voicebox/issues/391) (dyld error) |
+| UserNotifications, ServiceManagement | A | [BTLEmap issue 1](https://github.com/seemoo-lab/BTLEmap/issues/1) (macOS crash report) |
 
 1. The lists of macOS system libraries of [astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone/tree/139273f) 139273f, [`src/validation.rs`](https://github.com/astral-sh/python-build-standalone/blob/139273f/src/validation.rs) (MPL-2.0),  
    and [michidk/maiko](https://github.com/michidk/maiko/tree/f984528) f984528, [`crates/patcher/src/macos.rs`](https://github.com/michidk/maiko/blob/f984528/crates/patcher/src/macos.rs) (MIT).

@@ -8,10 +8,7 @@
 # Security, SystemConfiguration: headers from the open source releases and a
 # <Name>.tbd in the framework directory (Name.framework/Name.tbd); CoreServices:
 # own headers (File System Events only) and the symbols of Apple's documentation;
-# Foundation, CoreGraphics, AppKit, CoreText, CoreVideo, QuartzCore, Metal, CoreAudio,
-# AudioToolbox, ApplicationServices, Carbon, WebKit, UniformTypeIdentifiers,
-# OpenDirectory, AVFoundation, CoreMedia, ImageIO, Vision, MetalKit: only the .tbd, with the symbols of
-# Apple's documentation (fw_doc).
+# The frameworks of fw_doc: only the .tbd, with the symbols of Apple's documentation.
 # ---------------------------------------------------------------------------
 # framework_in_release NAME: does the release have the framework NAME (data/frameworks.txt: it is not
 # newer than the release)?
@@ -278,15 +275,13 @@ step_frameworks() {
   # shellcheck disable=SC2046
   fw_tbd SystemConfiguration $(cd "$H" && ls *.h | tr '\n' ' ')
 
-  # Foundation, CoreGraphics, AppKit, CoreText, CoreVideo, QuartzCore, Metal, CoreAudio,
-  # AudioToolbox, ApplicationServices, Carbon, WebKit, UniformTypeIdentifiers,
-  # OpenDirectory, AVFoundation, CoreMedia, ImageIO, Vision, MetalKit: link stubs without headers
-  # (fw_doc).  Foundation
-  # also lets `-framework Foundation` link (Clang adds it for -fobjc-arc, and build systems
+  # Link stubs without headers.  Foundation also lets `-framework Foundation` link
+  # (Clang adds it for -fobjc-arc, and build systems
   # pass it without using Foundation).  A program loads the system's frameworks at run time.
   local fw
   for fw in Foundation CoreGraphics AppKit CoreText CoreVideo QuartzCore Metal CoreAudio AudioToolbox ApplicationServices \
-    Carbon WebKit UniformTypeIdentifiers OpenDirectory AVFoundation CoreMedia ImageIO Vision MetalKit; do
+    Carbon WebKit UniformTypeIdentifiers OpenDirectory AVFoundation CoreMedia ImageIO Vision MetalKit \
+    CoreMIDI CoreBluetooth ScreenCaptureKit UserNotifications CoreLocation LocalAuthentication ServiceManagement; do
     fw_doc "$fw"
   done
 

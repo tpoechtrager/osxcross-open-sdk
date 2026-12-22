@@ -52,7 +52,9 @@
 #                        AudioToolbox, ApplicationServices, Carbon,
 #                        WebKit, UniformTypeIdentifiers,
 #                        OpenDirectory, AVFoundation, CoreMedia, ImageIO,
-#                        Vision and MetalKit
+#                        Vision, MetalKit, CoreMIDI, CoreBluetooth,
+#                        ScreenCaptureKit (from 12.3), UserNotifications,
+#                        CoreLocation, LocalAuthentication and ServiceManagement
 #   -w, --work-dir DIR   sources and build files (default: build/ of this
 #                        repository); relative paths are taken from the
 #                        current directory
@@ -107,7 +109,9 @@
 #             AppKit, CoreText, CoreVideo, QuartzCore, Metal, CoreAudio,
 #             AudioToolbox, ApplicationServices, Carbon, WebKit,
 #             UniformTypeIdentifiers, OpenDirectory, AVFoundation, CoreMedia,
-#             ImageIO, Vision and MetalKit (not with --core)
+#             ImageIO, Vision, MetalKit, CoreMIDI, CoreBluetooth,
+#             ScreenCaptureKit (from 12.3), UserNotifications, CoreLocation,
+#             LocalAuthentication and ServiceManagement (not with --core)
 #   meta      SDKSettings.plist/.json, SystemVersion.plist, license files
 #   tarball   the tarball
 #   swift     (not a default step) stubs for the Swift runtime, needs

@@ -1,0 +1,47 @@
+# The C functions and global data of CoreBluetooth that Apple's online documentation
+# lists for macOS: the symbols of CoreBluetooth.tbd of the full Open SDK, a link stub without headers.
+# Apple publishes no source code of CoreBluetooth, so the names come from its documentation.
+# Made by tools/doc_symbols.py (do not edit) from the pages of
+# developer.apple.com/documentation, fetched 2026-12-22.
+#
+# <symbol> <kind> <macOS> <page>
+#   kind    func (a function) or data (a variable or constant)
+#   macOS   the release that brought it, as the page gives it; - if it gives none
+#   page    the page of the symbol, developer.apple.com/documentation/<page>
+# The documentation does not say which symbols exist only on one architecture:
+# every symbol is for x86_64 and arm64.
+_CBATTErrorDomain                                     data 10.10 corebluetooth/cbatterrordomain
+_CBAdvertisementDataIsConnectable                     data 10.9  corebluetooth/cbadvertisementdataisconnectable
+_CBAdvertisementDataLocalNameKey                      data 10.10 corebluetooth/cbadvertisementdatalocalnamekey
+_CBAdvertisementDataManufacturerDataKey               data 10.10 corebluetooth/cbadvertisementdatamanufacturerdatakey
+_CBAdvertisementDataOverflowServiceUUIDsKey           data 10.9  corebluetooth/cbadvertisementdataoverflowserviceuuidskey
+_CBAdvertisementDataServiceDataKey                    data 10.10 corebluetooth/cbadvertisementdataservicedatakey
+_CBAdvertisementDataServiceUUIDsKey                   data 10.10 corebluetooth/cbadvertisementdataserviceuuidskey
+_CBAdvertisementDataSolicitedServiceUUIDsKey          data 10.9  corebluetooth/cbadvertisementdatasolicitedserviceuuidskey
+_CBAdvertisementDataTxPowerLevelKey                   data 10.10 corebluetooth/cbadvertisementdatatxpowerlevelkey
+_CBCentralManagerOptionRestoreIdentifierKey           data 10.13 corebluetooth/cbcentralmanageroptionrestoreidentifierkey
+_CBCentralManagerOptionShowPowerAlertKey              data 10.9  corebluetooth/cbcentralmanageroptionshowpoweralertkey
+_CBCentralManagerRestoredStatePeripheralsKey          data 10.13 corebluetooth/cbcentralmanagerrestoredstateperipheralskey
+_CBCentralManagerRestoredStateScanOptionsKey          data 10.13 corebluetooth/cbcentralmanagerrestoredstatescanoptionskey
+_CBCentralManagerRestoredStateScanServicesKey         data 10.13 corebluetooth/cbcentralmanagerrestoredstatescanserviceskey
+_CBCentralManagerScanOptionAllowDuplicatesKey         data 10.10 corebluetooth/cbcentralmanagerscanoptionallowduplicateskey
+_CBCentralManagerScanOptionSolicitedServiceUUIDsKey   data 10.9  corebluetooth/cbcentralmanagerscanoptionsolicitedserviceuuidskey
+_CBConnectPeripheralOptionEnableAutoReconnect         data 14.0  corebluetooth/cbconnectperipheraloptionenableautoreconnect
+_CBConnectPeripheralOptionNotifyOnConnectionKey       data 10.13 corebluetooth/cbconnectperipheraloptionnotifyonconnectionkey
+_CBConnectPeripheralOptionNotifyOnDisconnectionKey    data 10.10 corebluetooth/cbconnectperipheraloptionnotifyondisconnectionkey
+_CBConnectPeripheralOptionNotifyOnNotificationKey     data 10.13 corebluetooth/cbconnectperipheraloptionnotifyonnotificationkey
+_CBConnectPeripheralOptionStartDelayKey               data 10.13 corebluetooth/cbconnectperipheraloptionstartdelaykey
+_CBErrorDomain                                        data 10.10 corebluetooth/cberrordomain
+_CBPeripheralManagerOptionRestoreIdentifierKey        data 10.9  corebluetooth/cbperipheralmanageroptionrestoreidentifierkey
+_CBPeripheralManagerOptionShowPowerAlertKey           data 10.9  corebluetooth/cbperipheralmanageroptionshowpoweralertkey
+_CBPeripheralManagerRestoredStateAdvertisementDataKey data 10.9  corebluetooth/cbperipheralmanagerrestoredstateadvertisementdatakey
+_CBPeripheralManagerRestoredStateServicesKey          data 10.9  corebluetooth/cbperipheralmanagerrestoredstateserviceskey
+_CBUUIDCharacteristicAggregateFormatString            data 10.10 corebluetooth/cbuuidcharacteristicaggregateformatstring
+_CBUUIDCharacteristicExtendedPropertiesString         data 10.10 corebluetooth/cbuuidcharacteristicextendedpropertiesstring
+_CBUUIDCharacteristicFormatString                     data 10.10 corebluetooth/cbuuidcharacteristicformatstring
+_CBUUIDCharacteristicObservationScheduleString        data 10.10 corebluetooth/cbuuidcharacteristicobservationschedulestring
+_CBUUIDCharacteristicUserDescriptionString            data 10.10 corebluetooth/cbuuidcharacteristicuserdescriptionstring
+_CBUUIDCharacteristicValidRangeString                 data 10.10 corebluetooth/cbuuidcharacteristicvalidrangestring
+_CBUUIDClientCharacteristicConfigurationString        data 10.10 corebluetooth/cbuuidclientcharacteristicconfigurationstring
+_CBUUIDL2CAPPSMCharacteristicString                   data 10.13 corebluetooth/cbuuidl2cappsmcharacteristicstring
+_CBUUIDServerCharacteristicConfigurationString        data 10.10 corebluetooth/cbuuidservercharacteristicconfigurationstring

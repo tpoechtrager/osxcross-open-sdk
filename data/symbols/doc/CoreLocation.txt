@@ -1,0 +1,28 @@
+# The C functions and global data of CoreLocation that Apple's online documentation
+# lists for macOS: the symbols of CoreLocation.tbd of the full Open SDK, a link stub without headers.
+# Apple publishes no source code of CoreLocation, so the names come from its documentation.
+# Made by tools/doc_symbols.py (do not edit) from the pages of
+# developer.apple.com/documentation, fetched 2026-12-22.
+#
+# <symbol> <kind> <macOS> <page>
+#   kind    func (a function) or data (a variable or constant)
+#   macOS   the release that brought it, as the page gives it; - if it gives none
+#   page    the page of the symbol, developer.apple.com/documentation/<page>
+# The documentation does not say which symbols exist only on one architecture:
+# every symbol is for x86_64 and arm64.
+_CLLocationCoordinate2DIsValid        func 10.7  corelocation/cllocationcoordinate2disvalid(_:)
+_CLLocationCoordinate2DMake           func 10.7  corelocation/cllocationcoordinate2dmake(_:_:)
+_CLLocationDistanceMax                data 10.14 corelocation/cllocationdistancemax
+_CLTimeIntervalMax                    data 10.14 corelocation/cltimeintervalmax
+_kCLDistanceFilterNone                data 10.6  corelocation/kcldistancefilternone
+_kCLErrorDomain                       data 10.6  corelocation/kclerrordomain
+_kCLErrorUserInfoAlternateRegionKey   data 10.7  corelocation/kclerroruserinfoalternateregionkey
+_kCLHeadingFilterNone                 data 10.6  corelocation/kclheadingfilternone
+_kCLLocationAccuracyBest              data 10.6  corelocation/kcllocationaccuracybest
+_kCLLocationAccuracyBestForNavigation data 10.7  corelocation/kcllocationaccuracybestfornavigation
+_kCLLocationAccuracyHundredMeters     data 10.6  corelocation/kcllocationaccuracyhundredmeters
+_kCLLocationAccuracyKilometer         data 10.6  corelocation/kcllocationaccuracykilometer
+_kCLLocationAccuracyNearestTenMeters  data 10.6  corelocation/kcllocationaccuracynearesttenmeters
+_kCLLocationAccuracyReduced           data 11.0  corelocation/kcllocationaccuracyreduced
+_kCLLocationAccuracyThreeKilometers   data 10.6  corelocation/kcllocationaccuracythreekilometers
+_kCLLocationCoordinate2DInvalid       data 10.7  corelocation/kcllocationcoordinate2dinvalid

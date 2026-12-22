@@ -37,3 +37,10 @@ MetalKit                10.11
 OpenGL                  -
 CoreServices            10.0
 Cocoa                   -
+CoreMIDI                10.0
+CoreBluetooth           10.10
+ScreenCaptureKit        12.3
+UserNotifications       10.14
+CoreLocation            10.6
+LocalAuthentication     10.10
+ServiceManagement       10.6

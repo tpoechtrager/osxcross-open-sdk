@@ -1,0 +1,24 @@
+# The C functions and global data of ServiceManagement that Apple's online documentation
+# lists for macOS: the symbols of ServiceManagement.tbd of the full Open SDK, a link stub without headers.
+# Apple publishes no source code of ServiceManagement, so the names come from its documentation.
+# Made by tools/doc_symbols.py (do not edit) from the pages of
+# developer.apple.com/documentation, fetched 2026-12-22.
+#
+# <symbol> <kind> <macOS> <page>
+#   kind    func (a function) or data (a variable or constant)
+#   macOS   the release that brought it, as the page gives it; - if it gives none
+#   page    the page of the symbol, developer.apple.com/documentation/<page>
+# The documentation does not say which symbols exist only on one architecture:
+# every symbol is for x86_64 and arm64.
+_SMAppServiceErrorDomain  data 15.0  servicemanagement/smappserviceerrordomain
+_SMCopyAllJobDictionaries func 10.6  servicemanagement/smcopyalljobdictionaries(_:)
+_SMJobBless               func 10.6  servicemanagement/smjobbless(_:_:_:_:)
+_SMJobCopyDictionary      func 10.6  servicemanagement/smjobcopydictionary(_:_:)
+_SMJobRemove              func 10.6  servicemanagement/smjobremove(_:_:_:_:_:)
+_SMJobSubmit              func 10.6  servicemanagement/smjobsubmit(_:_:_:_:)
+_SMLoginItemSetEnabled    func 10.6  servicemanagement/smloginitemsetenabled(_:_:)
+_kSMDomainSystemLaunchd   data 10.6  servicemanagement/ksmdomainsystemlaunchd
+_kSMDomainUserLaunchd     data 10.6  servicemanagement/ksmdomainuserlaunchd
+_kSMErrorDomainFramework  data 10.6  servicemanagement/ksmerrordomainframework
+_kSMErrorDomainIPC        data 10.6  servicemanagement/ksmerrordomainipc
+_kSMErrorDomainLaunchd    data 10.6  servicemanagement/ksmerrordomainlaunchd
