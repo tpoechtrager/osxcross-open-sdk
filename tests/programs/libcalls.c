@@ -7,7 +7,36 @@
 #include <stdlib.h>
 
 #ifndef __i386__
-static int near(double a, double b) { return a > b - 1e-6 && a < b + 1e-6; }
+static int near(double a, double b, double eps) { return fabs(a - b) <= eps * (1 + fabs(b)); }
+
+/* sin and cos differ for most of these values, so swapped results are found */
+static int check_pi(void) {
+  static const double values[] = {-1.8, -0.7, -0.1, 0, 0.1, 0.2, 0.3, 0.6, 0.9, 1.2, 1.7, 2.3};
+  int bad = 0;
+  unsigned i;
+  for (i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+    volatile double vx = values[i];
+    volatile float vf = (float)vx;
+    double x = vx, p = x * M_PI, s, c;
+    float f = vf, sf, cf;
+    double pf = (double)f * M_PI;
+    double sp = __sinpi(x), cp = __cospi(x);
+    float spf = __sinpif(f), cpf = __cospif(f);
+    int ok = near(sp, sin(p), 1e-13) && near(cp, cos(p), 1e-13) && near(spf, sin(pf), 1e-5) && near(cpf, cos(pf), 1e-5);
+    ok = ok && near(__tanpi(x), tan(p), 1e-12) && near(__tanpif(f), tan(pf), 1e-4);
+    __sincospi(x, &s, &c);
+    __sincospif(f, &sf, &cf);
+    ok = ok && near(s, sin(p), 1e-13) && near(c, cos(p), 1e-13) && near(sf, sin(pf), 1e-5) && near(cf, cos(pf), 1e-5);
+    __sincos(x, &s, &c);
+    __sincosf(f, &sf, &cf);
+    ok = ok && near(s, sin(x), 1e-13) && near(c, cos(x), 1e-13) && near(sf, sin((double)f), 1e-5) && near(cf, cos((double)f), 1e-5);
+    if (!ok) {
+      printf("wrong result for %g\n", x);
+      bad = 1;
+    }
+  }
+  return bad;
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -19,23 +48,8 @@ int main(int argc, char **argv) {
   float sf = sinf(f), cf = cosf(f);
   printf("%g %g %g %g %g %g\n", a, (double)b, s, c, (double)sf, (double)cf);
 #ifndef __i386__
-  {
-    double q = x / 8, sp = __sinpi(q), cp = __cospi(q), sp2, cp2;
-    float qf = f / 8, spf = __sinpif(qf), cpf = __cospif(qf), spf2, cpf2;
-    double s2, c2;
-    float sf2, cf2;
-    __sincos(x, &s2, &c2);
-    __sincosf(f, &sf2, &cf2);
-    if (!(near(s2, s) && near(c2, c) && near(sf2, sf) && near(cf2, cf)))
-      return 1;
-    __sincospi(x / 4, &sp2, &cp2);
-    __sincospif(f / 4, &spf2, &cpf2);
-    printf("%g %g %g %g %g %g %g %g\n", sp, cp, (double)spf, (double)cpf, sp2, cp2, (double)spf2, (double)cpf2);
-    if (argc < 2 && !(near(sp, M_SQRT1_2) && near(cp, M_SQRT1_2) && near(spf, M_SQRT1_2) && near(cpf, M_SQRT1_2) &&
-                      near(sp2, 1) && near(cp2, 0) && near(spf2, 1) && near(cpf2, 0) &&
-                      near(__tanpi(q), 1) && near(__tanpif(qf), 1)))
-      return 1;
-  }
+  if (check_pi())
+    return 1;
 #endif
   return a > 99.0 && a < 101.0 ? 0 : 1;
 }
