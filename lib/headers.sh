@@ -155,15 +155,15 @@ step_headers() {
   # math.h: only __DARWIN_NO_LONG_LONG hides the long long variants.
   sed_inplace "$STAGE_INC/architecture/arm/math.h" 's/^#if ( defined (__STDC_VERSION__) && __STDC_VERSION__ >= 199901L ) || ! defined( __STRICT_ANSI__ )  || ! defined( __GNUC__ )$/#if !(__DARWIN_NO_LONG_LONG)/'
   add_notice "$STAGE_INC/architecture/arm/math.h" "the condition that hides the long long functions is the one of the Intel math.h"
-  # fpclassify of the ARM math.h calls __fpclassify for a double.  Libm defines that function for 32-bit ARM, but no
-  # source says that libSystem has it on arm64.  Use the builtin of the compiler, which needs no function, and remove
-  # the declaration, so that the stub of libSystem does not list the function for arm64.
-  sed_inplace "$STAGE_INC/architecture/arm/math.h" 's/__fpclassify((double)(x))/__builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, (double)(x))/'
-  sed_inplace "$STAGE_INC/architecture/arm/math.h" '/^extern int __fpclassify(double *);$/d'
-  if ! grep -q '__builtin_fpclassify' "$STAGE_INC/architecture/arm/math.h" || grep -q '__fpclassify(' "$STAGE_INC/architecture/arm/math.h"; then
+  # fpclassify of the ARM math.h calls __fpclassifyf, __fpclassify and __fpclassifyl.  Libm defines the first two for
+  # 32-bit ARM, but no source says that libSystem has any of them on arm64.  Use the builtin of the compiler, which
+  # needs no function, and remove the declarations, so that the stub of libSystem does not list the functions for arm64.
+  sed_inplace "$STAGE_INC/architecture/arm/math.h" 's/__fpclassify[fl]\{0,1\} *((\([a-z ]*\))(x))/__builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, (\1)(x))/'
+  sed_inplace "$STAGE_INC/architecture/arm/math.h" '/^extern int __fpclassify[fl]\{0,1\} *(/d'
+  if [ "$(grep -c '__builtin_fpclassify' "$STAGE_INC/architecture/arm/math.h")" -ne 3 ] || grep -q '__fpclassify' "$STAGE_INC/architecture/arm/math.h"; then
     die "architecture/arm/math.h: the change of fpclassify did not apply"
   fi
-  add_notice "$STAGE_INC/architecture/arm/math.h" "fpclassify uses the builtin of the compiler for a double; the declaration of __fpclassify is removed"
+  add_notice "$STAGE_INC/architecture/arm/math.h" "fpclassify uses the builtin of the compiler; the declarations of __fpclassify, __fpclassifyf and __fpclassifyl are removed"
   headers_objc
   # (architecture/arm and architecture/i386 have Libm's math.h and fenv.h from
   # above; the headers of the project architecture are added to them)

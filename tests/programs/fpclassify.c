@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: 0BSD */
-/* fpclassify for each type.  On arm64 the result for a double must come from the compiler:
-   the array sizes are only constant without a call of __fpclassify (in C++, libc++ has its own
-   fpclassify).  Built as C and as C++. */
+/* fpclassify for each type.  On arm64 the result must come from the compiler: the array sizes
+   are only constant without a call of __fpclassify, __fpclassifyf or __fpclassifyl (in C++,
+   libc++ has its own fpclassify).  Built as C and as C++. */
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
 
 #if defined(__arm64__) && !defined(__cplusplus)
 typedef char zero_is_constant[__builtin_constant_p(fpclassify(0.0)) ? 1 : -1];
-typedef char normal_is_constant[__builtin_constant_p(fpclassify(1.0)) ? 1 : -1];
+typedef char double_is_constant[__builtin_constant_p(fpclassify(1.0)) ? 1 : -1];
+typedef char float_is_constant[__builtin_constant_p(fpclassify(1.0f)) ? 1 : -1];
+typedef char long_double_is_constant[__builtin_constant_p(fpclassify(1.0L)) ? 1 : -1];
 #endif
 
 int main(void) {

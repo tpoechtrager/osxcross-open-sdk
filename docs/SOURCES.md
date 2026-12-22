@@ -817,10 +817,10 @@ The published Libm lacks these declarations and macros:
 - `FP_FAST_FMA` and `FP_FAST_FMAF` for arm64: C defines them if `fma` is about as fast as a multiplication and an addition.  
   They get the values of `__FP_FAST_FMA` and `__FP_FAST_FMAF`, if the compiler predefines these (Clang does for arm64).
 - `HUGE` for arm64: `MAXFLOAT`, under the same conditions as in Libm's `math.h` for Intel.
-- `fpclassify` of a `double` for arm64: Libm's ARM `math.h` calls `__fpclassify`, which Libm defines for 32-bit ARM. No source  
-  says that libSystem has this function on arm64. The Open SDK uses `__builtin_fpclassify` instead, with the `FP_*` macros in the  
-  order that libc++'s `math.h` uses. The compiler then generates the code itself. The declaration of `__fpclassify` is removed  
-  there, so the stub of libSystem does not list the function for arm64.
+- `fpclassify` for arm64: Libm's ARM `math.h` calls `__fpclassifyf`, `__fpclassify` and `__fpclassifyl`. Libm defines the first  
+  two for 32-bit ARM. No source says that libSystem has any of them on arm64. The Open SDK uses `__builtin_fpclassify` instead,  
+  with the `FP_*` macros in the order that libc++'s `math.h` uses. The compiler then generates the code itself. The declarations  
+  are removed there, so the stub of libSystem does not list the functions for arm64.
 
 **Not in the Open SDK:** the functions for `_Float16` (`__sqrtf16`, ...): no source for their declarations was found.
 
