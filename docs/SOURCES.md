@@ -40,7 +40,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 |---|---|
 | Headers of the Open SDK | The install scripts of the apple-oss projects ([details](#headers-of-the-open-sdk)) |
 | Repairs of those headers | Own work, with a notice in each file ([details](#repairs-of-those-headers)) |
-| `__exp10`, `__sinpi`, `FP_FAST_FMA`, `HUGE`, ... in `math.h` | LLVM, Clang, XLA, GDL, apple-oss Libm ([details](#additions-to-mathh)) |
+| `__exp10`, `__sinpi`, `FP_FAST_FMA`, `HUGE`, `fpclassify`, ... in `math.h` | LLVM, Clang, XLA, GDL, apple-oss Libm ([details](#additions-to-mathh)) |
 | `TargetConditionals.h` | CarbonHeaders, compiler macros ([details](#targetconditionalsh)) |
 | `architecture/arm64/fenv.h` | apple-oss Libm, Arm Architecture Reference Manual, xnu ([details](#architecturearm64fenvh)) |
 | `libDER/DERItem.h`, `libDER/libDER_config.h` | xnu `EXTERNAL_HEADERS/libDER/` ([details](#libderderitemh-libderlibder_configh)) |
@@ -786,7 +786,9 @@ macro gets its definition before its first `#include`, in the form of the templa
 - Clang 23.1.6: [`clang/include/clang/Basic/Builtins.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/include/clang/Basic/Builtins.td) (`Sinpi`, `Cospi`, `Tanpi`),
   [`clang/test/CodeGen/libcall-declarations.c`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/test/CodeGen/libcall-declarations.c),
   [`clang/lib/Basic/Targets/AArch64.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/Basic/Targets/AArch64.cpp) (`__FP_FAST_FMA`)
-- apple-oss [Libm](https://github.com/apple-oss-distributions/Libm/tree/Libm-2026): [`Source/Intel/math.h`](https://github.com/apple-oss-distributions/Libm/blob/Libm-2026/Source/Intel/math.h) (`HUGE`)
+- apple-oss [Libm](https://github.com/apple-oss-distributions/Libm/tree/Libm-2026): [`Source/Intel/math.h`](https://github.com/apple-oss-distributions/Libm/blob/Libm-2026/Source/Intel/math.h) (`HUGE`),
+  [`Source/ARM/math.h`](https://github.com/apple-oss-distributions/Libm/blob/Libm-2026/Source/ARM/math.h) and [`Source/ARM/fpclassify.c`](https://github.com/apple-oss-distributions/Libm/blob/Libm-2026/Source/ARM/fpclassify.c) (`fpclassify`)
+- For `fpclassify`: LLVM 21.1.8: [`libcxx/include/math.h`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxx/include/math.h) (`__builtin_fpclassify`)
 - The C standard (C99, 7.12): the meaning of `FP_FAST_FMA` and `FP_FAST_FMAF`
 - For `__sincos`: [XLA](https://github.com/openxla/xla) 22e95ac: [`xla/backends/cpu/codegen/builtin_symbols.cc`](https://github.com/openxla/xla/blob/22e95ac1961ad38350221f4c4927f4d311d4a141/xla/backends/cpu/codegen/builtin_symbols.cc),
   [GDL](https://github.com/gnudatalanguage/gdl) b19de20: [`src/ssrfpack.c`](https://github.com/gnudatalanguage/gdl/blob/b19de20456aa3ae27ddaa7a37de93ca076487d49/src/ssrfpack.c),
@@ -810,6 +812,10 @@ The published Libm lacks these declarations and macros:
 - `FP_FAST_FMA` and `FP_FAST_FMAF` for arm64: C defines them if `fma` is about as fast as a multiplication and an addition.  
   They get the values of `__FP_FAST_FMA` and `__FP_FAST_FMAF`, if the compiler predefines these (Clang does for arm64).
 - `HUGE` for arm64: `MAXFLOAT`, under the same conditions as in Libm's `math.h` for Intel.
+- `fpclassify` of a `double` for arm64: Libm's ARM `math.h` calls `__fpclassify`, which Libm defines for 32-bit ARM. No source  
+  says that libSystem has this function on arm64. The Open SDK uses `__builtin_fpclassify` instead, with the `FP_*` macros in the  
+  order that libc++'s `math.h` uses. The compiler then generates the code itself. The declaration of `__fpclassify` is removed  
+  there, so the stub of libSystem does not list the function for arm64.
 
 **Not in the Open SDK:** the functions for `_Float16` (`__sqrtf16`, ...): there is no public source for their declarations.
 
