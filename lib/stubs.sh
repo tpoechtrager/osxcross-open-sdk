@@ -169,8 +169,9 @@ stubs_libunwind() {
 }
 
 # stubs_spi: the private symbols of libSystem that the sanitizer runtimes of
-# compiler-rt need (data/symbols/libsystem-spi.txt), those of this release (the
-# private headers of its projects declare them; spi_syms.py checks it)
+# compiler-rt need and those of the blocks runtime (data/symbols/libsystem-spi.txt),
+# those of this release (the private headers of its projects declare them;
+# spi_syms.py checks it)
 stubs_spi() {
   python3 -I "$HELPERS/spi_syms.py" "$SRC" "$DATA/symbols/libsystem-spi.txt" "$STAGE_WORK/spi.syms" \
     --archs "$TBD_ARCHS" --macos "$SDK_VERSION" ||

@@ -15,8 +15,8 @@ At run time macOS loads its own libraries.
   - for x86_64 the legacy names (`_select`, `_opendir`, ...),
   - the builtins of compiler-rt that macOS exports from libSystem
     ([SOURCES.md](SOURCES.md#compiler-rt-builtins-in-libsystembtbd)),
-  - the private functions that the sanitizer runtimes of compiler-rt call
-    ([SOURCES.md](SOURCES.md#private-symbols-for-the-sanitizers)),
+  - the private functions that the sanitizer runtimes of compiler-rt call, and those of the blocks runtime
+    ([SOURCES.md](SOURCES.md#private-symbols-of-libsystem)),
   - the functions of libunwind without a header ([SOURCES.md](SOURCES.md#functions-of-libunwind-without-a-header)).
 
   Extra and excluded symbols are in `data/symbols/`, each with its source.

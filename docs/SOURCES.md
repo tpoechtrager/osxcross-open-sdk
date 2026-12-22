@@ -22,7 +22,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | Symbols of `libSystem.B.tbd` | Headers, alias lists, system calls, export lists ([details](#symbols-of-libsystembtbd)) |
 | compiler-rt builtins in `libSystem.B.tbd` | LLVM `apple_versioning.c` and `CMakeLists.txt` ([details](#compiler-rt-builtins-in-libsystembtbd)) |
 | Functions of libunwind without a header | `libunwind/src/libunwind.cpp` of apple-oss libunwind-201 ([details](#functions-of-libunwind-without-a-header)) |
-| Private symbols for the sanitizers | Private headers of the apple-oss projects dyld, libmalloc, libdispatch, libplatform ([details](#private-symbols-for-the-sanitizers)) |
+| Private symbols of libSystem | Private headers of the apple-oss projects dyld, libmalloc, libdispatch, libplatform, libclosure ([details](#private-symbols-of-libsystem)) |
 | Other public symbols of `libSystem.B.tbd` without a header | apple-oss Libc, libplatform, Libm, libpthread ([details](#other-symbols-of-libsystembtbd-without-a-header)) |
 | libedit's readline layer | The install script of apple-oss libedit ([details](#libedits-readline-layer)) |
 | Symbols of the other `.tbd`s | Headers and export lists of the apple-oss projects ([details](#symbols-of-the-other-tbds)) |
@@ -184,7 +184,7 @@ Then names are added that the headers do not give:
 More symbols, each in a section of its own:
 - The builtins of compiler-rt: [below](#compiler-rt-builtins-in-libsystembtbd).
 - The functions of libunwind that no header declares: [below](#functions-of-libunwind-without-a-header).
-- The private symbols that the sanitizers of compiler-rt need: [below](#private-symbols-for-the-sanitizers).
+- The private symbols that the sanitizers of compiler-rt need, and those of the blocks runtime: [below](#private-symbols-of-libsystem).
 - Public functions that the scan of the headers does not find: [below](#other-symbols-of-libsystembtbd-without-a-header).
 - The symbols of libxpc (full Open SDK): [below](#xpcxpch-and-its-symbols).
 
@@ -271,7 +271,7 @@ Nothing open shows that macOS has them.
 
 ---
 
-### Private symbols for the sanitizers
+### Private symbols of libSystem
 
 **Files:**
 
@@ -284,6 +284,7 @@ Nothing open shows that macOS has them.
 - [dyld](https://github.com/apple-oss-distributions/dyld/tree/dyld-1378): [`include/mach-o/dyld_priv.h`](https://github.com/apple-oss-distributions/dyld/blob/dyld-1378/include/mach-o/dyld_priv.h), [`libdyld/libdyldGlue.cpp`](https://github.com/apple-oss-distributions/dyld/blob/dyld-1378/libdyld/libdyldGlue.cpp)
 - apple-oss [libmalloc](https://github.com/apple-oss-distributions/libmalloc/tree/libmalloc-812.100.31), [libdispatch](https://github.com/apple-oss-distributions/libdispatch/tree/libdispatch-1542.100.32), [libplatform](https://github.com/apple-oss-distributions/libplatform/tree/libplatform-375.120.2): their private headers (below) and source files
 - [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`compiler-rt/lib/`](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6/compiler-rt/lib) (which symbols the sanitizers use)
+- apple-oss [libclosure](https://github.com/apple-oss-distributions/libclosure/tree/libclosure-96): [`Block_private.h`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/Block_private.h), [`Blocks.alias`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/Blocks.alias), [`data.c`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/data.c), [`runtime.cpp`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/runtime.cpp)
 
 **Details:**
 
@@ -297,6 +298,17 @@ Each symbol is declared in a private header of its project and defined in its so
 - libdispatch `private/mach_private.h` (`dispatch_mach_create`, `dispatch_mach_create_f`)  
   and `private/layout_private.h` (`dispatch_queue_offsets`)
 - libplatform `private/os/lock_private.h` (`os_unfair_lock_lock_with_options`, `os_lock_lock`, `os_lock_unlock`, `os_lock_trylock`)
+
+The private symbols of the blocks runtime are the names that `Block_private.h` of libclosure declares in every release of  
+the Open SDK (macOS 10.9 to 26.5), for programs that declare them themselves:
+- `_NSConcreteMallocBlock` (WebKit uses it in `wtf/BlockPtr.h`), `_NSConcreteAutoBlock`, `_NSConcreteFinalizingBlock`  
+  and `_NSConcreteWeakBlockVariable`: defined in `data.c` up to macOS 10.15; since macOS 11 `Blocks.alias` makes them  
+  aliases of Objective-C classes, and `data.c` is only for a build without Objective-C.
+- `_Block_use_RR2` (libdispatch calls it in `src/object.m`), `Block_size`, `_Block_signature`, `_Block_has_signature`,  
+  `_Block_layout`, `_Block_extended_layout`, `_Block_use_stret`, `_Block_tryRetain` and `_Block_isDeallocating`:  
+  defined in `runtime.cpp` (`runtime.c` up to macOS 10.13).
+- Not in the list: `_Block_copy_collectable`, `_Block_dump`, `_Block_use_GC`, `_Block_use_GC5` and `_Block_use_RR`,  
+  which only the header of macOS 10.9 to 10.11 (libclosure-63 and libclosure-65) declares.
 
 The list names the first release of each symbol: the first release whose header (the tag of its manifest) declares it.  
 `_dyld_get_dyld_header` is only in the sources of macOS 26.5, so the other releases do not get it (compiler-rt imports it weakly).

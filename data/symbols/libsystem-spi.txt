@@ -1,8 +1,9 @@
-# Private functions and variables of libSystem (SPI) that the sanitizer
+# Private functions and variables of libSystem (SPI): those that the sanitizer
 # runtimes of compiler-rt (libclang_rt.asan_osx_dynamic.dylib, ubsan, lsan,
-# tsan, rtsan, tysan, stats) refer to.  compiler-rt declares them itself
-# (it includes no private header), so the SDK only gets the symbols, no
-# header.  Without them the runtimes do not link against the SDK.
+# tsan, rtsan, tysan, stats) refer to, and those of the blocks runtime
+# (libclosure).  Their users declare them themselves (compiler-rt includes no
+# private header), so the SDK only gets the symbols, no header.  Without them
+# the sanitizer runtimes do not link against the SDK.
 #
 # <symbol> <project> <header> <first>
 #   symbol    the Mach-O name
@@ -45,3 +46,23 @@ _os_unfair_lock_lock_with_options libplatform private/os/lock_private.h  10.13
 _os_lock_lock                     libplatform private/os/lock_private.h  10.13
 _os_lock_unlock                   libplatform private/os/lock_private.h  10.13
 _os_lock_trylock                  libplatform private/os/lock_private.h  10.13
+
+# libsystem_blocks: the private interface of the blocks runtime.
+# The classes of blocks; definitions: libclosure/data.c up to macOS 10.15, libclosure/Blocks.alias since macOS 11
+# (aliases of Objective-C classes; data.c is then only for a build without Objective-C).
+# User of _NSConcreteMallocBlock: WebKit (Source/WTF/wtf/BlockPtr.h)
+__NSConcreteMallocBlock           libclosure  Block_private.h            10.9
+__NSConcreteAutoBlock             libclosure  Block_private.h            10.9
+__NSConcreteFinalizingBlock       libclosure  Block_private.h            10.9
+__NSConcreteWeakBlockVariable     libclosure  Block_private.h            10.9
+# Definitions: libclosure/runtime.c, runtime.cpp since libclosure-73 (macOS 10.14).
+# User of _Block_use_RR2: libdispatch (src/object.m)
+__Block_use_RR2                   libclosure  Block_private.h            10.9
+_Block_size                       libclosure  Block_private.h            10.9
+__Block_signature                 libclosure  Block_private.h            10.9
+__Block_has_signature             libclosure  Block_private.h            10.9
+__Block_layout                    libclosure  Block_private.h            10.9
+__Block_extended_layout           libclosure  Block_private.h            10.9
+__Block_use_stret                 libclosure  Block_private.h            10.9
+__Block_tryRetain                 libclosure  Block_private.h            10.9
+__Block_isDeallocating            libclosure  Block_private.h            10.9
