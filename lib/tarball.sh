@@ -31,7 +31,7 @@ step_tarball() {
   local mtime_iso="$TARBALL_MTIME:00 UTC"                          # tar --mtime
   local mtime_touch; mtime_touch=$(echo "$TARBALL_MTIME" | tr -d ' :-').00   # touch -t
   local gtar=
-  if tar --version 2>/dev/null | grep -q GNU; then gtar=tar
+  if tar --version 2>/dev/null | grep GNU > /dev/null; then gtar=tar
   elif command -v gtar >/dev/null 2>&1; then gtar=gtar; fi
   if [ -n "$gtar" ] && [ -z "${OPEN_SDK_BSDTAR:-}" ]; then
     # GNU tar
@@ -43,7 +43,7 @@ step_tarball() {
     # (another archive format), the files in the archive are the same.
     command -v bsdtar >/dev/null 2>&1 || die "need GNU tar (gtar) or bsdtar for the tarball"
     local mt=()
-    if bsdtar --help 2>&1 | grep -q -e --clamp-mtime; then
+    if bsdtar --help 2>&1 | grep -e --clamp-mtime > /dev/null; then
       mt=(--mtime "$mtime_iso" --clamp-mtime)
     else
       # old bsdtar: the mtime comes from the files (touch -h is missing on OpenBSD)

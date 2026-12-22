@@ -414,7 +414,7 @@ check_tools() {
   # 2. Versions and variants.
   python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 7))' 2>/dev/null ||
     die "Python 3.7 or newer is needed ($(python3 -V 2>&1))"
-  if has_step headers && ! "$MAKE" --version 2>/dev/null | grep -q GNU; then
+  if has_step headers && ! "$MAKE" --version 2>/dev/null | grep GNU > /dev/null; then
     die "GNU make is needed for the Makefiles of xnu (BSD: pkg/pkg_add gmake)"
   fi
 

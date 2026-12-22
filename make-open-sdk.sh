@@ -290,8 +290,10 @@ check_min_target() {
     echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET is above the SDK's release $SDK_VERSION" >&2
     exit 2
   fi
+  # (grep without -q here and in lib/: -q ends at the first match, and if the other command still
+  # writes, SIGPIPE makes the pipe fail under pipefail)
   # a target below 10.9 needs startup objects (Csu), which only the manifests of macOS 10.9 to 10.15 have
-  if csu_needed && ! printf '%s\n' "$PROJECTS" | grep -q '^Csu '; then
+  if csu_needed && ! printf '%s\n' "$PROJECTS" | grep '^Csu ' > /dev/null; then
     echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET needs the project Csu, which the manifest of macOS $SDK_VERSION does not have" >&2
     exit 2
   fi
@@ -302,7 +304,7 @@ check_min_target() {
 # load_manifest, like check_min_target.
 check_full_release() {
   [ "$VARIANT" = core ] && return 0
-  if ! releases full | grep -qxF "$SDK_VERSION"; then
+  if ! releases full | grep -xF "$SDK_VERSION" > /dev/null; then
     echo "make-open-sdk.sh: the full SDK is made for macOS $(releases full | tr '\n' ' ')only; use --core for macOS $SDK_VERSION" >&2
     exit 2
   fi

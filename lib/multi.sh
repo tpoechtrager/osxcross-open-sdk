@@ -26,7 +26,7 @@ expand_macos_list() {
   local list=$1 variant=$2 v seen=" "
   if [ "$list" = all ]; then
     for v in $(releases); do
-      if [ "$variant" = core ] || ! releases full | grep -qxF "$v"; then echo "$v core"; else echo "$v full"; fi
+      if [ "$variant" = core ] || ! releases full | grep -xF "$v" > /dev/null; then echo "$v core"; else echo "$v full"; fi
     done
     return 0
   fi
@@ -37,11 +37,11 @@ expand_macos_list() {
   for v in $(printf '%s\n' "$list" | tr , ' '); do
     case $seen in *" $v "*) continue;; esac
     seen="$seen$v "
-    if ! releases | grep -qxF "$v"; then
+    if ! releases | grep -xF "$v" > /dev/null; then
       echo "make-open-sdk.sh: no manifest for macOS $v; releases with a manifest: $(releases | tr '\n' ' ')" >&2
       return 1
     fi
-    if [ "$variant" = full ] && ! releases full | grep -qxF "$v"; then
+    if [ "$variant" = full ] && ! releases full | grep -xF "$v" > /dev/null; then
       echo "make-open-sdk.sh: the full SDK is made for macOS $(releases full | head -n 1) and later; use --core for macOS $v" >&2
       return 2
     fi
@@ -55,7 +55,7 @@ expand_macos_list() {
 expand_release_list() {
   local v
   for v in $(releases); do
-    if releases full | grep -qxF "$v"; then echo "$v full"; fi
+    if releases full | grep -xF "$v" > /dev/null; then echo "$v full"; fi
     echo "$v core"
   done
 }

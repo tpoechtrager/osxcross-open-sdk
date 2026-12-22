@@ -127,7 +127,7 @@ stubs_keymgr() {
     "$CLANG_PATH" -target "$a-apple-macosx$SDK_VERSION" -isysroot "$STAGE" -I"$SRC/keymgr" -w -S -o "$STAGE_WORK/keymgr-$a.s" "$SRC/keymgr/keymgr.c" ||
       die "keymgr.c does not compile for $a"
     awk -v a="$a" '$1 == ".globl" { print a, $2 }' "$STAGE_WORK/keymgr-$a.s" >> "$STAGE_WORK/libsystem.syms"
-    awk '$1 == ".globl"' "$STAGE_WORK/keymgr-$a.s" | grep -q __keymgr_dwarf2_register_sections ||
+    awk '$1 == ".globl"' "$STAGE_WORK/keymgr-$a.s" | grep __keymgr_dwarf2_register_sections > /dev/null ||
       die "keymgr.c does not define __keymgr_dwarf2_register_sections for $a"
   done
 }
