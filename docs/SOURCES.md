@@ -58,7 +58,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | `CoreServices/FSEvents.h` and its symbols | Apple's documentation, fsevent-sys, dotnet/macios ([details](#coreservicesfseventsh-and-its-symbols)) |
 | `Security` names of macOS 27.0 | Apple's documentation, apple-oss Security 61901.120.67 ([details](#security-names-of-macos-270)) |
 | `IOKit` device families | IOKitUser's module map, the Xcode projects of the families, IOUSBFamily 560.4.2, IOSerialFamily 93.200.2, Apple documentation ([details](#iokit-device-families)) |
-| Link stubs of 20 frameworks without headers in the Open SDK (Foundation, AppKit, CoreGraphics, ...) | Apple's documentation, GNUstep, open projects ([details](#link-stubs-from-apples-documentation)) |
+| Link stubs of 27 frameworks without headers in the Open SDK (Foundation, AppKit, CoreGraphics, ...) | Apple's documentation, GNUstep, open projects ([details](#link-stubs-from-apples-documentation)) |
 | `OpenGL.framework` (headers, link stub) | Khronos OpenGL Registry (`gl.xml`), open projects that declare CGL ([details](#openglframework)) |
 | Install names of Foundation, CoreServices | dyld and the apple-oss projects CF and Security ([details](#install-names-of-foundation-coreservices)) |
 | Layout of the frameworks, `Cocoa.framework` | Apple's documentation of framework bundles and of Cocoa, python-build-standalone ([details](#framework-layout-and-cocoaframework)) |
@@ -1372,8 +1372,9 @@ a crate that calls `CGMainDisplayID` declares it and links `-framework CoreGraph
 
 The framework of each list is the module that the pages of Apple's documentation name.  
 `data/frameworks.txt` has the first macOS release of every framework of the full Open SDK: the platform "macOS 10.11+" of the  
-framework's page (`developer.apple.com/documentation/metal`, pages downloaded 2026-11-26/27); for Vision, whose page names none, that of  
-`VNRequest` (10.13). The Open SDK of an older release leaves the framework out (Metal and MetalKit before 10.11, Vision before 10.13,  
+framework's page (`developer.apple.com/documentation/metal`, pages downloaded 2026-11-26/27, those of the seven frameworks  
+from CoreMIDI to ServiceManagement in the table below 2026-12-22); for Vision, whose page names none, that of `VNRequest` (10.13).  
+The Open SDK of an older release leaves the framework out (Metal and MetalKit before 10.11, Vision before 10.13,  
 UniformTypeIdentifiers before 11.0, ScreenCaptureKit before 12.3). Carbon, OpenGL and Cocoa have no page that names a release: `-`, older than every release of the Open SDK.  
 Every framework has every architecture of the release (no public source says otherwise).
 
@@ -1467,9 +1468,9 @@ the directory of the version in the bundle (see [framework layout](#framework-la
 | WebKit | A | WebKit's own `WebKit.xcconfig`, Webviews.jl, gosx [3] |
 | UniformTypeIdentifiers | A | python-build-standalone [1] |
 | OpenDirectory | A | OpenDirectory-146 [3] |
-| CoreMIDI, CoreBluetooth, CoreLocation, LocalAuthentication | A | [Natron's list of system libraries](https://github.com/NatronGitHub/Natron/blob/102a505d9153582d15118e2c59f5fdb9895958b8/tools/tart/macos14-system-libs.txt) (102a505) |
-| ScreenCaptureKit | A | [Voicebox issue 391](https://github.com/jamiepine/voicebox/issues/391) (dyld error) |
-| UserNotifications, ServiceManagement | A | [BTLEmap issue 1](https://github.com/seemoo-lab/BTLEmap/issues/1) (macOS crash report) |
+| CoreMIDI, CoreBluetooth, CoreLocation, LocalAuthentication | A | Natron [4] |
+| ScreenCaptureKit | A | Voicebox [4] |
+| UserNotifications, ServiceManagement | A | BTLEmap [4] |
 
 1. The lists of macOS system libraries of [astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone/tree/139273f) 139273f, [`src/validation.rs`](https://github.com/astral-sh/python-build-standalone/blob/139273f/src/validation.rs) (MPL-2.0),  
    and [michidk/maiko](https://github.com/michidk/maiko/tree/f984528) f984528, [`crates/patcher/src/macos.rs`](https://github.com/michidk/maiko/blob/f984528/crates/patcher/src/macos.rs) (MIT).
@@ -1490,6 +1491,10 @@ the directory of the version in the bundle (see [framework layout](#framework-la
    - OpenDirectory: apple-oss [OpenDirectory](https://github.com/apple-oss-distributions/OpenDirectory/tree/OpenDirectory-146), tag OpenDirectory-146, [`OpenDirectory.xcodeproj/project.pbxproj`](https://github.com/apple-oss-distributions/OpenDirectory/blob/OpenDirectory-146/OpenDirectory.xcodeproj/project.pbxproj)  
      (`INSTALL_PATH = /System/Library/Frameworks`, `PRODUCT_NAME = OpenDirectory`, `FRAMEWORK_VERSION = A`,  
      `DYLIB_COMPATIBILITY_VERSION = DYLIB_CURRENT_VERSION = 1`).
+4. - CoreMIDI, CoreBluetooth, CoreLocation, LocalAuthentication: [NatronGitHub/Natron](https://github.com/NatronGitHub/Natron/tree/102a505) 102a505,  
+     [`tools/tart/macos14-system-libs.txt`](https://github.com/NatronGitHub/Natron/blob/102a505/tools/tart/macos14-system-libs.txt) (GPL-2.0; the full path in a list of the system libraries that its programs may load).
+   - ScreenCaptureKit: [Voicebox issue 391](https://github.com/jamiepine/voicebox/issues/391) (the full path in a dyld message).
+   - UserNotifications, ServiceManagement: [BTLEmap issue 1](https://github.com/seemoo-lab/BTLEmap/issues/1) (the full path in the list of loaded libraries of a crash report).
 
 ---
 
