@@ -3,8 +3,9 @@
 """Symbol lists for libc++.1 and libc++abi from LLVM's ABI lists.
 
 usage: cxx_syms.py LLVM_PROJECT OUTDIR
-writes OUTDIR/libcxx.syms, OUTDIR/libcxxabi.syms and OUTDIR/libcxxabi-reexported.syms
-(the symbols of libc++abi that libc++ re-exports), lines "<arch> <symbol>"
+writes OUTDIR/libcxx.syms, OUTDIR/libcxxabi.syms, OUTDIR/libcxxabi-reexported.syms
+(the symbols of libc++abi that libc++ re-exports) and OUTDIR/libcxxabi-weak.syms
+(those of libc++abi that are weak definitions), lines "<arch> <symbol>"
 """
 import argparse
 import ast
@@ -102,6 +103,12 @@ def main(argv):
     with open(os.path.join(out, "libcxxabi-reexported.syms"), "w") as f:
         for arch in archs:
             for s in sorted(abiexp):
+                f.write("%s %s\n" % (arch, s))
+    # the operators new and delete: weak definitions (libcxxabi/src/stdlib_new_delete.cpp),
+    # so that a program can replace them for every library of the process
+    with open(os.path.join(out, "libcxxabi-weak.syms"), "w") as f:
+        for arch in archs:
+            for s in sorted(exp(root, "libcxxabi/lib/new-delete.exp")):
                 f.write("%s %s\n" % (arch, s))
     print("libc++ %s symbols, libc++abi %d" % ("/".join(str(len(cxx[a] - abiexp)) for a in archs), len(abiexp)))
     return 0

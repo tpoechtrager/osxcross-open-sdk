@@ -511,7 +511,9 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
 - [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-4.0.0) 4.0.0: [`libcxx/lib/abi/x86_64-apple-darwin16.0.0.abilist`](https://github.com/llvm/llvm-project/blob/llvmorg-4.0.0/libcxx/lib/abi/x86_64-apple-darwin16.0.0.abilist) (macOS 10.12 to 10.14)
 - [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8), the release of the libc++ (21.1.8, the default of macOS 26.5; `data/libcxx-versions.txt` has the others):  
   [`libcxx/src/`](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8/libcxx/src) (the i386 list), [`libcxx/lib/abi/*.abilist`](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8/libcxx/lib/abi), [`libcxxabi/lib/*.exp`](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8/libcxxabi/lib),  
-  [`libcxxabi/src/CMakeLists.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxxabi/src/CMakeLists.txt), [`libcxxabi/src/vendor/apple/shims.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxxabi/src/vendor/apple/shims.cpp)
+  [`libcxxabi/src/CMakeLists.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxxabi/src/CMakeLists.txt), [`libcxxabi/src/vendor/apple/shims.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxxabi/src/vendor/apple/shims.cpp),  
+  [`libcxxabi/src/stdlib_new_delete.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxxabi/src/stdlib_new_delete.cpp) (the weak definitions),  
+  [`libcxx/lib/weak.exp`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxx/lib/weak.exp), [`libcxx/src/CMakeLists.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/libcxx/src/CMakeLists.txt)
 
 **Details:**
 
@@ -537,6 +539,12 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
 - The ten typed `operator new`/`operator delete` (with `std::__type_descriptor_t`): `shims.cpp`  
   (LLVM 19 and later; the file does not exist in LLVM 18 and earlier).  
   The libc++ headers do not declare them; they are in `libc++abi.tbd` and re-exported by `libc++.tbd`.
+- `weak-symbols`: the 20 names of `libcxxabi/lib/new-delete.exp`. `stdlib_new_delete.cpp` defines these operators as weak, so that a  
+  program can replace them. With `weak-symbols` in the stub, the linker records that the program overrides them, and the dylibs call the  
+  program's operators too.
+  - The ten typed operators are normal symbols: `shims.cpp` does not define them as weak.
+  - Chosen by the generator: the 16 names of type information in `libcxx/lib/weak.exp` are normal symbols, although  
+    `libcxx/src/CMakeLists.txt` passes that list to the linker of libc++ with `-force_symbols_weak_list`.
 
 **Chosen by the generator:**
 
@@ -559,6 +567,7 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
   [`include/c++/4.2.1/`](https://github.com/apple-oss-distributions/libstdcxx/tree/libstdcxx-104.1/include/c++/4.2.1),
   [`exports/libstdcxx-.exp`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-104.1/exports/libstdcxx-.exp), [`exports/libstdcxx-i386.exp`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-104.1/exports/libstdcxx-i386.exp),
   [`libstdcxx.xcodeproj/project.pbxproj`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-104.1/libstdcxx.xcodeproj/project.pbxproj), [`doc/libstdcxx.txt`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-104.1/doc/libstdcxx.txt)
+- `src/new_op.cc`, `new_opnt.cc`, `new_opv.cc`, `new_opvnt.cc` and `src/del_op*.cc` of [`src/`](https://github.com/apple-oss-distributions/libstdcxx/tree/libstdcxx-104.1/src): the weak definitions
 - the archived release pages of macOS 10.9.5 and 10.10.5 to 10.13.6 name the tags ([Manifests](#manifests))
 
 **Details:**
@@ -571,6 +580,9 @@ use it with `-stdlib=libstdc++` (OSXCross takes it for deployment targets before
   as libstdc++'s `<stdexcept>` includes `<cxxabi.h>`.
 - The symbols: the Xcode project links the dylib with `EXPORTED_SYMBOLS_FILE = exports/libstdcxx-<arch>.exp`: mangled names, one per line;
   the Open SDK takes the lines without comments, sorted and unique (3267 names for each of x86_64 and i386).
+- `weak-symbols`: the eight `operator new` and `operator delete` of the export lists, which `src/new_op*.cc` and `src/del_op*.cc` define with  
+  `__attribute__((__weak__))`. Chosen by the generator: the type information in  
+  [`exports/weak.exp`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-104.1/exports/weak.exp) is listed as normal symbols, although the project links with `-force_symbols_weak_list` and that file.
 - The install name `/usr/lib/libstdc++.6.dylib`, the compatibility version 7 and the product `libstdc++.6.0.9.dylib` are those of the Xcode project;
   its current version is `RC_ProjectSourceVersion`, the number of the tag (`60` or `104.1`).
 - Chosen by the generator: macOS 10.14 and 10.15 have no libstdc++ in the Open SDK, though `release.json` of `macos-10146` and `macos-10156`  

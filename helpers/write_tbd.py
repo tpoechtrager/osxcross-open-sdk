@@ -3,7 +3,7 @@
 """Write a TAPI text stub (tbd v4).
 
 usage: write_tbd.py OUT INSTALL_NAME CURRENT_VERSION SYMFILE [--compat V] [--reexport-symbols SYMFILE]
-       [--reexport-library INSTALL_NAME]... --archs "ARCH..."
+       [--weak-symbols SYMFILE] [--reexport-library INSTALL_NAME]... --archs "ARCH..."
 SYMFILE lines: "<arch> <symbol>" with arch i386, x86_64 or arm64 (arm64e/x86_64h
 share the symbols of arm64/x86_64); --archs: the architectures of the stub, lines of
 other architectures are ignored.
@@ -48,6 +48,8 @@ def main(argv):
     ap.add_argument("--compat", help="the compatibility version")
     ap.add_argument("--reexport-symbols", dest="resyms", metavar="SYMFILE",
                     help="symbols re-exported from another library")
+    ap.add_argument("--weak-symbols", dest="weaksyms", metavar="SYMFILE",
+                    help="the exported and re-exported symbols that are weak definitions")
     ap.add_argument("--reexport-library", dest="relibs", action="append", default=[], metavar="INSTALL_NAME",
                     help="re-export a whole library (tbd reexported-libraries), may be repeated")
     ap.add_argument("--archs", required=True, help="the architectures of the stub (split at spaces)")
@@ -74,6 +76,17 @@ def main(argv):
         for a in archs[1:]:
             r &= d[a]
         return r
+    weak = read_arch_symbols(args.weaksyms, archs) if args.weaksyms else {a: set() for a in archs}
+    rs = read_arch_symbols(resyms, archs) if resyms else {a: set() for a in archs}
+    for a in archs:
+        unknown = weak[a] - syms[a] - rs[a]
+        if unknown:
+            sys.exit("write_tbd.py: weak symbols that the library does not export (%s): %s" % (a, " ".join(sorted(unknown))))
+    weak_ex = {a: syms[a] & weak[a] for a in archs}
+    weak_re = {a: rs[a] & weak[a] for a in archs}
+    for a in archs:
+        syms[a] -= weak[a]
+        rs[a] -= weak[a]
     both = common(syms)
     o = ["--- !tapi-tbd", "tbd-version:     4",
          "targets:         [ %s ]" % ", ".join(allt),
@@ -92,7 +105,7 @@ def main(argv):
     if len(archs) > 1:
         for a in archs:
             block(tmap[a], syms[a] - both)
-    for key, d in (("objc-classes", objc), ("objc-eh-types", eh)):
+    for key, d in (("objc-classes", objc), ("objc-eh-types", eh), ("weak-symbols", weak_ex)):
         c = common(d)
         block(allt, c, key)
         if len(archs) > 1:
@@ -100,16 +113,16 @@ def main(argv):
                 block(tmap[a], d[a] - c, key)
     if resyms:
         # symbols re-exported from another library (as tapi writes them)
-        rs = read_arch_symbols(resyms, archs)
-        rb = common(rs)
         o.append("reexports:")
-        groups = [(allt, rb)]
-        if len(archs) > 1:
-            groups += [(tmap[a], rs[a] - rb) for a in archs]
-        for tg, names in groups:
-            if names:
-                o.append("  - targets:         [ %s ]" % ", ".join(tg))
-                o.append("    symbols:          [ %s ]" % wrap([q(n) for n in sorted(names)], 22))
+        for key, d in (("symbols", rs), ("weak-symbols", weak_re)):
+            rb = common(d)
+            groups = [(allt, rb)]
+            if len(archs) > 1:
+                groups += [(tmap[a], d[a] - rb) for a in archs]
+            for tg, names in groups:
+                if names:
+                    o.append("  - targets:         [ %s ]" % ", ".join(tg))
+                    o.append("    %s:%s[ %s ]" % (key, " " * (17 - len(key)), wrap([q(n) for n in sorted(names)], 22)))
     o.append("...")
     if os.path.lexists(out):
         os.unlink(out)   # never write through a symlink

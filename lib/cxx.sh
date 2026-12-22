@@ -47,12 +47,13 @@ step_cxx() {
   if [ "${LIBCXX_VERSION%%.*}" -ge 19 ]; then
     syms_for_archs "$DATA/symbols/libcxxabi-typed-new.txt" | tee -a "$STAGE_WORK/libcxxabi-reexported.syms" >> "$STAGE_WORK/libcxxabi.syms"
   fi
-  mk_lib_tbd libc++abi "$STAGE_LIB/libc++abi.tbd" "$STAGE_WORK/libcxxabi.syms"
+  mk_lib_tbd libc++abi "$STAGE_LIB/libc++abi.tbd" "$STAGE_WORK/libcxxabi.syms" --weak-symbols "$STAGE_WORK/libcxxabi-weak.syms"
   # libc++.1.dylib re-exports libc++abi (libcxx/CMakeLists.txt, LIBCXX_CXX_ABI
   # system-libcxxabi on Apple platforms); the stub lists its symbols so that
   # programs only record libc++.1; not those of symbols-not-reexported.exp, which
   # only libc++abi exports
-  mk_lib_tbd libc++.1 "$STAGE_LIB/libc++.1.tbd" "$STAGE_WORK/libcxx.syms" --reexport-symbols "$STAGE_WORK/libcxxabi-reexported.syms"
+  mk_lib_tbd libc++.1 "$STAGE_LIB/libc++.1.tbd" "$STAGE_WORK/libcxx.syms" --reexport-symbols "$STAGE_WORK/libcxxabi-reexported.syms" \
+    --weak-symbols "$STAGE_WORK/libcxxabi-weak.syms"
   ln -sf libc++.1.tbd "$STAGE_LIB/libc++.tbd"
   # libstdc++ (GCC 4.2.1) of macOS 10.9 to 10.13: the headers and the symbols of the export lists of libstdcxx
   if in_manifest libstdcxx; then
@@ -79,7 +80,9 @@ stubs_libstdcxx() {
     grep -v '^[[:space:]]*#' "$f" | awk 'NF { print $1 }' | LC_ALL=C sort -u | awk -v a="$a" '{ print a " " $0 }' >> "$STAGE_WORK/libstdcxx.syms"
   done
   require_lines "$STAGE_WORK/libstdcxx.syms" 3000 "too few symbols in the export lists of libstdcxx"
-  mk_lib_tbd libstdc++.6.0.9 "$STAGE_LIB/libstdc++.6.0.9.tbd" "$STAGE_WORK/libstdcxx.syms"
+  # the operators new and delete are weak definitions (src/new_op*.cc, src/del_op*.cc), as in libc++abi
+  grep -E ' __Z(nw|na|dl|da)' "$STAGE_WORK/libstdcxx.syms" > "$STAGE_WORK/libstdcxx-weak.syms"
+  mk_lib_tbd libstdc++.6.0.9 "$STAGE_LIB/libstdc++.6.0.9.tbd" "$STAGE_WORK/libstdcxx.syms" --weak-symbols "$STAGE_WORK/libstdcxx-weak.syms"
   ln -sf libstdc++.6.0.9.tbd "$STAGE_LIB/libstdc++.6.tbd"
   ln -sf libstdc++.6.tbd "$STAGE_LIB/libstdc++.tbd"
 }

@@ -100,6 +100,23 @@ class MkTbd(Tmp):
         self.assertRegex(t, r"_b")
         self.assertRegex(t, r"_c")
 
+    def test_weak_symbols(self):
+        syms = self.write("s", "x86_64 _a\nx86_64 _w\narm64 _a\narm64 _w\n")
+        re = self.write("r", "x86_64 _r\nx86_64 _v\narm64 _r\narm64 _v\n")
+        weak = self.write("w", "x86_64 _w\nx86_64 _v\narm64 _w\narm64 _v\n")
+        out = self.path("o.tbd")
+        args = [out, "/x/A", "1", syms, "--reexport-symbols", re, "--archs", "x86_64 arm64"]
+        rc, _, err = run("write_tbd.py", *args, "--weak-symbols", weak)
+        self.assertEqual(rc, 0, err)
+        ex, reex = read(out).split("reexports:")
+        for t, s, w in ((ex, "_a", "_w"), (reex, "_r", "_v")):
+            self.assertRegex(t, r"\n    symbols: +\[ %s \]\n" % s)
+            self.assertRegex(t, r"\n    weak-symbols: +\[ %s \]\n" % w)
+        # a weak symbol that the library does not have
+        rc, _, err = run("write_tbd.py", *args, "--weak-symbols", self.write("w", "arm64 _none\n"))
+        self.assertNotEqual(rc, 0)
+        self.assertIn("_none", err)
+
     def test_replaces_a_symlink(self):
         syms = self.write("s", "x86_64 _a\narm64 _a\n")
         target = self.write("target.tbd", "keep me\n")

@@ -178,6 +178,8 @@ posix       posix.c       c    -                          -                     
 cxx17       cxx.cpp       c++  -std=c++17,-stdlib=libc++                 -                                     core   -  -  10.7
 cxx23       cxx.cpp       c++  -std=c++23,-stdlib=libc++                 -                                     core   -  -  10.7
 libstdcxx   cxx_libstdcxx.cpp c++ -stdlib=libstdc++,-std=c++98 -                                   core   -  -  -
+opnew       opnew.cpp     c++  -stdlib=libc++             -                                     core   -  -  10.7
+opnew_libstdcxx opnew.cpp c++  -stdlib=libstdc++,-std=c++98 -                                   core   -  -  -
 avail       avail.c       c    -                          -                                     core   11.0  -  -
 avail2      avail2.c      c    -                          -                                     core   -  -  -
 resolv      resolv.c      c    -                          -lresolv                              core   -  -  -
@@ -238,7 +240,7 @@ for arch in $ARCHS; do
     [ "$notarch" != "$arch" ] || continue
     if [ "$target" != - ] && ! version_ge "$DEPTARGET" "$target"; then continue; fi
     # (libstdc++: the SDKs of macOS 10.9 to 10.13 only)
-    [ "$name" != libstdcxx ] || [ -d "$SDKDIR/usr/include/c++/4.2.1" ] || continue
+    case $name in libstdcxx|opnew_libstdcxx) [ -d "$SDKDIR/usr/include/c++/4.2.1" ] || continue;; esac
     [ "$variant" = full ] && [ "$CORE" = 1 ] && continue
     # __MAC_16_0 and __IPHONE_19_0 are in the headers of macOS 26 and later
     # fw_doc_new links names of the documentation that macOS 26.0 added
@@ -256,7 +258,7 @@ for arch in $ARCHS; do
     else
       echo "build FAIL  $name $arch"; head -n 3 "$OUT/$name-$arch.log" | sed 's/^/    /'; failed=$((failed + 1))
     fi
-    if [ "$GCC" = 1 ] && [ "$MODE" = osxcross ] && [ "$lang" != objc ] && [ -x "$TARGET_DIR/bin/$arch-apple-$DARWIN-gcc" ]; then
+    if [ "$GCC" = 1 ] && [ "$MODE" = osxcross ] && [ "$lang" != objc ] && [ "$name" != opnew_libstdcxx ] && [ -x "$TARGET_DIR/bin/$arch-apple-$DARWIN-gcc" ]; then
       g=$arch-apple-$DARWIN-gcc; [ "$lang" = "c++" ] && g=$arch-apple-$DARWIN-g++
       total=$((total + 1))
       # (-stdlib is an option of Clang)

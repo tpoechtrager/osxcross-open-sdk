@@ -8,8 +8,9 @@
 # itself (the libc++ headers do not declare it); the mangled names are what
 # Clang makes of its ten operators (-target x86_64-apple-darwin and
 # arm64-apple-darwin give the same names).  The aligned variants are not
-# in the file and not listed.  One mangled name per line, the same for all
-# architectures.
+# in the file and not listed.  The file does not define them as weak, unlike
+# the other operators, so the stubs do not list them as weak-symbols.
+# One mangled name per line, the same for all architectures.
 __ZnwmSt19__type_descriptor_t
 __ZnwmRKSt9nothrow_tSt19__type_descriptor_t
 __ZnamSt19__type_descriptor_t
