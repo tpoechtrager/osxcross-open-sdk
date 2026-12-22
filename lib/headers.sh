@@ -168,7 +168,7 @@ step_headers() {
   # the headers written for the SDK (data/own-files.txt): TargetConditionals.h,
   # architecture/arm64/fenv.h, os/log.h (see docs/SOURCES.md; xnu installs its
   # own only into Kernel.framework), os/signpost.h, os/activity.h, os/trace.h
-  # (stand-ins that trace nothing); after the projects, whose files they replace
+  # (stand-ins that trace nothing), sysdir.h; after the projects, whose files they replace
   install_own_files all
   # before macOS 11 each stand-in of the os headers is there from the release that has the API (docs/SOURCES.md, os/log.h):
   # os/log.h: macOS 10.14 and later: its macros call _os_log_impl and os_log_type_enabled, which the sources of
@@ -177,12 +177,14 @@ step_headers() {
   # os/trace.h: the xnu of the release has libkern/os/trace.h (macOS 10.12);
   # os/activity.h: libsystem_asl of the release includes it (macOS 10.10), and the stand-in compiles (macOS 10.12);
   # os/signpost.h: OSLog.signpostsEnabled is documented for macOS 10.14
+  # sysdir.h: macOS 10.12 (VirtualBox: NSSystemDirectories.h "was renamed in 10.12 to sysdir")
   if version_lt "$SDK_VERSION" 11.0; then
     { [ -f "$SRC/xnu/libkern/os/log.h" ] && ! version_lt "$SDK_VERSION" 10.14; } || rm -f "$STAGE_INC/os/log.h"
     [ -f "$SRC/xnu/libkern/os/trace.h" ] || rm -f "$STAGE_INC/os/trace.h"
     # (the stand-in needs the os/object.h of libdispatch of macOS 10.12: before it does not compile, though macOS 10.10 has the header)
     { [ -f "$SRC/xnu/libkern/os/log.h" ] && grep -qs 'include <os/activity.h>' "$SRC/syslog/libsystem_asl.tproj/src/asl.c"; } || rm -f "$STAGE_INC/os/activity.h"
     ! version_lt "$SDK_VERSION" 10.14 || rm -f "$STAGE_INC/os/signpost.h"
+    ! version_lt "$SDK_VERSION" 10.12 || rm -f "$STAGE_INC/sysdir.h"
   fi
   # os/availability.h (generated, no period source exists) only if a header of the release includes it
   # (libdispatch of macOS 10.12 and later, os/log.h ...)

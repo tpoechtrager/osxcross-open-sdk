@@ -41,7 +41,7 @@ stubs_libsystem_headers() {
     --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" ||
     die "libsystem_syms.py failed (the errors of clang are in $STAGE_WORK/libsystem.errors)"
   show_log "$STAGE_WORK/libsystem.errors"
-  # the symbols without a header, those of the release (data/symbols/libsystem-extra.txt)
+  # the symbols that the scan does not find, those of the release (data/symbols/libsystem-extra.txt)
   syms_by_arch "$DATA/symbols/libsystem-extra.txt" >> "$STAGE_WORK/libsystem.syms"
 }
 

@@ -23,6 +23,7 @@ usr/include/os/activity.h                                                    all
 usr/include/os/log.h                                                         all   copied     stand-ins that trace nothing
 usr/include/os/signpost.h                                                    all   copied     stand-ins that trace nothing
 usr/include/os/trace.h                                                       all   copied     stand-ins that trace nothing
+usr/include/sysdir.h                                                         all   copied     only the names that have a public source
 usr/lib/*.tbd                                                                all   written
 System/Library/Frameworks/*.framework/Versions/*/*.tbd                       full  written
 System/Library/Frameworks/CoreFoundation.framework/Versions/A/Modules/module.modulemap  full  copied

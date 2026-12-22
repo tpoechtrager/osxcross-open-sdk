@@ -46,6 +46,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | `libDER/DERItem.h`, `libDER/libDER_config.h` | xnu `EXTERNAL_HEADERS/libDER/` ([details](#libderderitemh-libderlibder_configh)) |
 | `os/log.h` | LLVM, Swift 5.2.5, xnu, configd ([details](#oslogh)) |
 | `os/signpost.h`, `os/activity.h`, `os/trace.h` | Swift 5.2.5, apple-oss Security, xnu; some values chosen by the generator ([details](#ossignposth-osactivityh-ostraceh)) |
+| `sysdir.h` | apple-oss configd, system_cmds and Libc, programs that call it ([details](#sysdirh)) |
 | `xpc/xpc.h` and its symbols | Apple's XPC documentation, WebKit `XPCSPI.h` ([details](#xpcxpch-and-its-symbols)) |
 | `stdbool.h`, `stdarg.h`, `float.h` of the scans | ISO C99, Clang's predefined macros ([details](#c-headers-of-the-scans)) |
 
@@ -182,12 +183,14 @@ Then names are added that the headers do not give:
     `__tanpi` is in Clang's `Builtins.td`. No source names its first release. Clang has it since January 2014  
     ([8799445](https://github.com/llvm/llvm-project/commit/87994450657e)), when macOS 10.9 was the current release, and Apple's  
     [clang-503.0.38](https://github.com/apple-oss-distributions/clang/blob/clang-503.0.38/src/tools/clang/include/clang/Basic/Builtins.def) has it too.
-  - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).  
+  - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).
+  - `_sysdir_start_search_path_enumeration` and `_sysdir_get_next_search_path_enumeration` of `sysdir.h` ([below](#sysdirh)).  
   The files that the list names are those of macOS 11 and later, so a release before it (macOS 10.9 to 10.15) gets a name of  
   `libsystem-extra.txt` only if a source of that release (a project of its manifest) mentions it, or another source says that  
   it is there; the list names the releases whose sources do not (the third column): `__availability_version_check`,  
   `___chkstk_darwin` and the `_bootstrap_*` names are not in any of them, `__os_log_default` and `_os_log_create` not in those  
-  of 10.9 to 10.11, `__os_log_impl` and `_os_log_type_enabled` not in those of 10.9 to 10.13.
+  of 10.9 to 10.11, `__os_log_impl` and `_os_log_type_enabled` not in those of 10.9 to 10.13. The `_sysdir_*` names are there  
+  from macOS 10.12 on.
 
 More symbols, each in a section of its own:
 - The builtins of compiler-rt: [below](#compiler-rt-builtins-in-libsystembtbd).
@@ -732,6 +735,7 @@ The SDKs before macOS 11 (10.9 to 10.15):
   `libsystem_asl` of the release includes it (`syslog/libsystem_asl.tproj/src/asl.c`, macOS 10.10) and the stand-in compiles (it needs the `os/object.h` of
   the libdispatch of macOS 10.12: the Open SDKs of macOS 10.10 and 10.11 have no `os/activity.h`, though their `asl.c` includes it), `os/signpost.h` from macOS 10.14
   (the page of `OSLog.signpostsEnabled` in Apple's online documentation names macOS 10.14; `os_log_create` names 10.12).
+- `sysdir.h` is installed from macOS 10.12 ([below](#sysdirh)).
 
 The full SDKs of macOS 11.3 to 13.3:
 - A header that the later tags install and the tag of the release lacks is left out:
@@ -954,6 +958,47 @@ nothing is traced. Own text (0BSD).
 **Chosen by the generator:** used only inside these headers: the numbers of `os_signpost_type_t` (1, 2, 3),  
 the values of `os_activity_flag_t` (0 and 2), the size of `struct os_activity_scope_state_s`,  
 the empty string of `OS_SIGNPOST_ENABLE_TELEMETRY`. `os_activity_create` returns `NULL`; the objects of the system are not made.
+
+---
+
+### `sysdir.h`
+
+**Files:**
+
+- `data/headers/usr/include/sysdir.h`
+- `data/symbols/libsystem-extra.txt`
+
+**Sources:**
+
+- apple-oss [configd](https://github.com/apple-oss-distributions/configd/tree/configd-1405.120.5): [`configd.tproj/plugin_support.c`](https://github.com/apple-oss-distributions/configd/blob/configd-1405.120.5/configd.tproj/plugin_support.c), [`SystemConfiguration.fproj/SCNetworkInterface.c`](https://github.com/apple-oss-distributions/configd/blob/configd-1405.120.5/SystemConfiguration.fproj/SCNetworkInterface.c)
+- apple-oss [system_cmds](https://github.com/apple-oss-distributions/system_cmds/tree/system_cmds-1039): [`arch/arch.c`](https://github.com/apple-oss-distributions/system_cmds/blob/system_cmds-1039/arch/arch.c)
+- apple-oss [Libc-997.90.3](https://github.com/apple-oss-distributions/Libc/tree/Libc-997.90.3) of macOS 10.9: [`include/NSSystemDirectories.h`](https://github.com/apple-oss-distributions/Libc/blob/Libc-997.90.3/include/NSSystemDirectories.h)
+- [swift-foundation](https://github.com/swiftlang/swift-foundation) c761f0f: [`FileManager+DarwinSearchPaths.swift`](https://github.com/swiftlang/swift-foundation/blob/c761f0f3785e7b7c36a58b2c6f0bd3e5df715938/Sources/FoundationEssentials/FileManager/SearchPaths/FileManager%2BDarwinSearchPaths.swift)
+- [VirtualBox](https://github.com/VirtualBox/virtualbox) 417ba6a: [`RTPathUserDocuments-darwin.cpp`](https://github.com/VirtualBox/virtualbox/blob/417ba6a9e038/src/VBox/Runtime/r3/darwin/RTPathUserDocuments-darwin.cpp)
+- [ObjFW](https://github.com/ObjFW/ObjFW) f83a731: [`src/OFSystemInfo.m`](https://github.com/ObjFW/ObjFW/blob/f83a7313d6ca/src/OFSystemInfo.m)
+- [espra](https://github.com/espra/espra) 307e368: [`lib/sys/sys.zig`](https://github.com/espra/espra/blob/307e368eb7d3/lib/sys/sys.zig)
+- [vengi](https://github.com/vengi-voxel/vengi) 32d1284: [`src/modules/io/system/Unix.cpp`](https://github.com/vengi-voxel/vengi/blob/32d12846d666/src/modules/io/system/Unix.cpp)
+- [Pixel Composer](https://github.com/Ttanasart-pt/Pixel-Composer) 7ba5d31: [`filesystem.cpp`](https://github.com/Ttanasart-pt/Pixel-Composer/blob/7ba5d310abc0ecb411dd38576930b26eac4743c0/extensions/libfilesystem/libfilesystem/libfilesystem/filesystem.cpp)
+
+**Details:**
+
+The functions of `sysdir.h` list the standard directories of macOS (`~/Library/Caches`, `/Library`, ...). Own text (0BSD).
+- The two functions and `sysdir_search_path_enumeration_state`: configd and `arch.c` call them.  
+  `sysdir_search_path_directory_t` and `sysdir_search_path_domain_mask_t`: swift-foundation converts its values to these types.
+- `SYSDIR_DIRECTORY_LIBRARY`, `SYSDIR_DOMAIN_MASK_LOCAL` and `SYSDIR_DOMAIN_MASK_SYSTEM`: configd. `SYSDIR_DOMAIN_MASK_ALL`: `arch.c`.
+- `SYSDIR_DOMAIN_MASK_USER` and `SYSDIR_DIRECTORY_DOCUMENT`: VirtualBox. `SYSDIR_DIRECTORY_APPLICATION_SUPPORT`: ObjFW.  
+  `SYSDIR_DIRECTORY_CACHES`: espra. `SYSDIR_DIRECTORY_DESKTOP`, `_DOWNLOADS`, `_PICTURES` and `_SHARED_PUBLIC`: vengi.  
+  `SYSDIR_DIRECTORY_MOVIES` and `_MUSIC`: Pixel Composer.  
+  These programs include Apple's header, so they are the source only for the spelling of the names.
+- The values and the signatures are derived from `NSSystemDirectories.h`: `SYSDIR_DIRECTORY_CACHES` gets the value of `NSCachesDirectory`,  
+  `SYSDIR_DOMAIN_MASK_USER` that of `NSUserDomainMask`, and so on. VirtualBox says that this interface "was renamed in 10.12 to sysdir",  
+  and passes the corresponding constants to the old and the new functions.
+- Chosen by the generator: `sysdir_search_path_domain_mask_t` is an integer type of 32 bits, as swift-foundation converts to it from  
+  `UInt32`, so that C++ can combine the masks.
+- macOS 10.12 and later: the same comment of VirtualBox, which calls the functions for a deployment target of 10.12 and later.
+
+**Not in the Open SDK:** the names for the other directories of `NSSystemDirectories.h` (such as `NSUserDirectory`) and for `NSNetworkDomainMask`:  
+no source for their `SYSDIR_*` names was found.
 
 ---
 

@@ -1,11 +1,13 @@
-# Symbols that libSystem exports but that no public header declares: they are
-# referenced by compiler-generated code or by the dynamic linker.  Each entry
-# names the file of the open source release that defines or uses it.
+# Symbols that libSystem exports but that the scan of the headers does not find:
+# no public header declares them (compiler-generated code or the dynamic linker
+# refers to them), or the published sources do not define them, as for sysdir.h.
+# Each entry names the file of the open source release that defines or uses it.
 #
 # <symbol> <architectures> [<releases>]
 #     the Mach-O name, with the underscore; the architectures are all; the releases (optional) are those
 #     of data/releases.txt, with a leading ! for "all but this one": a release before macOS 11 whose
-#     sources (the projects of its manifest) do not mention the name does not get it.
+#     sources (the projects of its manifest) do not mention the name does not get it, unless another
+#     source says that it is there.
 dyld_stub_binder                all  # dyld/libdyld/threadLocalHelpers.s
 __tlv_bootstrap                 all  # dyld/libdyld/threadLocalHelpers.s
 ___stack_chk_fail               all  # Libc/sys/OpenBSD/stack_protector.c, dyld/dyld/glue.c
@@ -70,6 +72,8 @@ __os_log_default                all !10.9,!10.10,!10.11  # the default log objec
 _os_log_create                  all !10.9,!10.10,!10.11  # xnu libkern/os/log.h, config/Libkern.exports
 _os_log_type_enabled            all !10.9,!10.10,!10.11,!10.12,!10.13  # called in configd SystemConfiguration.fproj/SCPrivate.h (10.14), SCD.c (10.15): os_log_type_enabled(log, type);
                                      # Security utilities/src/debugging.c (10.14) names it and _os_log_impl
+_sysdir_start_search_path_enumeration     all !10.9,!10.10,!10.11  # sysdir.h: configd-1405.120.5 configd.tproj/plugin_support.c, system_cmds-1039 arch/arch.c call both; macOS 10.12 and
+_sysdir_get_next_search_path_enumeration  all !10.9,!10.10,!10.11  # later: VirtualBox src/VBox/Runtime/r3/darwin/RTPathUserDocuments-darwin.cpp
 _lgamma_r                       all  # Libm/Source/ARM/math.h declares it behind _REENTRANT, which the scan of the headers does not set; Libm/Source/ARM/lgamma.c
                                      # defines it (the Intel export list of Libm has it); swift-numerics (_NumericsShims.h) declares it itself and links it on arm64
 _lgammaf_r                      all  # Libm/Source/ARM/math.h (behind _REENTRANT), Libm/Source/ARM/lgammaf.c

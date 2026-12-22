@@ -86,8 +86,10 @@ check "  no tf variants" "$(echo "$crt" | grep -qE '(tf|tc3)' && echo no || echo
 check "  and no duplicates" "$(is "$(echo "$crt" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
 ex265=$(lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 ex1012=$(TBD_ARCHS=x86_64 SDK_VERSION=10.12 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
-check "libsystem-extra.txt: 59 symbols for each architecture of 26.5" "$(is "$(echo "$ex265" | grep -c '^x86_64 ') $(echo "$ex265" | grep -c '^arm64 ')" "59 59")"
-check "  56 for x86_64 of macOS 10.12, with _os_log_create, ___exp10 and ___sincos_stret, without _os_log_impl (no os/log.h)" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$') $(echo "$ex1012" | grep -c ' ___sincos_stret$') $(echo "$ex1012" | grep -c ' __os_log_impl$')" "56 1 1 1 0")"
+check "libsystem-extra.txt: 61 symbols for each architecture of 26.5" "$(is "$(echo "$ex265" | grep -c '^x86_64 ') $(echo "$ex265" | grep -c '^arm64 ')" "61 61")"
+check "  58 for x86_64 of macOS 10.12, with _os_log_create, ___exp10 and ___sincos_stret, without _os_log_impl (no os/log.h)" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$') $(echo "$ex1012" | grep -c ' ___sincos_stret$') $(echo "$ex1012" | grep -c ' __os_log_impl$')" "58 1 1 1 0")"
+ex1011=$(TBD_ARCHS=x86_64 SDK_VERSION=10.11 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
+check "  the two functions of sysdir.h from macOS 10.12 on" "$(is "$(echo "$ex1012" | grep -c ' _sysdir_') $(echo "$ex1011" | grep -c ' _sysdir_')" "2 0")"
 ex1013=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 check "  macOS 10.13: ___exp10f for i386 and x86_64, ___sincosf_stret only for x86_64" "$(is "$(echo "$ex1013" | grep -E ' ___(exp10f|sincosf_stret)$' | tr '\n' ',')" "i386 ___exp10f,x86_64 ___exp10f,x86_64 ___sincosf_stret,")"
 check "  the ten sinpi, cospi, tanpi and sincospi names for x86_64, none for i386" "$(is "$(echo "$ex1013" | grep -cE '^x86_64 ___(sin|cos|tan|sincos)pif?(_stret)?$') $(echo "$ex1013" | grep -cE '^i386 .*pif?(_stret)?$')" "10 0")"

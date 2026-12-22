@@ -71,6 +71,8 @@ the generator wrote, and `data/headers/` has these headers by their path in the 
   (x86_64).
 - `os/signpost.h`, `os/activity.h`, `os/trace.h`: stand-ins. A program that uses them builds, links and runs,  
   but nothing is recorded. The system's interface for them has no public source, so it is not used.
+- `sysdir.h` (macOS 10.12 and later): the two functions, and the constants whose names have a public source: 10 directories and  
+  the domains user, local, system and all ([SOURCES.md](SOURCES.md#sysdirh)).
 - `xpc/xpc.h` (full SDK): the documented C interface of XPC up to macOS 12.0: objects, arrays, dictionaries,  
   connections, endpoints, `xpc_main`, transactions, event streams and activities; also `xpc_session` (13.0, 14.0),  
   `xpc_listener` and `xpc_rich_error` (14.0). In Objective-C the objects are  
