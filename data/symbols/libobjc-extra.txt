@@ -37,6 +37,11 @@ ___objc_personality_v0                    # objc4/runtime/objc-abi.h
 _objc_sync_enter                          # objc4/runtime/objc-sync.h
 _objc_sync_exit                           # objc4/runtime/objc-sync.h
 _objc_setProperty                         # objc4/runtime/objc-abi.h
+_objc_setProperty_atomic                  # objc4/runtime/objc-abi.h
+_objc_setProperty_nonatomic               # objc4/runtime/objc-abi.h
+_objc_setProperty_atomic_copy             # objc4/runtime/objc-abi.h
+_objc_setProperty_nonatomic_copy          # objc4/runtime/objc-abi.h
+_objc_copyCppObjectAtomic                 # objc4/runtime/objc-abi.h
 _objc_getProperty                         # objc4/runtime/objc-abi.h
 _objc_copyStruct                          # objc4/runtime/objc-abi.h
 _objc_msgSendSuper2                       # objc4/runtime/objc-abi.h

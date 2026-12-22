@@ -382,6 +382,7 @@ macOS has no GNU readline: `readline/readline.h` and `libreadline.tbd` are libed
 
 - `helpers/header_syms.py`
 - `lib/libs.sh`
+- `data/symbols/libobjc-extra.txt`
 
 **Source:**
 
@@ -407,6 +408,10 @@ names a later macOS release than that of the Open SDK (`API_AVAILABLE(macos(11.0
 - The header keeps the declaration: with a lower deployment target clang warns about its use.
 
 Per library:
+- libobjc: the headers of [objc4](https://github.com/apple-oss-distributions/objc4/tree/objc4-951.7), and the functions that the compiler calls without a public declaration (`libobjc-extra.txt`,  
+  with the file of objc4 for each name). For `@property` these are `objc_setProperty_atomic`, `objc_setProperty_nonatomic`, their `_copy`  
+  variants and `objc_copyCppObjectAtomic`: `runtime/objc-abi.h` declares them for macOS 10.8 and later, and Clang calls them  
+  ([`CGObjCMac.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/CodeGen/CGObjCMac.cpp)).
 - libxml2: the whole export list of the project, `Pregenerated Files/libxml2.exp` (`EXPORTED_SYMBOLS_FILE` in  
   `Configurations/libxml2.xcconfig`), not the headers.
 - expat: the headers, scanned with `-DXML_DTD=1 -DXML_GE=1` (`OTHER_TAPI_FLAGS` in `expat.xcodeproj`).

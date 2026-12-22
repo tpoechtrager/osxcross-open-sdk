@@ -187,6 +187,7 @@ ext3        ext3.c        c    -                          -lncurses,-lpanel,-lfo
 pcap        pcap.c        c    -                          -lpcap                                full   -  -  -
 lzma        lzma.c        c    -                          -llzma                                full   -  -  -
 objc        objc.m        objc -                          -lobjc                                full   -  -  10.7
+objcprop    objcprop.mm   objc -                          -lobjc,-lc++                          full   -  -  10.8
 arc         arc.m         objc -fobjc-arc                 -lobjc                                full   -  -  10.11
 foundation  foundation.c  c    -                          -framework,Foundation                 full   -  -  -
 fw_cf       fw_cf.c       c    -                          -framework,CoreFoundation             full   -  -  -
