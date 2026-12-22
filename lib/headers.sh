@@ -301,10 +301,72 @@ headers_fixups() {
   # them by linking call them without a declaration otherwise (jq 1.8.0:
   # "call to undeclared library function '__exp10'").  The names and the
   # signature (double or float to the same type) are those of LLVM's
-  # RuntimeLibcalls.td (DarwinExp10).
-  perl -0pi -e 's|(#endif /\* __MATH_H__ \*/\s*)$|/* osxcross-open-sdk: the C library functions that Clang calls for exp10 (LLVM: RuntimeLibcalls.td) */\n#ifdef __cplusplus\nextern "C" {\n#endif\nextern float __exp10f(float);\nextern double __exp10(double);\n#ifdef __cplusplus\n}\n#endif\n\n$1|' "$STAGE_INC/math.h"
-  grep -q '__exp10f' "$STAGE_INC/math.h" || die "math.h has no __MATH_H__ guard end: the declaration of __exp10 was not added"
-  add_notice "$STAGE_INC/math.h" "declarations of __exp10 and __exp10f added"
+  # RuntimeLibcalls.td (DarwinExp10).  __sinpi, __cospi, __tanpi and
+  # __sincospi are missing in the same way (Clang: Builtins.td, LLVM: the
+  # tests llvm.sincospi.ll; not on i386, like the symbols).  __sincos is an
+  # inline function here: XLA and GDL show how it is called, but no source says
+  # that libSystem exports it.  It calls __sincos_stret, which is in the list.
+  # Libm's ARM math.h has no HUGE, which its Intel math.h defines, and undefines
+  # FP_FAST_FMA(F), because it takes fma() for a function call.  For arm64 Clang
+  # predefines __FP_FAST_FMA(F).
+  INSERT_TEXT='/* osxcross-open-sdk: functions of the C library that LLVM and Clang name (RuntimeLibcalls.td, Builtins.td) */
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern float __exp10f(float);
+extern double __exp10(double);
+#ifndef __i386__
+/* sine, cosine and tangent of pi times the argument */
+extern float __sinpif(float);
+extern double __sinpi(double);
+extern float __cospif(float);
+extern double __cospi(double);
+extern float __tanpif(float);
+extern double __tanpi(double);
+/* the second argument gets the sine, the third one the cosine */
+extern void __sincospif(float, float *, float *);
+extern void __sincospi(double, double *, double *);
+
+struct __sincosf_result { float __sin, __cos; };
+struct __sincos_result { double __sin, __cos; };
+extern struct __sincosf_result __sincosf_stret(float);
+extern struct __sincos_result __sincos_stret(double);
+
+static __inline__ void __sincosf(float __x, float *__s, float *__c)
+{
+  struct __sincosf_result __r = __sincosf_stret(__x);
+  *__s = __r.__sin;
+  *__c = __r.__cos;
+}
+
+static __inline__ void __sincos(double __x, double *__s, double *__c)
+{
+  struct __sincos_result __r = __sincos_stret(__x);
+  *__s = __r.__sin;
+  *__c = __r.__cos;
+}
+#endif
+#ifdef __cplusplus
+}
+#endif
+
+#ifdef __arm64__
+#if !defined(FP_FAST_FMA) && defined(__FP_FAST_FMA)
+#define FP_FAST_FMA __FP_FAST_FMA
+#endif
+#if !defined(FP_FAST_FMAF) && defined(__FP_FAST_FMAF)
+#define FP_FAST_FMAF __FP_FAST_FMAF
+#endif
+/* under the conditions of architecture/i386/math.h */
+#if !defined(HUGE) && !defined(__NOEXTENSIONS__) && !defined(_ANSI_SOURCE) && \
+    ((!defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE)) || defined(_DARWIN_C_SOURCE))
+#define HUGE MAXFLOAT
+#endif
+#endif /* __arm64__ */
+
+' perl -0pi -e 's|(#endif /\* __MATH_H__ \*/\s*)$|$ENV{INSERT_TEXT}$1|' "$STAGE_INC/math.h"
+  grep -q '__sincospif' "$STAGE_INC/math.h" || die "math.h has no __MATH_H__ guard end: the declarations of __exp10, __sinpi, ... were not added"
+  add_notice "$STAGE_INC/math.h" "declarations of __exp10, __sinpi, __cospi, __tanpi, __sincospi, __sincos and their float variants added, and FP_FAST_FMA, FP_FAST_FMAF and HUGE for arm64"
 }
 
 

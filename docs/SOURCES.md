@@ -40,7 +40,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 |---|---|
 | Headers of the Open SDK | The install scripts of the apple-oss projects ([details](#headers-of-the-open-sdk)) |
 | Repairs of those headers | Own work, with a notice in each file ([details](#repairs-of-those-headers)) |
-| `__exp10`, `__exp10f` in `math.h` | LLVM `RuntimeLibcalls.td` ([details](#__exp10-__exp10f-in-mathh)) |
+| `__exp10`, `__sinpi`, `FP_FAST_FMA`, `HUGE`, ... in `math.h` | LLVM, Clang, XLA, GDL, apple-oss Libm ([details](#additions-to-mathh)) |
 | `TargetConditionals.h` | CarbonHeaders, compiler macros ([details](#targetconditionalsh)) |
 | `architecture/arm64/fenv.h` | apple-oss Libm, Arm Architecture Reference Manual, xnu ([details](#architecturearm64fenvh)) |
 | `libDER/DERItem.h`, `libDER/libDER_config.h` | xnu `EXTERNAL_HEADERS/libDER/` ([details](#libderderitemh-libderlibder_configh)) |
@@ -174,6 +174,14 @@ Then names are added that the headers do not give:
     `__exp10` and `__exp10f` (every architecture) and `__sincos_stret` and `__sincosf_stret` (64-bit architectures).  
     LLVM's `RuntimeLibcalls.td` (`DarwinExp10`, `DarwinSinCosStret`), `RuntimeLibcalls.h` (`darwinHasSinCosStret`: macOS 10.9 and  
     later, not i386) and `TargetLibraryInfo.cpp` (`exp10` is `__exp10` on macOS 10.9 and later) name them for macOS 10.9 and later.
+  - `__sinpi`, `__cospi`, `__tanpi`, `__sincospi`, `__sincospi_stret` and their `float` variants (64-bit architectures).  
+    LLVM's [`llvm/lib/Analysis/TargetLibraryInfo.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/lib/Analysis/TargetLibraryInfo.cpp) (`hasSinCosPiStret`) says that macOS has  
+    `__sinpi`, `__cospi` and `__sincospi_stret` from 10.9 on, not on i386; `SimplifyLibCalls.cpp` calls `__sincospi_stret` instead of  
+    `__sinpi` and `__cospi` of the same value. `RuntimeLibcalls.td` (`DarwinSinCosStret`) has `__sincospi` under the same condition  
+    (LLVM notes there that the release is a guess), and LLVM calls it for macOS 10.9 (`llvm.sincospi.ll`).  
+    `__tanpi` is in Clang's `Builtins.td`. No source names its first release. Clang has it since January 2014  
+    ([8799445](https://github.com/llvm/llvm-project/commit/87994450657e)), when macOS 10.9 was the current release, and Apple's  
+    [clang-503.0.38](https://github.com/apple-oss-distributions/clang/blob/clang-503.0.38/src/tools/clang/include/clang/Basic/Builtins.def) has it too.
   - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).  
   The files that the list names are those of macOS 11 and later, so a release before it (macOS 10.9 to 10.15) gets a name of  
   `libsystem-extra.txt` only if a source of that release (a project of its manifest) mentions it, or another source says that  
@@ -743,20 +751,46 @@ macro gets its definition before its first `#include`, in the form of the templa
 
 ---
 
-### `__exp10`, `__exp10f` in `math.h`
+### Additions to `math.h`
 
 **Files:**
 
 - `lib/headers.sh`
 
-**Source:**
+**Sources:**
 
-- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`llvm/include/llvm/IR/RuntimeLibcalls.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/include/llvm/IR/RuntimeLibcalls.td) (the libcalls of `DarwinExp10`)
+- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`llvm/include/llvm/IR/RuntimeLibcalls.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/include/llvm/IR/RuntimeLibcalls.td) (`DarwinExp10`, `DarwinSinCosStret`),
+  [`llvm/test/CodeGen/X86/llvm.sincospi.ll`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/test/CodeGen/X86/llvm.sincospi.ll),
+  [`llvm/test/CodeGen/AArch64/llvm.sincospi.ll`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/test/CodeGen/AArch64/llvm.sincospi.ll)
+- Clang 23.1.6: [`clang/include/clang/Basic/Builtins.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/include/clang/Basic/Builtins.td) (`Sinpi`, `Cospi`, `Tanpi`),
+  [`clang/test/CodeGen/libcall-declarations.c`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/test/CodeGen/libcall-declarations.c),
+  [`clang/lib/Basic/Targets/AArch64.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/Basic/Targets/AArch64.cpp) (`__FP_FAST_FMA`)
+- apple-oss [Libm](https://github.com/apple-oss-distributions/Libm/tree/Libm-2026): [`Source/Intel/math.h`](https://github.com/apple-oss-distributions/Libm/blob/Libm-2026/Source/Intel/math.h) (`HUGE`)
+- The C standard (C99, 7.12): the meaning of `FP_FAST_FMA` and `FP_FAST_FMAF`
+- For `__sincos`: [XLA](https://github.com/openxla/xla) 22e95ac: [`xla/backends/cpu/codegen/builtin_symbols.cc`](https://github.com/openxla/xla/blob/22e95ac1961ad38350221f4c4927f4d311d4a141/xla/backends/cpu/codegen/builtin_symbols.cc),
+  [GDL](https://github.com/gnudatalanguage/gdl) b19de20: [`src/ssrfpack.c`](https://github.com/gnudatalanguage/gdl/blob/b19de20456aa3ae27ddaa7a37de93ca076487d49/src/ssrfpack.c),
+  LLVM 23.1.6: [`llvm/lib/IR/RuntimeLibcalls.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/lib/IR/RuntimeLibcalls.cpp) and [`llvm/lib/CodeGen/SelectionDAG/LegalizeDAG.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/lib/CodeGen/SelectionDAG/LegalizeDAG.cpp) (`__sincos_stret`)
 
 **Details:**
 
-The declarations of `__exp10` and `__exp10f`, which Clang calls for `exp10` and `pow(10, x)`;  
-Libm does not declare them. Their names and signatures are those of `RuntimeLibcalls.td`.
+The published Libm lacks these declarations and macros:
+- `__exp10` and `__exp10f`, which Clang calls for `exp10` and `pow(10, x)`.  
+  Their names and signatures are those of `RuntimeLibcalls.td`.
+- `__sinpi`, `__cospi`, `__tanpi` and their `float` variants (not on i386): the names, the signatures and the header `math.h`  
+  are those of Clang's `Builtins.td`; `libcall-declarations.c` declares them.
+- `__sincospi` and `__sincospif` (not on i386): `RuntimeLibcalls.td` names them. The tests `llvm.sincospi.ll` show the call for  
+  macOS 10.9: the value, a pointer for the sine and a pointer for the cosine, no result.
+- `__sincos` and `__sincosf` (not on i386): XLA names the type of `__sincos` on Apple systems, `void (*)(double, double *, double *)`,  
+  and also uses `__sincosf`. GDL maps `sincos(x, s, c)` and `sincosf(x, s, c)` to them for macOS 10.9 and later, so the order  
+  is that of `sincos`: the sine, then the cosine. No source says that libSystem exports them, so they are inline functions,  
+  written here, that call `__sincos_stret` and `__sincosf_stret`. LLVM shows what these return: two values  
+  (`RuntimeLibcalls.cpp`), first the sine, then the cosine (`LegalizeDAG.cpp`). For x86_64 LLVM describes the result of  
+  `__sincosf_stret` as a vector of two `float`; a C structure of two `float` is returned in the same register.
+- `FP_FAST_FMA` and `FP_FAST_FMAF` for arm64: C defines them if `fma` is about as fast as a multiplication and an addition.  
+  They get the values of `__FP_FAST_FMA` and `__FP_FAST_FMAF`, if the compiler predefines these (Clang does for arm64).
+- `HUGE` for arm64: `MAXFLOAT`, under the same conditions as in Libm's `math.h` for Intel.
+
+**Not in the Open SDK:** the functions for `_Float16` (`__sqrtf16`, ...): there is no public source for their declarations.
 
 ---
 

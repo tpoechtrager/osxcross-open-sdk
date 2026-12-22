@@ -105,7 +105,8 @@ The changes:
 - missing includes, a missing semicolon and `DYLD_EXCLAVEKIT_UNAVAILABLE`  
   in `mach-o/dyld.h`, `dyld_images.h`, `string_x86.h`;
 - Libm's ARM `math.h` and `complex.h` are used for arm64 too, with the condition of the Intel variant  
-  for `llrint` and `llround`; `__exp10` and `__exp10f` are declared (Clang emits calls to them);  
+  for `llrint` and `llround`; `__exp10`, `__sinpi`, `__cospi`, `__tanpi`, `__sincospi`, `__sincos` and their `float` variants are declared,  
+  and arm64 gets `FP_FAST_FMA`, `FP_FAST_FMAF` and `HUGE` ([SOURCES.md](SOURCES.md#additions-to-mathh));  
   `fenv.h` gets a branch for arm64 that includes `architecture/arm64/fenv.h`;
 - `mach/port.h` (macOS 26.4 and later) compiles with g++;
 - the platform `bridgeos` is removed from availability annotations (GCC does not know it), in `usr/include`  
