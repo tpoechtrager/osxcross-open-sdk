@@ -10,7 +10,6 @@
 #   page    the page of the symbol, developer.apple.com/documentation/<page>
 # The documentation does not say which symbols exist only on one architecture:
 # every symbol is for x86_64 and arm64.
-_AudioChannelLayoutTag_GetNumberOfChannels     func 10.11 coreaudiotypes/audiochannellayouttag_getnumberofchannels(_:)
 _AudioConvertHostTimeToNanos                   func 10.0  coreaudio/audioconverthosttimetonanos(_:)
 _AudioConvertNanosToHostTime                   func 10.0  coreaudio/audioconvertnanostohosttime(_:)
 _AudioDeviceAddIOProc                          func 10.0  coreaudio/audiodeviceaddioproc
@@ -69,4 +68,3 @@ _AudioStreamGetProperty                        func 10.1  coreaudio/audiostreamg
 _AudioStreamGetPropertyInfo                    func 10.1  coreaudio/audiostreamgetpropertyinfo
 _AudioStreamRemovePropertyListener             func 10.1  coreaudio/audiostreamremovepropertylistener
 _AudioStreamSetProperty                        func 10.1  coreaudio/audiostreamsetproperty
-_kAudioStreamAnyRate                           data 10.11 coreaudiotypes/kaudiostreamanyrate

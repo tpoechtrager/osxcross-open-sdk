@@ -26,7 +26,8 @@ pages that only they have.  Macros and enumerators are not symbols, and neither 
 with a leading underscore (the pages of Swift initializers name such functions,
 e.g. _CTFontCreateWithName for CTFont.init(_:size:)).  The documentation does
 not say which symbols exist only on one architecture: every symbol is for
-both.
+both.  Skip names declared static for macOS in Objective-C, except renamed
+functions whose old names may remain available for binary compatibility.
 
 A symbol can have a page in Swift and one in Objective-C (at <framework>/<name>,
 e.g. appkit/nsbeep; some symbols have only that one: the pages that the
@@ -152,8 +153,38 @@ def mac_release(m, d):
     return None
 
 
+def skip_static(page):
+    """Only exclude a symbol if every documented macOS Objective-C declaration is static."""
+    # A renamed function can have a static wrapper and still export its old name.
+    meta = page.get("metadata") or {}
+    if (meta.get("externalID", "").startswith("c:@F@") and
+            any(p.get("name") == "macOS" and p.get("renamed") for p in meta.get("platforms") or [])):
+        return False
+    sections = list(page.get("primaryContentSections") or [])
+    # Swift pages can carry the Objective-C declaration in a replacement section.
+    for variant in page.get("variantOverrides") or []:
+        for patch in variant.get("patch") or []:
+            if patch.get("op") not in ("add", "replace"):
+                continue
+            path = patch.get("path", "")
+            if path == "/primaryContentSections":
+                sections.extend(patch["value"])
+            elif re.fullmatch(r"/primaryContentSections/[0-9]+", path):
+                sections.append(patch["value"])
+    found = False
+    for section in sections:
+        for decl in section.get("declarations") or []:
+            if "occ" not in (decl.get("languages") or []) or "macOS" not in (decl.get("platforms") or []):
+                continue
+            text = "".join(t.get("text", "") for t in decl.get("tokens") or [])
+            if not re.match(r"^\s*static\b", text):
+                return False
+            found = True
+    return found
+
+
 def read_pages(docs, modules):
-    """([(name, kind, macOS, page, module, extended, objc)] of every C symbol page for macOS,
+    """([(name, kind, macOS, page, module, extended, objc, static)] of every C symbol page for macOS,
     {page: the pages that refer to it} for the symbols that pages name, the first directories of the pages
     whose module is one of modules)"""
     out = []
@@ -196,7 +227,7 @@ def read_pages(docs, modules):
             if len(mods) != 1:
                 continue
             objc = (d.get("identifier") or {}).get("interfaceLanguage") == "occ"
-            out.append((name, kind, mac, page, mods[0], m.get("extendedModule"), objc))
+            out.append((name, kind, mac, page, mods[0], m.get("extendedModule"), objc, skip_static(d)))
     return out, refs, dirs
 
 
@@ -238,7 +269,9 @@ def assign(recs, frameworks, gs):
     out = {fw: {} for fw in frameworks}
     for name in sorted(by_name):
         rs = sorted(by_name[name], key=lambda r: (not r[6], r[3]))  # Objective-C pages first
-        kind, mac, page, mod, ext, objc = rs[0][1:]
+        kind, mac, page, mod, ext, objc, static = rs[0][1:]
+        if static:
+            continue
         fw = mod2fw.get(mod)
         note = ""
         if fw == "Foundation" and not objc and name not in gs["Foundation"]:

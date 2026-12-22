@@ -10,13 +10,9 @@
 #   page    the page of the symbol, developer.apple.com/documentation/<page>
 # The documentation does not say which symbols exist only on one architecture:
 # every symbol is for x86_64 and arm64.
-_MTL4BufferRangeMake                                  func -     metal/mtl4bufferrangemake(_:_:)
 _MTL4CommandQueueErrorDomain                          data 26.0  metal/mtl4commandqueueerrordomain
-_MTLAttributeStrideStatic                             data 14.0  metal/mtlattributestridestatic
 _MTLBinaryArchiveDomain                               data 11.0  metal/mtlbinaryarchivedomain
-_MTLBufferLayoutStrideDynamic                         data 14.0  metal/mtlbufferlayoutstridedynamic
 _MTLCaptureErrorDomain                                data 10.15 metal/mtlcaptureerrordomain
-_MTLClearColorMake                                    func -     metal/mtlclearcolormake(_:_:_:_:)
 _MTLCommandBufferEncoderInfoErrorKey                  data 11.0  metal/mtlcommandbufferencoderinfoerrorkey
 _MTLCommandBufferErrorDomain                          data 10.11 metal/mtlcommandbuffererrordomain
 _MTLCommonCounterClipperInvocations                   data 10.15 metal/mtlcommoncounter/clipperinvocations
@@ -37,7 +33,6 @@ _MTLCommonCounterTimestamp                            data 10.15 metal/mtlcommon
 _MTLCommonCounterTotalCycles                          data 10.15 metal/mtlcommoncounter/totalcycles
 _MTLCommonCounterVertexCycles                         data 10.15 metal/mtlcommoncounter/vertexcycles
 _MTLCommonCounterVertexInvocations                    data 10.15 metal/mtlcommoncounter/vertexinvocations
-_MTLCoordinate2DMake                                  func -     metal/mtlcoordinate2dmake(_:_:)
 _MTLCopyAllDevices                                    func 10.11 metal/mtlcopyalldevices()
 _MTLCopyAllDevicesWithObserver                        func 10.13 metal/mtlcopyalldeviceswithobserver
 _MTLCounterErrorDomain                                data 10.15 metal/mtlcountererrordomain
@@ -52,20 +47,10 @@ _MTLIOCompressionContextDefaultChunkSize              func -     metal/mtliocomp
 _MTLIOCreateCompressionContext                        func 13.0  metal/mtliocreatecompressioncontext
 _MTLIOErrorDomain                                     data 13.0  metal/mtlioerrordomain
 _MTLIOFlushAndDestroyCompressionContext               func 13.0  metal/mtlioflushanddestroycompressioncontext(_:)
-_MTLIndirectCommandBufferExecutionRangeMake           func 10.14 metal/mtlindirectcommandbufferexecutionrangemake(_:_:)
 _MTLLibraryErrorDomain                                data 10.11 metal/mtllibraryerrordomain
 _MTLLogStateErrorDomain                               data 15.0  metal/mtllogstateerrordomain
-_MTLOriginMake                                        func -     metal/mtloriginmake(_:_:_:)
-_MTLPackedFloat3Make                                  func -     metal/mtlpackedfloat3make(_:_:_:)
-_MTLPackedFloatQuaternionMake                         func -     metal/mtlpackedfloatquaternionmake
-_MTLRegionMake1D                                      func -     metal/mtlregionmake1d(_:_:)
-_MTLRegionMake2D                                      func -     metal/mtlregionmake2d(_:_:_:_:)
-_MTLRegionMake3D                                      func -     metal/mtlregionmake3d(_:_:_:_:_:_:)
 _MTLRemoveDeviceObserver                              func 10.13 metal/mtlremovedeviceobserver(_:)
-_MTLSamplePositionMake                                func 10.13 metal/mtlsamplepositionmake(_:_:)
-_MTLSizeMake                                          func -     metal/mtlsizemake(_:_:_:)
 _MTLTensorDomain                                      data 26.0  metal/mtltensordomain
-_MTLTextureSwizzleChannelsMake                        func 10.15 metal/mtltextureswizzlechannelsmake
 _NSDeviceCertificationiPhonePerformanceGaming         data 15.0  metal/nsdevicecertification/iphoneperformancegaming
 _NSProcessInfoPerformanceProfileDidChangeNotification data 15.0  metal/nsprocessinfoperformanceprofiledidchangenotification
 _NSProcessPerformanceProfileDefault                   data 15.0  metal/nsprocessperformanceprofile/default

@@ -771,6 +771,43 @@ class DocSymbols(Tmp):
             f.write("https://developer.apple.com/tutorials/data/documentation/%s.json\t200\t2026-11-2%dT01:00:00Z\n"
                     % (path, len(path) % 2 + 6))
 
+    def test_static_declarations(self):
+        static = load("doc_symbols", TOOLS).skip_static
+
+        def section(text, lang="occ", platform="macOS"):
+            return {"kind": "declarations", "declarations": [
+                {"languages": [lang], "platforms": [platform], "tokens": [{"text": text}]}]}
+
+        local = section("static const int Key;")
+        public = section("extern const int Key;")
+        self.assertTrue(static({"primaryContentSections": [local]}))
+        self.assertFalse(static({"primaryContentSections": [local, public]}))
+        self.assertFalse(static({"primaryContentSections": [section("static int Key;", platform="iOS")]}))
+        self.assertFalse(static({"primaryContentSections": [section("static var key", lang="swift")]}))
+        self.assertFalse(static({}))
+        page = {"primaryContentSections": [section("func next()", "swift")],
+                "variantOverrides": [{"patch": [{"op": "replace", "path": "/primaryContentSections/0",
+                                                 "value": section("static inline int Next(void);")}]}]}
+        self.assertTrue(static(page))
+        page["metadata"] = {"externalID": "c:@F@Next", "platforms": [{"name": "macOS", "renamed": "NewNext"}]}
+        self.assertFalse(static(page))
+        page["metadata"]["platforms"][0]["name"] = "iOS"
+        self.assertTrue(static(page))
+        # The preferred Objective-C page must not fall back to a Swift page with the same ID.
+        self.page("coregraphics/next()", "c:@F@Next", ["Core Graphics"])
+        self.page("coregraphics/next", "c:@F@Next", ["Core Graphics"], objc=True)
+        path = "docs/data/coregraphics/next.json"
+        doc = json.loads(read(self.path(path)))
+        doc["primaryContentSections"] = [section("static int Next(void);")]
+        self.write(path, json.dumps(doc))
+        self.page("coregraphics/keep", "c:@F@Keep", ["Core Graphics"])
+        rc, out, err = run("tools/doc_symbols.py", "--docs", self.path("docs/data"),
+                           "--out", self.path("out"), "CoreGraphics")
+        self.assertEqual(rc, 0, out + err)
+        result = read(self.path("out/CoreGraphics.txt"))
+        self.assertIn("_Keep ", result)
+        self.assertNotIn("_Next ", result)
+
     def test_lists(self):
         self.page("coregraphics/cgfoo(_:)", "c:@F@CGFoo", ["Core Graphics"])
         self.page("coregraphics/kcgbar", "c:@kCGBar", ["Core Graphics"], "26.0", "var")

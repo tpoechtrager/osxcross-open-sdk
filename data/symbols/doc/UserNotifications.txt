@@ -10,14 +10,10 @@
 #   page    the page of the symbol, developer.apple.com/documentation/<page>
 # The documentation does not say which symbols exist only on one architecture:
 # every symbol is for x86_64 and arm64.
-_UNAuthorizationOptionNone                               data 10.14 usernotifications/unauthorizationoptionnone
 _UNErrorDomain                                           data 10.14 usernotifications/unerrordomain
-_UNNotificationActionOptionNone                          data 10.14 usernotifications/unnotificationactionoptionnone
 _UNNotificationAttachmentOptionsThumbnailClippingRectKey data 10.14 usernotifications/unnotificationattachmentoptionsthumbnailclippingrectkey
 _UNNotificationAttachmentOptionsThumbnailHiddenKey       data 10.14 usernotifications/unnotificationattachmentoptionsthumbnailhiddenkey
 _UNNotificationAttachmentOptionsThumbnailTimeKey         data 10.14 usernotifications/unnotificationattachmentoptionsthumbnailtimekey
 _UNNotificationAttachmentOptionsTypeHintKey              data 10.14 usernotifications/unnotificationattachmentoptionstypehintkey
-_UNNotificationCategoryOptionNone                        data 10.14 usernotifications/unnotificationcategoryoptionnone
 _UNNotificationDefaultActionIdentifier                   data 10.14 usernotifications/unnotificationdefaultactionidentifier
 _UNNotificationDismissActionIdentifier                   data 10.14 usernotifications/unnotificationdismissactionidentifier
-_UNNotificationPresentationOptionNone                    data 10.14 usernotifications/unnotificationpresentationoptionnone

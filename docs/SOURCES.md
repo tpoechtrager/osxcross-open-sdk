@@ -1332,6 +1332,9 @@ a crate that calls `CGMainDisplayID` declares it and links `-framework CoreGraph
   (the page of each symbol is in its line of `data/symbols/doc/<name>.txt`, with the release that brought it).
 - `tools/doc_symbols.py` makes the lists from the JSON form of  
   the pages (`developer.apple.com/tutorials/data/documentation/...`).
+- A name is left out if all its documented Objective-C declarations for macOS start with `static`.  
+  This includes declarations in `variantOverrides` on Swift pages. A function marked as renamed on macOS  
+  is kept because its old name can remain available for binary compatibility (for example, `CMTimebaseCopyMaster`).
 - The full Open SDK of a release has the symbols of that release and earlier.
 - The pages: the Swift pages of the framework and the pages they refer to; some symbols have only an  
   Objective-C page (`developer.apple.com/documentation/appkit/nsbeep`, for example).
@@ -1360,11 +1363,10 @@ a crate that calls `CGMainDisplayID` declares it and links `-framework CoreGraph
 - Very old symbols stay in the lists as long as the page names macOS: the File Manager of CoreServices (`FSGetCatalogInfo`,  
   `PBGetCatalogInfoSync`, ... of 10.0 to 10.5), the Web Services constants `kWS...` (10.2) and `pi` (10.0); the page says  
   deprecated, not removed, and no open source says which release still exports them.
-- The documentation does not say which symbols exist on only one architecture, or which functions are not  
-  exported (inline): every symbol is in the stub for x86_64 and arm64. A symbol that a release of macOS does  
-  not export links, but the program stops at start with "symbol not found".
-- CoreMedia's stub also has functions that the headers define inline; whether a release exports them is not known  
-  from an open source (as for the other stubs).
+- The documentation does not say which symbols exist on only one architecture: every symbol is in the stub for x86_64  
+  and arm64. A symbol that a release of macOS does not export links, but the program stops at start with "symbol not found".
+- CoreMedia's stub also has eight renamed functions whose documented declaration is `static` (`CMTimebaseCopyMaster`,  
+  `CMTimebaseSetMasterClock`, ...); no open source says which releases export the old names.
 
 #### The frameworks
 

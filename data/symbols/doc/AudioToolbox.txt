@@ -290,7 +290,6 @@ _ExtAudioFileTell                                      func 10.4  audiotoolbox/e
 _ExtAudioFileWrapAudioFileID                           func 10.4  audiotoolbox/extaudiofilewrapaudiofileid(_:_:_:)
 _ExtAudioFileWrite                                     func 10.4  audiotoolbox/extaudiofilewrite(_:_:_:)
 _ExtAudioFileWriteAsync                                func 10.4  audiotoolbox/extaudiofilewriteasync(_:_:_:)
-_GetAudioUnitParameterDisplayType                      func -     audiotoolbox/getaudiounitparameterdisplaytype(_:)
 _GetNameFromSoundBank                                  func 10.2  audiotoolbox/getnamefromsoundbank
 _MusicDeviceMIDIEvent                                  func 10.0  audiotoolbox/musicdevicemidievent(_:_:_:_:_:)
 _MusicDeviceMIDIEventList                              func 12.0  audiotoolbox/musicdevicemidieventlist(_:_:_:)
@@ -332,7 +331,6 @@ _MusicSequenceGetAUGraph                               func 10.0  audiotoolbox/m
 _MusicSequenceGetBeatsForSeconds                       func 10.2  audiotoolbox/musicsequencegetbeatsforseconds(_:_:_:)
 _MusicSequenceGetIndTrack                              func 10.0  audiotoolbox/musicsequencegetindtrack(_:_:_:)
 _MusicSequenceGetInfoDictionary                        func 10.5  audiotoolbox/musicsequencegetinfodictionary(_:)
-_MusicSequenceGetSMPTEResolution                       func -     audiotoolbox/musicsequencegetsmpteresolution(_:_:_:)
 _MusicSequenceGetSecondsForBeats                       func 10.2  audiotoolbox/musicsequencegetsecondsforbeats(_:_:_:)
 _MusicSequenceGetSequenceType                          func 10.5  audiotoolbox/musicsequencegetsequencetype(_:_:)
 _MusicSequenceGetTempoTrack                            func 10.1  audiotoolbox/musicsequencegettempotrack(_:_:)
@@ -346,7 +344,6 @@ _MusicSequenceSaveMIDIFile                             func 10.4  audiotoolbox/m
 _MusicSequenceSaveSMFData                              func 10.2  audiotoolbox/musicsequencesavesmfdata
 _MusicSequenceSetAUGraph                               func 10.0  audiotoolbox/musicsequencesetaugraph(_:_:)
 _MusicSequenceSetMIDIEndpoint                          func 10.1  audiotoolbox/musicsequencesetmidiendpoint(_:_:)
-_MusicSequenceSetSMPTEResolution                       func -     audiotoolbox/musicsequencesetsmpteresolution(_:_:)
 _MusicSequenceSetSequenceType                          func 10.5  audiotoolbox/musicsequencesetsequencetype(_:_:)
 _MusicSequenceSetUserCallback                          func 10.3  audiotoolbox/musicsequencesetusercallback(_:_:_:)
 _MusicTrackClear                                       func 10.0  audiotoolbox/musictrackclear(_:_:_:)
@@ -376,10 +373,6 @@ _NewMusicEventIterator                                 func 10.0  audiotoolbox/n
 _NewMusicPlayer                                        func 10.0  audiotoolbox/newmusicplayer(_:)
 _NewMusicSequence                                      func 10.0  audiotoolbox/newmusicsequence(_:)
 _NewMusicTrackFrom                                     func 10.0  audiotoolbox/newmusictrackfrom
-_NextAudioFileRegion                                   func -     audiotoolbox/nextaudiofileregion(_:)
-_NumAudioFileMarkersToNumBytes                         func -     audiotoolbox/numaudiofilemarkerstonumbytes(_:)
-_NumBytesToNumAudioFileMarkers                         func -     audiotoolbox/numbytestonumaudiofilemarkers(_:)
-_SetAudioUnitParameterDisplayType                      func -     audiotoolbox/setaudiounitparameterdisplaytype(_:_:)
 _kAudioComponentInstanceInvalidationNotification       data 10.11 audiotoolbox/kaudiocomponentinstanceinvalidationnotification
 _kAudioComponentRegistrationsChangedNotification       data 10.11 audiotoolbox/kaudiocomponentregistrationschangednotification
 _kAudioServicesDetailIntendedSpatialExperience         data 26.0  audiotoolbox/kaudioservicesdetailintendedspatialexperience

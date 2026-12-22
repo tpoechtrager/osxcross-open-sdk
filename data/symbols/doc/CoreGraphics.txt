@@ -40,7 +40,6 @@ _CGBitmapContextGetColorSpace                            func 10.2  coregraphics
 _CGBitmapContextGetData                                  func 10.2  coregraphics/cgcontext/data
 _CGBitmapContextGetHeight                                func 10.2  coregraphics/cgcontext/height
 _CGBitmapContextGetWidth                                 func 10.2  coregraphics/cgcontext/width
-_CGBitmapInfoMake                                        func 10.14 coregraphics/cgbitmapinfomake
 _CGCancelDisplayConfiguration                            func 10.0  coregraphics/cgcanceldisplayconfiguration(_:)
 _CGCaptureAllDisplays                                    func 10.0  coregraphics/cgcapturealldisplays()
 _CGCaptureAllDisplaysWithOptions                         func 10.3  coregraphics/cgcapturealldisplayswithoptions(_:)
@@ -658,7 +657,6 @@ _CGPatternRetain                                         func 10.0  coregraphics
 _CGPointApplyAffineTransform                             func 10.0  coregraphics/cgpointapplyaffinetransform(_:_:)
 _CGPointCreateDictionaryRepresentation                   func 10.5  coregraphics/cgpointcreatedictionaryrepresentation(_:)
 _CGPointEqualToPoint                                     func 10.0  coregraphics/cgpointequaltopoint(_:_:)
-_CGPointMake                                             func -     coregraphics/cgpointmake(_:_:)
 _CGPointMakeWithDictionaryRepresentation                 func 10.5  coregraphics/cgpointmakewithdictionaryrepresentation(_:_:)
 _CGPointZero                                             data 10.0  coregraphics/cgpointzero
 _CGPostMouseEvent                                        func 10.0  coregraphics/cgpostmouseevent
@@ -688,7 +686,6 @@ _CGRectIntersectsRect                                    func 10.0  coregraphics
 _CGRectIsEmpty                                           func 10.0  coregraphics/cgrectisempty(_:)
 _CGRectIsInfinite                                        func 10.4  coregraphics/cgrectisinfinite(_:)
 _CGRectIsNull                                            func 10.0  coregraphics/cgrectisnull(_:)
-_CGRectMake                                              func -     coregraphics/cgrectmake(_:_:_:_:)
 _CGRectMakeWithDictionaryRepresentation                  func 10.5  coregraphics/cgrectmakewithdictionaryrepresentation(_:_:)
 _CGRectNull                                              data 10.0  coregraphics/cgrectnull
 _CGRectOffset                                            func 10.0  coregraphics/cgrectoffset(_:_:_:)
@@ -724,10 +721,8 @@ _CGShieldingWindowLevel                                  func 10.0  coregraphics
 _CGSizeApplyAffineTransform                              func 10.0  coregraphics/cgsizeapplyaffinetransform(_:_:)
 _CGSizeCreateDictionaryRepresentation                    func 10.5  coregraphics/cgsizecreatedictionaryrepresentation(_:)
 _CGSizeEqualToSize                                       func 10.0  coregraphics/cgsizeequaltosize(_:_:)
-_CGSizeMake                                              func -     coregraphics/cgsizemake(_:_:)
 _CGSizeMakeWithDictionaryRepresentation                  func 10.5  coregraphics/cgsizemakewithdictionaryrepresentation(_:_:)
 _CGSizeZero                                              data 10.0  coregraphics/cgsizezero
-_CGVectorMake                                            func -     coregraphics/cgvectormake(_:_:)
 _CGWarpMouseCursorPosition                               func 10.0  coregraphics/cgwarpmousecursorposition(_:)
 _CGWindowLevelForKey                                     func 10.0  coregraphics/cgwindowlevelforkey(_:)
 _CGWindowListCopyWindowInfo                              func 10.5  coregraphics/cgwindowlistcopywindowinfo(_:_:)
@@ -737,8 +732,6 @@ _CGWindowListCreateImage                                 func -     coregraphics
 _CGWindowListCreateImageFromArray                        func -     coregraphics/cgwindowlistcreateimagefromarray
 _CGWindowServerCreateServerPort                          func 10.8  coregraphics/cgwindowservercreateserverport()
 _kCGAdaptiveMaximumBitDepth                              data 10.13 coregraphics/kcgadaptivemaximumbitdepth
-_kCGBitmapByteOrder16Host                                data -     coregraphics/kcgbitmapbyteorder16host
-_kCGBitmapByteOrder32Host                                data -     coregraphics/kcgbitmapbyteorder32host
 _kCGColorBlack                                           data 10.5  coregraphics/kcgcolorblack
 _kCGColorClear                                           data 10.5  coregraphics/kcgcolorclear
 _kCGColorConversionBlackPointCompensation                data 10.12 coregraphics/cgcolor/conversionblackpointcompensation
@@ -806,13 +799,10 @@ _kCGEXRToneMappingGammaDefog                             data 15.0  coregraphics
 _kCGEXRToneMappingGammaExposure                          data 15.0  coregraphics/kcgexrtonemappinggammaexposure
 _kCGEXRToneMappingGammaKneeHigh                          data 15.0  coregraphics/kcgexrtonemappinggammakneehigh
 _kCGEXRToneMappingGammaKneeLow                           data 15.0  coregraphics/kcgexrtonemappinggammakneelow
-_kCGFontIndexInvalid                                     data -     coregraphics/kcgfontindexinvalid
-_kCGFontIndexMax                                         data -     coregraphics/kcgfontindexmax
 _kCGFontVariationAxisDefaultValue                        data 10.4  coregraphics/cgfont/variationaxisdefaultvalue
 _kCGFontVariationAxisMaxValue                            data 10.4  coregraphics/cgfont/variationaxismaxvalue
 _kCGFontVariationAxisMinValue                            data 10.4  coregraphics/cgfont/variationaxisminvalue
 _kCGFontVariationAxisName                                data 10.4  coregraphics/cgfont/variationaxisname
-_kCGGlyphMax                                             data -     coregraphics/kcgglyphmax
 _kCGPDFContextAccessPermissions                          data 10.13 coregraphics/kcgpdfcontextaccesspermissions
 _kCGPDFContextAllowsCopying                              data 10.4  coregraphics/kcgpdfcontextallowscopying
 _kCGPDFContextAllowsPrinting                             data 10.4  coregraphics/kcgpdfcontextallowsprinting
