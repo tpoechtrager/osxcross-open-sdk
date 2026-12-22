@@ -315,8 +315,8 @@ headers_fixups() {
   # RuntimeLibcalls.td (DarwinExp10).  __sinpi, __cospi, __tanpi and
   # __sincospi are missing in the same way (Clang: Builtins.td, LLVM: the
   # tests llvm.sincospi.ll; not on i386, like the symbols).  __sincos is an
-  # inline function here: XLA and GDL show how it is called, but no source says
-  # that libSystem exports it.  It calls __sincos_stret, which is in the list.
+  # inline function here: XLA has its type, GDL the order of the results, but no
+  # source says that libSystem exports it.  It calls __sincos_stret, which is in the list.
   # Libm's ARM math.h has no HUGE, which its Intel math.h defines, and undefines
   # FP_FAST_FMA(F), because it takes fma() for a function call.  For arm64 Clang
   # predefines __FP_FAST_FMA(F).

@@ -180,7 +180,8 @@ Then names are added that the headers do not give:
     `__sinpi`, `__cospi` and `__sincospi_stret` from 10.9 on, not on i386; `SimplifyLibCalls.cpp` calls `__sincospi_stret` instead of  
     `__sinpi` and `__cospi` of the same value. `RuntimeLibcalls.td` (`DarwinSinCosStret`) has `__sincospi` under the same condition  
     (LLVM notes there that the release is a guess), and LLVM calls it for macOS 10.9 (`llvm.sincospi.ll`).  
-    `__tanpi` is in Clang's `Builtins.td`. No source names its first release. Clang has it since January 2014  
+    `__tanpi` is in Clang's `Builtins.td`. No source names its first release or its architectures, so it gets those of `__sinpi`  
+    (chosen by the generator). Clang has it since January 2014  
     ([8799445](https://github.com/llvm/llvm-project/commit/87994450657e)), when macOS 10.9 was the current release, and Apple's  
     [clang-503.0.38](https://github.com/apple-oss-distributions/clang/blob/clang-503.0.38/src/tools/clang/include/clang/Basic/Builtins.def) has it too.
   - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).
@@ -310,9 +311,10 @@ Each symbol is declared in a private header of its project and defined in its so
   and `private/layout_private.h` (`dispatch_queue_offsets`)
 - libplatform `private/os/lock_private.h` (`os_unfair_lock_lock_with_options`, `os_lock_lock`, `os_lock_unlock`, `os_lock_trylock`)
 
-The private symbols of the blocks runtime are the names that `Block_private.h` of libclosure declares in every release of  
-the Open SDK (macOS 10.9 to 26.5), for programs that declare them themselves:
-- `_NSConcreteMallocBlock` (WebKit uses it in `wtf/BlockPtr.h`), `_NSConcreteAutoBlock`, `_NSConcreteFinalizingBlock`  
+The private symbols of the blocks runtime are 13 names that `Block_private.h` of libclosure declares in every release of  
+the Open SDK (macOS 10.9 to 26.5; the manifests name the tag of each release, from libclosure-63 to libclosure-96),  
+for programs that declare them themselves:
+- `_NSConcreteMallocBlock` (WebKit declares and uses it in [`wtf/BlockPtr.h`](https://github.com/WebKit/WebKit/blob/4940531db2fa/Source/WTF/wtf/BlockPtr.h)), `_NSConcreteAutoBlock`, `_NSConcreteFinalizingBlock`  
   and `_NSConcreteWeakBlockVariable`: defined in `data.c` up to macOS 10.15; since macOS 11 `Blocks.alias` makes them  
   aliases of Objective-C classes, and `data.c` is only for a build without Objective-C.
 - `_Block_use_RR2` (libdispatch calls it in `src/object.m`), `Block_size`, `_Block_signature`, `_Block_has_signature`,  
@@ -781,6 +783,7 @@ macro gets its definition before its first `#include`, in the form of the templa
 **Sources:**
 
 - [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`llvm/include/llvm/IR/RuntimeLibcalls.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/include/llvm/IR/RuntimeLibcalls.td) (`DarwinExp10`, `DarwinSinCosStret`),
+  [`llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp) (`expandMultipleResultFPLibCall`), [`llvm/docs/LangRef.md`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/docs/LangRef.md) (`llvm.sincospi`),
   [`llvm/test/CodeGen/X86/llvm.sincospi.ll`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/test/CodeGen/X86/llvm.sincospi.ll),
   [`llvm/test/CodeGen/AArch64/llvm.sincospi.ll`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/llvm/test/CodeGen/AArch64/llvm.sincospi.ll)
 - Clang 23.1.6: [`clang/include/clang/Basic/Builtins.td`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/include/clang/Basic/Builtins.td) (`Sinpi`, `Cospi`, `Tanpi`),
@@ -800,11 +803,13 @@ The published Libm lacks these declarations and macros:
 - `__exp10` and `__exp10f`, which Clang calls for `exp10` and `pow(10, x)`.  
   Their names and signatures are those of `RuntimeLibcalls.td`.
 - `__sinpi`, `__cospi`, `__tanpi` and their `float` variants (not on i386): the names, the signatures and the header `math.h`  
-  are those of Clang's `Builtins.td`; `libcall-declarations.c` declares them.
-- `__sincospi` and `__sincospif` (not on i386): `RuntimeLibcalls.td` names them. The tests `llvm.sincospi.ll` show the call for  
-  macOS 10.9: the value, a pointer for the sine and a pointer for the cosine, no result.
+  are those of Clang's `Builtins.td`; `libcall-declarations.c` declares them. For `__tanpi`, "not on i386" is chosen by the  
+  generator, as for `__sinpi`.
+- `__sincospi` and `__sincospif` (not on i386): `RuntimeLibcalls.td` names them. LLVM calls them with the value and a pointer for  
+  each result, and expects no return value (`TargetLowering.cpp`). The first result is the sine, the second one the cosine  
+  (`LangRef.md`). The tests `llvm.sincospi.ll` show the calls for macOS 10.9.
 - `__sincos` and `__sincosf` (not on i386): XLA names the type of `__sincos` on Apple systems, `void (*)(double, double *, double *)`,  
-  and also uses `__sincosf`. GDL maps `sincos(x, s, c)` and `sincosf(x, s, c)` to them for macOS 10.9 and later, so the order  
+  and also uses `__sincosf`, without its type: the declaration with `float` is derived from that of `__sincos`. GDL maps `sincos(x, s, c)` and `sincosf(x, s, c)` to them for macOS 10.9 and later, so the order  
   is that of `sincos`: the sine, then the cosine. No source says that libSystem exports them, so they are inline functions,  
   written here, that call `__sincos_stret` and `__sincosf_stret`. LLVM shows what these return: two values  
   (`RuntimeLibcalls.cpp`), first the sine, then the cosine (`LegalizeDAG.cpp`). For x86_64 LLVM describes the result of  
@@ -817,7 +822,7 @@ The published Libm lacks these declarations and macros:
   order that libc++'s `math.h` uses. The compiler then generates the code itself. The declaration of `__fpclassify` is removed  
   there, so the stub of libSystem does not list the function for arm64.
 
-**Not in the Open SDK:** the functions for `_Float16` (`__sqrtf16`, ...): there is no public source for their declarations.
+**Not in the Open SDK:** the functions for `_Float16` (`__sqrtf16`, ...): no source for their declarations was found.
 
 ---
 

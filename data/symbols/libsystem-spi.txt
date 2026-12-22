@@ -1,9 +1,9 @@
 # Private functions and variables of libSystem (SPI): those that the sanitizer
 # runtimes of compiler-rt (libclang_rt.asan_osx_dynamic.dylib, ubsan, lsan,
 # tsan, rtsan, tysan, stats) refer to, and those of the blocks runtime
-# (libclosure).  Their users declare them themselves (compiler-rt includes no
-# private header), so the SDK only gets the symbols, no header.  Without them
-# the sanitizer runtimes do not link against the SDK.
+# (libclosure).  Programs must declare them themselves, as compiler-rt does:
+# the SDK only gets the symbols, no header.  Without them the sanitizer
+# runtimes do not link against the SDK.
 #
 # <symbol> <project> <header> <first>
 #   symbol    the Mach-O name
@@ -50,7 +50,7 @@ _os_lock_trylock                  libplatform private/os/lock_private.h  10.13
 # libsystem_blocks: the private interface of the blocks runtime.
 # The classes of blocks; definitions: libclosure/data.c up to macOS 10.15, libclosure/Blocks.alias since macOS 11
 # (aliases of Objective-C classes; data.c is then only for a build without Objective-C).
-# User of _NSConcreteMallocBlock: WebKit (Source/WTF/wtf/BlockPtr.h)
+# User of _NSConcreteMallocBlock: WebKit 4940531 (Source/WTF/wtf/BlockPtr.h)
 __NSConcreteMallocBlock           libclosure  Block_private.h            10.9
 __NSConcreteAutoBlock             libclosure  Block_private.h            10.9
 __NSConcreteFinalizingBlock       libclosure  Block_private.h            10.9

@@ -51,12 +51,12 @@ ___sincos_stret                 x86_64,arm64  # __sincos_stret, __sincosf_stret:
 ___sincosf_stret                x86_64,arm64  # (macOS 10.9 and later, 64-bit only, so not i386). Libm is not published for the releases before macOS 11, so no export list names them
 ___sinpi                        x86_64,arm64  # sin, cos and tan of pi * x: clang/include/clang/Basic/Builtins.td (Sinpi, Cospi, Tanpi) and
 ___sinpif                       x86_64,arm64  # clang/test/CodeGen/libcall-declarations.c; macOS 10.9 and later, not i386: hasSinCosPiStret in
-___cospi                        x86_64,arm64  # llvm/lib/Analysis/TargetLibraryInfo.cpp (sinpi, cospi and sincospi_stret).  It does not name tanpi:
-___cospif                       x86_64,arm64  # Clang has it since January 2014 (llvm-project 87994450657e), when macOS 10.9 was the current release,
+___cospi                        x86_64,arm64  # llvm/lib/Analysis/TargetLibraryInfo.cpp (sinpi, cospi and sincospi_stret).  It does not name tanpi, which
+___cospif                       x86_64,arm64  # gets the same limits by choice: Clang has it since January 2014 (llvm-project 87994450657e), when macOS 10.9 was current,
 ___tanpi                        x86_64,arm64  # and Apple's clang-503.0.38 has it too (src/tools/clang/include/clang/Basic/Builtins.def)
 ___tanpif                       x86_64,arm64
 ___sincospi                     x86_64,arm64  # LLVM calls them for llvm.sincospi: llvm/include/llvm/IR/RuntimeLibcalls.td (DarwinSinCosStret: macOS 10.9 and
-___sincospif                    x86_64,arm64  # later, 64-bit only), llvm/test/CodeGen/{X86,AArch64}/llvm.sincospi.ll
+___sincospif                    x86_64,arm64  # later, 64-bit only; LLVM notes that the release is a guess), llvm/test/CodeGen/{X86,AArch64}/llvm.sincospi.ll
 ___sincospi_stret               x86_64,arm64  # LLVM calls them instead of __sinpi and __cospi of the same value:
 ___sincospif_stret              x86_64,arm64  # llvm/lib/Transforms/Utils/SimplifyLibCalls.cpp (insertSinCosCall), TargetLibraryInfo.cpp (hasSinCosPiStret)
 _bootstrap_get_root             all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # launchd-842.92.1: liblaunch/libbootstrap.c defines it, liblaunch/bootstrap_priv.h declares it (private; tmux's compat/daemon-darwin.c and
