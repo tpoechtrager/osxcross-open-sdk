@@ -55,6 +55,8 @@ int main(void) {
   }
   if (os_log_type_enabled(mine, OS_LOG_TYPE_DEFAULT))
     puts("enabled");
+  if (os_log_info_enabled(mine) != os_log_type_enabled(mine, OS_LOG_TYPE_INFO)) return 1;
+  if (os_log_debug_enabled(mine) != os_log_type_enabled(mine, OS_LOG_TYPE_DEBUG)) return 1;
   puts("oslog done");
   return 0;
 }

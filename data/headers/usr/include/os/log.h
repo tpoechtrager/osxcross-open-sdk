@@ -17,6 +17,8 @@
  *     log object and __dso_handle: xnu, libkern/os/log.h.
  *   - os_log_type_enabled: the call in configd (SystemConfiguration.fproj/
  *     SCD.c).
+ *   - os_log_info_enabled and os_log_debug_enabled: Apple's online
+ *     documentation.
  *
  * Without the Clang builtin (GCC, old Clang) the macros check their
  * arguments and log nothing.
@@ -80,6 +82,9 @@ API_AVAILABLE(macos(10.12))
 OS_EXPORT OS_NOTHROW OS_WARN_RESULT
 bool
 os_log_type_enabled(os_log_t log, os_log_type_t type);
+
+#define os_log_info_enabled(log) os_log_type_enabled(log, OS_LOG_TYPE_INFO)
+#define os_log_debug_enabled(log) os_log_type_enabled(log, OS_LOG_TYPE_DEBUG)
 
 /* The function that the macros call; do not call it yourself. */
 API_AVAILABLE(macos(10.12))

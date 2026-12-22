@@ -904,7 +904,7 @@ For the earlier releases `data/headers/usr/include/libDER/DERItem.h` is an own f
 - configd of macOS 10.14 and 10.15: [configd-963.270.3](https://github.com/apple-oss-distributions/configd/tree/configd-963.270.3), [`SystemConfiguration.fproj/SCPrivate.h`](https://github.com/apple-oss-distributions/configd/blob/configd-963.270.3/SystemConfiguration.fproj/SCPrivate.h); [configd-1061.141.1](https://github.com/apple-oss-distributions/configd/tree/configd-1061.141.1), [`SystemConfiguration.fproj/SCD.c`](https://github.com/apple-oss-distributions/configd/blob/configd-1061.141.1/SystemConfiguration.fproj/SCD.c)
 - apple-oss [Security](https://github.com/apple-oss-distributions/Security/tree/Security-58286.270.3.0.1) of macOS 10.14: [`OSX/utilities/src/debugging.c`](https://github.com/apple-oss-distributions/Security/blob/Security-58286.270.3.0.1/OSX/utilities/src/debugging.c)
 - [Libsystem](https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1356): [`init.c`](https://github.com/apple-oss-distributions/Libsystem/blob/Libsystem-1356/init.c)
-- Apple's online documentation: [`os_log_create`](https://developer.apple.com/documentation/os/os_log_create) (macOS 10.12), [`OSLog.signpostsEnabled`](https://developer.apple.com/documentation/os/oslog/signpostsenabled) (macOS 10.14): the release that has `os/log.h` and `os/signpost.h`
+- Apple's online documentation: [`os_log_create`](https://developer.apple.com/documentation/os/os_log_create) (macOS 10.12), [`os_log_info_enabled`](https://developer.apple.com/documentation/os/os_log_info_enabled), [`os_log_debug_enabled`](https://developer.apple.com/documentation/os/os_log_debug_enabled), [`OSLog.signpostsEnabled`](https://developer.apple.com/documentation/os/oslog/signpostsenabled) (macOS 10.14): the release that has `os/log.h` and `os/signpost.h`
 - the xnu and syslog tags of the releases before macOS 11 (`libkern/os/log.h`, `libkern/os/trace.h`, `syslog/libsystem_asl.tproj/src/asl.c`): the release that has `os/log.h`, `os/trace.h` and `os/activity.h` ([Headers of the Open SDK](#headers-of-the-open-sdk))
 
 **Details:**
@@ -919,6 +919,9 @@ Own text (0BSD). The format string is an ordinary C string literal; no section n
   `OS_LOG_DISABLED` as `NULL`, `__dso_handle`: xnu `libkern/os/log.h` (kernel copy, APSL 2.0; only these facts, no text).
 - The exports `__os_log_default`, `_os_log_create`: xnu `config/Libkern.exports`.
 - `os_log_type_enabled(log, type)` and its use: configd `SCD.c` (line 590).
+- `os_log_info_enabled(log)` and `os_log_debug_enabled(log)`: Apple's online documentation declares both as macros that tell whether  
+  messages of that level are enabled. It shows neither the text of the macros nor their first release. Chosen by the generator:  
+  they call `os_log_type_enabled` with `OS_LOG_TYPE_INFO` or `OS_LOG_TYPE_DEBUG`, and are in every `os/log.h` of the Open SDK.
 - The symbols of the stub from macOS 10.14 on, where the header is installed: configd calls `os_log_type_enabled` (macOS 10.14:  
   `SCPrivate.h`, macOS 10.15: `SCD.c`), Security `debugging.c` of macOS 10.14 names it and `_os_log_impl` (`weak_log_f`),  
   and Swift `os.m` calls `_os_log_impl` (macOS 10.15 too).
