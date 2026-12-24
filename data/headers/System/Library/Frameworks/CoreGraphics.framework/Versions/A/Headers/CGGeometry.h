@@ -17,8 +17,8 @@
  *     Swift's stdlib/public/Darwin/CoreGraphics/CoreGraphics.swift
  *     (CGVector);
  *   - the values of CGRectEdge: swift-corelibs-foundation, NSGeometry.swift.
- * The functions that take a CGAffineTransform are left out: the SDK does
- * not declare that type.
+ * The functions that take a CGAffineTransform are in
+ * CoreGraphics/CGAffineTransform.h.
  */
 #ifndef _COREGRAPHICS_CGGEOMETRY_H_
 #define _COREGRAPHICS_CGGEOMETRY_H_

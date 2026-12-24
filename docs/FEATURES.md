@@ -26,9 +26,9 @@ Back to the [README](../README.md).
   `hidsystem`, `graphics`, `i2c`, `ndrvsupport`, `serial` and `usb`).
 - XPC (`<xpc/xpc.h>`): the documented C interface up to macOS 12.0 and sessions, listeners and rich errors (13.0, 14.0), see [DETAILS.md](DETAILS.md#headers-written-for-this-sdk).
 - File System Events (`<CoreServices/CoreServices.h>`, the only headers of `CoreServices`), see [DETAILS.md](DETAILS.md#headers-written-for-this-sdk).
-- `CGFloat`, `CGPoint`, `CGSize`, `CGVector`, `CGRect` and their functions (`<CoreGraphics/CGGeometry.h>`, `<CoreGraphics/CGBase.h>`,  
-  the only headers of `CoreGraphics`), see [DETAILS.md](DETAILS.md#headers-written-for-this-sdk).
-- Link stubs without headers of `Foundation`, `CoreGraphics` (except the two above), `AppKit`, `CoreText`, `CoreVideo`, `QuartzCore`, `Metal`,  
+- `CGFloat`, `CGPoint`, `CGSize`, `CGVector`, `CGRect`, `CGAffineTransform` and their functions  
+  (`<CoreGraphics/CoreGraphics.h>`, only this part of `CoreGraphics`), see [DETAILS.md](DETAILS.md#headers-written-for-this-sdk).
+- Link stubs without headers of `Foundation`, `CoreGraphics` (except the part above), `AppKit`, `CoreText`, `CoreVideo`, `QuartzCore`, `Metal`,  
   `CoreAudio`, `AudioToolbox`, `ApplicationServices` (with `ColorSync`), `Carbon`, `WebKit`,  
   `UniformTypeIdentifiers`, `OpenDirectory`, `AVFoundation`, `CoreMedia`, `ImageIO`, `Vision`, `MetalKit`,  
   `CoreMIDI`, `CoreBluetooth`, `ScreenCaptureKit` (from macOS 12.3), `UserNotifications`, `CoreLocation`,  
@@ -61,7 +61,8 @@ The x86_64 builds ran on macOS 26.0. The full list and what each build needed is
   no renderer IDs except the software renderer, no `NSOpenGL*` (AppKit).
 - Swift with `Foundation`, `import Darwin` (no module maps except the one of `CoreFoundation`).
 - `libbsm`, the other `IOKit` device families (`storage/ata`, `network`, ...) and the headers of `CoreServices` except File System Events.
-- `<CoreGraphics/CoreGraphics.h>` and everything of `CoreGraphics` except `CGBase.h` and `CGGeometry.h`: include these two directly.
+- The headers of `CoreGraphics` except `CGBase.h`, `CGGeometry.h` and `CGAffineTransform.h`: `<CoreGraphics/CoreGraphics.h>` includes only these three  
+  (no `CGContext`, `CGColor`, `CGPath`, ...).
 - `IOKit/hidsystem/IOHIDEventSystemClient.h` and `IOHIDServiceClient.h`: no open source defines their functions  
   (see [SOURCES.md](SOURCES.md#iokit-device-families)).
 - The flags of XPC sessions and listeners, the peer requirements (14.4) and the parts of XPC that have no public value  

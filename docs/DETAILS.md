@@ -41,7 +41,7 @@ At run time macOS loads its own libraries.
   `WebKit.tbd`, `UniformTypeIdentifiers.tbd`, `OpenDirectory.tbd`, `AVFoundation.tbd`,  
   `CoreMedia.tbd`, `ImageIO.tbd`, `Vision.tbd`, `MetalKit.tbd`, `CoreMIDI.tbd`, `CoreBluetooth.tbd`,  
   `ScreenCaptureKit.tbd`, `UserNotifications.tbd`, `CoreLocation.tbd`, `LocalAuthentication.tbd`,  
-  `ServiceManagement.tbd`** (no headers, except two of `CoreGraphics`): the C functions and global data that  
+  `ServiceManagement.tbd`** (no headers, except a part of those of `CoreGraphics`): the C functions and global data that  
   Apple's documentation lists for macOS up to the release of the SDK (`data/symbols/doc/`, made by  
   `tools/doc_symbols.py`; `ApplicationServices` has those of the modules Application Services and ColorSync),  
   two private functions that winit declares itself (`data/symbols/CoreGraphics-extra.txt`) and the keyboard layout,  
@@ -91,9 +91,9 @@ the generator wrote, and `data/headers/` has these headers by their path in the 
   a program that links only `-framework CoreServices` (`git`, `fswatch`) finds the CF functions too.  
   Besides the File System Events functions the stub has the C symbols of Apple's documentation (`data/symbols/doc/CoreServices.txt`), without headers.  
   A program that watches a directory ran on macOS 26.0 (x86_64), see [SOURCES.md](SOURCES.md#coreservicesfseventsh-and-its-symbols).
-- `CoreGraphics/CGBase.h` and `CoreGraphics/CGGeometry.h` (full SDK): `CGFloat`, `CGPoint`, `CGSize`, `CGVector`, `CGRect`, `CGRectEdge`,  
-  their constants and the documented functions on them, except those with a `CGAffineTransform`.  
-  There is no `CoreGraphics/CoreGraphics.h`, see [SOURCES.md](SOURCES.md#coregraphicscgbaseh-cggeometryh).
+- `CoreGraphics/CGBase.h`, `CGGeometry.h` and `CGAffineTransform.h` (full SDK): `CGFloat`, `CGPoint`, `CGSize`, `CGVector`, `CGRect`, `CGRectEdge`,  
+  `CGAffineTransform`, `CGAffineTransformComponents`, their constants and the documented functions on them.  
+  `CoreGraphics/CoreGraphics.h` includes only these three, see [SOURCES.md](SOURCES.md#the-headers-of-coregraphics).
 
 ## Changes to the sources
 
@@ -158,7 +158,7 @@ The changes:
 - `libstdc++` headers (macOS 10.9 to 10.13): GPL 2 or later with the libstdc++ runtime exception (GCC 4.2.1; the text is in the licenses of the SDK);
 - `libc++` and `libunwind`: Apache 2.0 with LLVM exceptions; `sqlite3`, `liblzma`: public domain.
 - Files written for the SDK (`data/own-files.txt`: `TargetConditionals.h`, `os/log.h`, `xpc/xpc.h`,  
-  `CoreServices/FSEvents.h`, `CoreGraphics/CGGeometry.h`, the `.tbd` stubs, the settings, ...): 0BSD.
+  `CoreServices/FSEvents.h`, `CoreGraphics/CoreGraphics.h`, the `.tbd` stubs, the settings, ...): 0BSD.
 
 `usr/share/licenses/open-sdk/<project>/` has the full license texts of each project, and `LICENSES.md` names  
 project, tag, license and the SDK files that come from it. A project without a license file gets the notice block  

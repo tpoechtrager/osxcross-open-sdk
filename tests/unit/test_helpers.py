@@ -1172,17 +1172,19 @@ class DataFiles(unittest.TestCase):
         for r in rows:
             self.assertEqual(r[2:], ["doc"], r)
 
-    def test_cggeometry_fits_the_symbol_list(self):
-        """CoreGraphics/CGGeometry.h: every function and constant is in
+    def test_coregraphics_headers_fit_the_symbol_list(self):
+        """CoreGraphics/CGGeometry.h and CGAffineTransform.h: every function and constant is in
         data/symbols/doc/CoreGraphics.txt, with the same release and kind"""
-        hdr = read(os.path.join(DATA, "headers", "System", "Library", "Frameworks", "CoreGraphics.framework",
-                                "Versions", "A", "Headers", "CGGeometry.h"))
-        have = {}
-        for m in re.finditer(r"^CF_EXPORT\b[^;(]*?\b(\w+)(\s*\([^;()]*\))?\s+API_AVAILABLE\(macos\(([0-9.]+)\)\);", hdr, re.M):
-            have["_" + m.group(1)] = ("func" if m.group(2) else "data", m.group(3))
-        self.assertEqual(len(have), len(re.findall(r"^CF_EXPORT\b", hdr, re.M)))
         rows = {r[0]: (r[1], r[2]) for r in data_files.lines(os.path.join(DATA, "symbols", "doc", "CoreGraphics.txt"))}
-        self.assertEqual(have, {n: rows.get(n) for n in have})
+        for name in ("CGGeometry.h", "CGAffineTransform.h"):
+            hdr = read(os.path.join(DATA, "headers", "System", "Library", "Frameworks", "CoreGraphics.framework",
+                                    "Versions", "A", "Headers", name))
+            have = {}
+            for m in re.finditer(r"^CF_EXPORT\b[^;(]*?\b(\w+)(\s*\([^;()]*\))?\s+API_AVAILABLE\(macos\(([0-9.]+)\)\);", hdr, re.M):
+                have["_" + m.group(1)] = ("func" if m.group(2) else "data", m.group(3))
+            self.assertTrue(have, name)
+            self.assertEqual(len(have), len(re.findall(r"^CF_EXPORT\b", hdr, re.M)), name)
+            self.assertEqual(have, {n: rows.get(n) for n in have}, name)
 
     def test_own_headers_have_a_license(self):
         for root, _, files in os.walk(os.path.join(DATA, "headers")):

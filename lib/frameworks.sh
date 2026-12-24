@@ -9,7 +9,8 @@
 # <Name>.tbd in the framework directory (Name.framework/Name.tbd); CoreServices:
 # own headers (File System Events only) and the symbols of Apple's documentation;
 # The frameworks of fw_doc: only the .tbd, with the symbols of Apple's documentation
-# (CoreGraphics also has the own headers CGBase.h and CGGeometry.h).
+# (CoreGraphics also has own headers: CoreGraphics.h with CGBase.h, CGGeometry.h and
+# CGAffineTransform.h).
 # ---------------------------------------------------------------------------
 # framework_in_release NAME: does the release have the framework NAME (data/frameworks.txt: it is not
 # newer than the release)?
@@ -289,11 +290,14 @@ step_frameworks() {
 
   # The own headers of CoreGraphics (fw_doc removed the directory of the framework).  Its stub has
   # the symbols of Apple's documentation; every symbol that the headers declare must be one of them.
-  for h in CGBase.h CGGeometry.h; do
+  local cg_headers=""
+  for h in CoreGraphics.h CGBase.h CGGeometry.h CGAffineTransform.h; do
+    cg_headers="$cg_headers CoreGraphics/$h"
     install_own_file "System/Library/Frameworks/CoreGraphics.framework/Versions/A/Headers/$h"
   done
   fw_layout CoreGraphics
-  header_syms "$STAGE_WORK/fw-CoreGraphics.headers" "-F$STAGE_FW" CoreGraphics/CGBase.h CoreGraphics/CGGeometry.h
+  # shellcheck disable=SC2086
+  header_syms "$STAGE_WORK/fw-CoreGraphics.headers" "-F$STAGE_FW" $cg_headers
   require_lines "$STAGE_WORK/fw-CoreGraphics.headers" 1 "no symbols in the headers of CoreGraphics"
   awk 'NR == FNR { have[$1 " " $2] = 1; next } !(($1 " " $2) in have) { print "not in CoreGraphics.tbd: " $0; bad = 1 }
     END { exit bad }' "$STAGE_WORK/fw-CoreGraphics.syms" "$STAGE_WORK/fw-CoreGraphics.headers" >&2 ||

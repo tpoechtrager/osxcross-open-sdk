@@ -100,7 +100,7 @@ Dependencies, options and reproducible builds: [docs/BUILDING.md](docs/BUILDING.
   (`zlib`, `libxml2`, `sqlite3`, `libcurl`, `libpcap`, `ncurses`, ...).
 - The frameworks `CoreFoundation`, `Security`, `SystemConfiguration`, `DiskArbitration`, `OpenGL`, File System Events  
   and `IOKit` with its device families (`storage`, `hid`, `usb`, `serial`, ...).
-- The geometry types of `CoreGraphics` (`CGFloat`, `CGRect`, ...) and their functions, in `<CoreGraphics/CGGeometry.h>`.
+- The geometry types of `CoreGraphics` (`CGFloat`, `CGRect`, `CGAffineTransform`, ...) and their functions, in `<CoreGraphics/CoreGraphics.h>`.
 - Link stubs without headers of `Foundation`, `AppKit`, `Metal`, `QuartzCore`, `WebKit` and other frameworks,  
   for languages that declare what they use themselves (Rust: `winit`, `wgpu`, ...).
 - Open source projects such as `curl`, `git`, `cmake`, `tcpdump`, `vim` and `LLVM/Clang` build with it;  
