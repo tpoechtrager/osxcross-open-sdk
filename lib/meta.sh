@@ -63,6 +63,8 @@ EOF
   # names the reader of every key):
   #   clang, clang/lib/Basic/DarwinSDKInfo.cpp: CanonicalName (the platform
   #   "macosx"), DisplayName, Version, MaximumDeploymentTarget (required),
+  #   DefaultDeploymentTarget (at the top level; required since LLVM commit 901817e3a9,
+  #   LLVM 23.1.6 does not read it),
   #   VersionMap.macOS_iOSMac and .iOSMac_macOS (Mac Catalyst availability),
   #   SupportedTargets.macosx.Archs, .LLVMTargetTripleVendor, .LLVMTargetTripleSys
   #   OSXCross, wrapper/src/target.cpp (readSDKInfo): Version, DisplayName,
@@ -90,6 +92,7 @@ EOF
   "DisplayName": "macOS $V (open source SDK)",
   "Version": "$V",
   "OpenSDKGeneratorCommit": "$GENERATOR_COMMIT",
+  "DefaultDeploymentTarget": "$V",
   "MaximumDeploymentTarget": "$V.99",
 $VERSION_MAP  "SupportedTargets": {
     "macosx": {

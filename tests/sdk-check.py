@@ -203,9 +203,12 @@ def check_files(sdk, rep, core):
     try:
         with open(os.path.join(sdk, "SDKSettings.json")) as f:
             s = json.load(f)
-        for k in ("CanonicalName", "Version", "MaximumDeploymentTarget", "SupportedTargets"):
+        for k in ("CanonicalName", "Version", "DefaultDeploymentTarget", "MaximumDeploymentTarget", "SupportedTargets"):
             if k not in s:
                 rep.error("SDKSettings.json: no " + k)
+        if "DefaultDeploymentTarget" in s and s["DefaultDeploymentTarget"] != s.get("Version"):
+            rep.error("SDKSettings.json: DefaultDeploymentTarget is %s, not the Version %s"
+                      % (s["DefaultDeploymentTarget"], s.get("Version")))
         if "MinimumDeploymentTarget" not in s.get("SupportedTargets", {}).get("macosx", {}):
             rep.error("SDKSettings.json: no MinimumDeploymentTarget for macosx")
     except (OSError, ValueError) as e:

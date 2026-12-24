@@ -2002,6 +2002,7 @@ Clang and OSXCross read these keys:
 | `CanonicalName` | `macosx` and the version of the Open SDK. |
 | `DisplayName` | Free text that this generator chooses: `macOS <version> (open source SDK)`. |
 | `Version` | The macOS release of the Open SDK (the option `--macos`). |
+| `DefaultDeploymentTarget` | The same as `Version`, as in LLVM's test inputs ([details](#defaultdeploymenttarget)) |
 | `MaximumDeploymentTarget` | `<release>.99`, as in LLVM's test inputs ([details](#maximumdeploymenttarget)) |
 | `VersionMap.macOS_iOSMac`, `VersionMap.iOSMac_macOS` | Mac Catalyst versions: Clang's minimum, AvailabilityVersions ([details](#versionmapmacos_iosmac-versionmapiosmac_macos)) |
 | `SupportedTargets.macosx.Archs` | `arm64`, `arm64e`, `x86_64`, `x86_64h` ([details](#supportedtargetsmacosxarchs)) |
@@ -2017,6 +2018,30 @@ SDK made by Apple that no program reads (`DefaultVariant`, `Variants`,
 in the file either.
 
 ## Details of the keys
+
+### `DefaultDeploymentTarget`
+
+**Files:**
+
+- `lib/meta.sh`
+
+**Sources:**
+
+- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6, test inputs: [`clang/test/Driver/Inputs/MacOSX10.15.sdk/SDKSettings.json`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/test/Driver/Inputs/MacOSX10.15.sdk/SDKSettings.json),  
+  [`clang/test/Sema/Inputs/MacOSX11.0.sdk/SDKSettings.json`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/test/Sema/Inputs/MacOSX11.0.sdk/SDKSettings.json),  
+  [`clang/test/Driver/Inputs/MacOSX15.0.sdk/SDKSettings.json`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/test/Driver/Inputs/MacOSX15.0.sdk/SDKSettings.json),  
+  [`clang/test/Driver/Inputs/MacOSX15.1.sdk/SDKSettings.json`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/test/Driver/Inputs/MacOSX15.1.sdk/SDKSettings.json)
+- LLVM commit [901817e3a9](https://github.com/llvm/llvm-project/commit/901817e3a9c037c14f67a909f10f10b6acab270b): [`clang/lib/Basic/DarwinSDKInfo.cpp`](https://github.com/llvm/llvm-project/blob/901817e3a9c037c14f67a909f10f10b6acab270b/clang/lib/Basic/DarwinSDKInfo.cpp), [`clang/lib/Driver/ToolChains/Darwin.cpp`](https://github.com/llvm/llvm-project/blob/901817e3a9c037c14f67a909f10f10b6acab270b/clang/lib/Driver/ToolChains/Darwin.cpp)
+
+**Details:**
+
+The deployment target that Clang uses if neither the command line nor the environment gives one.
+- The value is the version of the Open SDK. In the four test inputs the key equals `Version`.
+- Clang reads the key since commit 901817e3a9 (August 2026) and ignores the whole file without it, with the warning  
+  "SDK settings were ignored as 'SDKSettings.json' could not be parsed". It reads it only at the top level of the file.
+- Before that commit, also in LLVM 23.1.6, Clang used `Version` for this, so the default stays the same.
+
+---
 
 ### `MaximumDeploymentTarget`
 
