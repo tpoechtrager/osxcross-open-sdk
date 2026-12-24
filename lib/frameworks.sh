@@ -8,7 +8,8 @@
 # Security, SystemConfiguration: headers from the open source releases and a
 # <Name>.tbd in the framework directory (Name.framework/Name.tbd); CoreServices:
 # own headers (File System Events only) and the symbols of Apple's documentation;
-# The frameworks of fw_doc: only the .tbd, with the symbols of Apple's documentation.
+# The frameworks of fw_doc: only the .tbd, with the symbols of Apple's documentation
+# (CoreGraphics also has the own headers CGBase.h and CGGeometry.h).
 # ---------------------------------------------------------------------------
 # framework_in_release NAME: does the release have the framework NAME (data/frameworks.txt: it is not
 # newer than the release)?
@@ -237,7 +238,8 @@ step_frameworks() {
   # has both in EXTERNAL_HEADERS/libDER (APSL 2.0), unchanged here.  The rest of libDER is not
   # installed.  SecCode.h includes xpc/xpc.h, which the step stubs installs (stubs_xpc).
   # The own files of the full SDK (data/own-files.txt): xpc/xpc.h, the
-  # module map of CoreFoundation and the headers of CoreServices.
+  # module map of CoreFoundation and the headers of CoreServices (those of CoreGraphics
+  # are installed again with its stub below).
   install_own_files full
   fw_layout CoreServices   # its headers are in Versions/A: the scan below finds them through the link Headers
   # The xnu of macOS 26.5 has them; earlier releases do not, and get the small
@@ -284,6 +286,18 @@ step_frameworks() {
     CoreMIDI CoreBluetooth ScreenCaptureKit UserNotifications CoreLocation LocalAuthentication ServiceManagement; do
     fw_doc "$fw"
   done
+
+  # The own headers of CoreGraphics (fw_doc removed the directory of the framework).  Its stub has
+  # the symbols of Apple's documentation; every symbol that the headers declare must be one of them.
+  for h in CGBase.h CGGeometry.h; do
+    install_own_file "System/Library/Frameworks/CoreGraphics.framework/Versions/A/Headers/$h"
+  done
+  fw_layout CoreGraphics
+  header_syms "$STAGE_WORK/fw-CoreGraphics.headers" "-F$STAGE_FW" CoreGraphics/CGBase.h CoreGraphics/CGGeometry.h
+  require_lines "$STAGE_WORK/fw-CoreGraphics.headers" 1 "no symbols in the headers of CoreGraphics"
+  awk 'NR == FNR { have[$1 " " $2] = 1; next } !(($1 " " $2) in have) { print "not in CoreGraphics.tbd: " $0; bad = 1 }
+    END { exit bad }' "$STAGE_WORK/fw-CoreGraphics.syms" "$STAGE_WORK/fw-CoreGraphics.headers" >&2 ||
+    die "a header of CoreGraphics declares a symbol that data/symbols/doc/CoreGraphics.txt does not have"
 
   # OpenGL: headers made from the OpenGL Registry's gl.xml and the CGL lists of data/opengl/
   # (helpers/write_opengl_headers.py), and the link stub with the exports of

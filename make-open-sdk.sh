@@ -47,7 +47,8 @@
 #                        libraries of /usr/lib and the frameworks
 #                        CoreFoundation, DiskArbitration, SystemConfiguration,
 #                        Security, IOKit and OpenGL, and link stubs without headers
-#                        of Foundation, CoreGraphics, AppKit, CoreText,
+#                        of Foundation, CoreGraphics (with CGBase.h and
+#                        CGGeometry.h), AppKit, CoreText,
 #                        CoreVideo, QuartzCore, Metal, CoreAudio,
 #                        AudioToolbox, ApplicationServices, Carbon,
 #                        WebKit, UniformTypeIdentifiers,

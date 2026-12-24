@@ -100,6 +100,7 @@ Dependencies, options and reproducible builds: [docs/BUILDING.md](docs/BUILDING.
   (`zlib`, `libxml2`, `sqlite3`, `libcurl`, `libpcap`, `ncurses`, ...).
 - The frameworks `CoreFoundation`, `Security`, `SystemConfiguration`, `DiskArbitration`, `OpenGL`, File System Events  
   and `IOKit` with its device families (`storage`, `hid`, `usb`, `serial`, ...).
+- The geometry types of `CoreGraphics` (`CGFloat`, `CGRect`, ...) and their functions, in `<CoreGraphics/CGGeometry.h>`.
 - Link stubs without headers of `Foundation`, `AppKit`, `Metal`, `QuartzCore`, `WebKit` and other frameworks,  
   for languages that declare what they use themselves (Rust: `winit`, `wgpu`, ...).
 - Open source projects such as `curl`, `git`, `cmake`, `tcpdump`, `vim` and `LLVM/Clang` build with it;  
@@ -133,8 +134,8 @@ The Open SDK covers most of what open sources allow under the rules of this repo
 
 What could still be added:
 
-- What [metal-cpp](https://github.com/apple/metal-cpp) needs (`CoreGraphics/CGGeometry.h`, `IOSurface/IOSurfaceRef.h`  
-  and three `Foundation` constants), so that Metal programs in C++ build.
+- What [metal-cpp](https://github.com/apple/metal-cpp) still needs (`IOSurface/IOSurfaceRef.h` and three `Foundation` constants),  
+  so that Metal programs in C++ build.
 - The C API of JavaScriptCore (`JavaScriptCore/JavaScript.h`), from WebKit's open source.
 - Link stubs of more frameworks, and the Objective-C class names in the link stubs, from Apple's documentation.
 - More `IOKit` device families (`network`, `storage/ata`, ...) and module maps for `import Darwin`.

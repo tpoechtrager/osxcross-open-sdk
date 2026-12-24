@@ -57,9 +57,10 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | `CoreFoundation.modulemap`, `CFCompat.h.in` | swift-corelibs-foundation, AvailabilityVersions, Clang's documentation ([details](#corefoundationmodulemap-cfcompathin)) |
 | Newer `CoreFoundation` declarations and symbols | swift-corelibs-foundation, Apple's documentation ([details](#newer-corefoundation-declarations-and-symbols)) |
 | `CoreServices/FSEvents.h` and its symbols | Apple's documentation, fsevent-sys, dotnet/macios ([details](#coreservicesfseventsh-and-its-symbols)) |
+| `CoreGraphics/CGBase.h`, `CGGeometry.h` | Apple's documentation, swift-corelibs-foundation, Swift, GNUstep ([details](#coregraphicscgbaseh-cggeometryh)) |
 | `Security` names of macOS 27.0 | Apple's documentation, apple-oss Security 61901.120.67 ([details](#security-names-of-macos-270)) |
 | `IOKit` device families | IOKitUser's module map, the Xcode projects of the families, IOUSBFamily 560.4.2, IOSerialFamily 93.200.2, Apple documentation ([details](#iokit-device-families)) |
-| Link stubs of 27 frameworks without headers in the Open SDK (Foundation, AppKit, CoreGraphics, ...) | Apple's documentation, GNUstep, open projects ([details](#link-stubs-from-apples-documentation)) |
+| Link stubs of 27 frameworks (Foundation, AppKit, CoreGraphics, ...), almost all without headers in the Open SDK | Apple's documentation, GNUstep, open projects ([details](#link-stubs-from-apples-documentation)) |
 | `OpenGL.framework` (headers, link stub) | Khronos OpenGL Registry (`gl.xml`), open projects that declare CGL ([details](#openglframework)) |
 | Install names of Foundation, CoreServices | dyld and the apple-oss projects CF and Security ([details](#install-names-of-foundation-coreservices)) |
 | Layout of the frameworks, `Cocoa.framework` | Apple's documentation of framework bundles and of Cocoa, python-build-standalone ([details](#framework-layout-and-cocoaframework)) |
@@ -1272,6 +1273,51 @@ if the declarations of the header differ from the list.
 
 ---
 
+### `CoreGraphics/CGBase.h`, `CGGeometry.h`
+
+**Files:**
+
+- `data/headers/System/Library/Frameworks/CoreGraphics.framework/Versions/A/Headers/`
+- `data/symbols/doc/CoreGraphics.txt`
+- `lib/frameworks.sh`
+
+**Sources:**
+
+- Apple's documentation: the pages of the types, macros, constants and functions in [Core Graphics](https://developer.apple.com/documentation/coregraphics)  
+  and [Core Foundation](https://developer.apple.com/documentation/corefoundation) (fetched 2026-11-26 and 2026-11-27),  
+  and [Using Imported C Structs and Unions in Swift](https://developer.apple.com/documentation/swift/using-imported-c-structs-and-unions-in-swift)
+- [swift-corelibs-foundation](https://github.com/swiftlang/swift-corelibs-foundation/tree/8ddfb630bbb581f71fba5960a821dbbd9215a70e) 8ddfb63 (tag swift-6.4.3-RELEASE): [`Sources/Foundation/NSGeometry.swift`](https://github.com/swiftlang/swift-corelibs-foundation/blob/8ddfb630bbb581f71fba5960a821dbbd9215a70e/Sources/Foundation/NSGeometry.swift), [`CGFloat.swift`](https://github.com/swiftlang/swift-corelibs-foundation/blob/8ddfb630bbb581f71fba5960a821dbbd9215a70e/Sources/Foundation/CGFloat.swift) (Apache 2.0)
+- [Swift](https://github.com/swiftlang/swift/tree/9b963b7c464d06a1bf5aef3aca78c910c0945744) 9b963b7: [`stdlib/public/Darwin/CoreGraphics/CoreGraphics.swift`](https://github.com/swiftlang/swift/blob/9b963b7c464d06a1bf5aef3aca78c910c0945744/stdlib/public/Darwin/CoreGraphics/CoreGraphics.swift),  
+  and 6228f66: [`lib/ClangImporter/SwiftDeclSynthesizer.cpp`](https://github.com/swiftlang/swift/blob/6228f6664b2322eb531f7f50b416650618600585/lib/ClangImporter/SwiftDeclSynthesizer.cpp) (Apache 2.0)
+- GNUstep: [libs-opal](https://github.com/gnustep/libs-opal/tree/c4502a181068512fdc1c918b953ba172ec0a8979) c4502a1: [`Headers/CoreGraphics/CGBase.h`](https://github.com/gnustep/libs-opal/blob/c4502a181068512fdc1c918b953ba172ec0a8979/Headers/CoreGraphics/CGBase.h) (LGPL; names and values only)
+
+**Details:**
+
+The types for points, sizes, vectors and rectangles, and the functions on them (`CGRectMake`, `CGRectGetMinX`, ...).  
+Many other frameworks use them in their functions, so programs need them also when they draw nothing.  
+Own text (0BSD), full Open SDK only. Apple publishes no source code of CoreGraphics.
+- `CGFloat` is a `double` on 64-bit CPUs and a `float` on 32-bit CPUs: the documentation and `CGFloat.swift`.
+- `CGFLOAT_TYPE`, `CGFLOAT_IS_DOUBLE`, `CGFLOAT_DEFINED`, `CGFLOAT_MIN` and `CGFLOAT_MAX`: the names and the numbers of `CGFLOAT_MIN` and  
+  `CGFLOAT_MAX` are in the documentation (those of `DBL_MIN`, `DBL_MAX`, `FLT_MIN` and `FLT_MAX`), the other values in libs-opal.
+- The names and types of the fields of `CGPoint`, `CGSize`, `CGVector` and `CGRect`: the documentation, the page of each field.
+- The order of the fields: the documentation lists the initializer that Swift makes for an imported C struct,  
+  `init(dx:dy:)` of `CGVector` for example. It has the fields in the order of the struct (`SwiftDeclSynthesizer.cpp`).  
+  `NSGeometry.swift` has the same order for `CGPoint`, `CGSize` and `CGRect`, `CoreGraphics.swift` for `CGVector`.
+- `CGRectEdge`: the names and the type `uint32_t` are in the documentation, the values 0 to 3 in `NSGeometry.swift`.
+- The constants, the functions and the release that brought each one: the documentation, the C declaration on the page of each name.  
+  It shows `CGPointMake`, `CGSizeMake`, `CGVectorMake` and `CGRectMake` as `static`, so they are inline functions and no symbols.
+
+**Not in the Open SDK:**
+- `CoreGraphics/CoreGraphics.h`: no public source covers what it includes.
+- `CGFLOAT_EPSILON` and `CGVECTOR_DEFINED`: the documentation names them without a value.
+- `CG_EXTERN`, `CG_INLINE` and similar macros: the documentation names them without a definition. The headers use those of CoreFoundation.
+- The functions that take a `CGAffineTransform` (`CGRectApplyAffineTransform`, ...): the headers do not declare that type.
+
+**Checks:** the step frameworks stops if the headers declare a symbol that is not in the stub. A unit test compares the releases  
+in `CGGeometry.h` with those in `data/symbols/doc/CoreGraphics.txt`.
+
+---
+
 ### Security names of macOS 27.0
 
 **Files:**
@@ -1443,8 +1489,8 @@ The declarations of these headers (as for the other frameworks), defined in IOKi
 **Details:**
 
 Full Open SDK only. Apple publishes no source code of these frameworks (except WebKit and OpenDirectory, see note 4 of [the frameworks](#the-frameworks)):  
-the Open SDK has only their `.tbd`, no headers  
-(the documentation does not give the values of macros, enumerators and the fields of structs).  
+the Open SDK has only their `.tbd`, no headers, except [two of CoreGraphics](#coregraphicscgbaseh-cggeometryh)  
+(for most macros, enumerators and structs the documentation does not give the values or the order of the fields).  
 They are for languages and packages that declare what they use themselves (Rust crates, for example):  
 a crate that calls `CGMainDisplayID` declares it and links `-framework CoreGraphics`; the stub lets that link work.
 

@@ -28,6 +28,8 @@ usr/lib/*.tbd                                                                all
 System/Library/Frameworks/*.framework/Versions/*/*.tbd                       full  written
 System/Library/Frameworks/CoreFoundation.framework/Versions/A/Modules/module.modulemap  full  copied
 usr/include/xpc/xpc.h                                                        full  copied     part of XPC, written from Apple's documentation and WebKit's XPCSPI.h
+System/Library/Frameworks/CoreGraphics.framework/Versions/A/Headers/CGBase.h            full  copied     CGFloat, written from Apple's documentation, swift-corelibs-foundation and GNUstep
+System/Library/Frameworks/CoreGraphics.framework/Versions/A/Headers/CGGeometry.h        full  copied     points, sizes, vectors and rectangles, written from Apple's documentation, swift-corelibs-foundation and Swift
 System/Library/Frameworks/CoreServices.framework/Versions/A/Headers/CoreServices.h      full  copied     includes only FSEvents.h: a part of CoreServices
 System/Library/Frameworks/CoreServices.framework/Versions/A/Headers/FSEvents.h          full  copied     File System Events, written from Apple's documentation, fsevent-sys and dotnet/macios
 usr/include/libDER/DERItem.h                                                 full  fallback   only where xnu has no EXTERNAL_HEADERS/libDER (releases before macOS 26.5)
