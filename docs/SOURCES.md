@@ -762,6 +762,8 @@ The full SDKs of macOS 11.3 to 13.3:
 - none, own work
 - [AvailabilityVersions-138.7](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-138.7): `templates/AvailabilityInternalLegacy.h`
 - [Security-58286.270.3.0.1](https://github.com/apple-oss-distributions/Security/tree/Security-58286.270.3.0.1) (macOS 10.14): `CMSDecoder.h`
+- [GCC](https://github.com/gcc-mirror/gcc/tree/releases/gcc-16.1.0) 16.1.0: [`gcc/coretypes.h`](https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.1.0/gcc/coretypes.h) (`enum flt_eval_method`),
+  [`gcc/config/aarch64/aarch64.cc`](https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.1.0/gcc/config/aarch64/aarch64.cc) (`aarch64_excess_precision`)
 
 **Details:**
 
@@ -772,6 +774,10 @@ The legacy availability macros (`__OSX_AVAILABLE_BUT_DEPRECATED_MSG(__MAC_10_5, 
 `AvailabilityInternalLegacy.h`, which the template of AvailabilityVersions-138.7 has only for some pairs of releases: for a function of  
 macOS 10.5 up to a deprecation in 10.12, not 10.13. `CMSDecoder.h` of the Security of macOS 10.14 names that pair, so `Security/Security.h` did not compile. A header of a framework that names such a  
 macro gets its definition before its first `#include`, in the form of the template (`helpers/legacy_availability.py`).
+
+`architecture/arm/math.h` stops with an error for a value of `__FLT_EVAL_METHOD__` that it does not know.  
+GCC defines 16 for arm64 CPUs with `_Float16` instructions (`FLT_EVAL_METHOD_PROMOTE_TO_FLOAT16`,  
+such as for arm64_32). `float` and `double` are then evaluated in their own type, so 16 is treated like 0.
 
 ---
 

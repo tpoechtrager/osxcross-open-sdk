@@ -155,6 +155,12 @@ step_headers() {
   # math.h: only __DARWIN_NO_LONG_LONG hides the long long variants.
   sed_inplace "$STAGE_INC/architecture/arm/math.h" 's/^#if ( defined (__STDC_VERSION__) && __STDC_VERSION__ >= 199901L ) || ! defined( __STRICT_ANSI__ )  || ! defined( __GNUC__ )$/#if !(__DARWIN_NO_LONG_LONG)/'
   add_notice "$STAGE_INC/architecture/arm/math.h" "the condition that hides the long long functions is the one of the Intel math.h"
+  # GCC defines __FLT_EVAL_METHOD__ 16 on arm64 CPUs with _Float16 instructions
+  # (arm64_32 too): float and double are evaluated in their own type, as with 0
+  sed_inplace "$STAGE_INC/architecture/arm/math.h" 's/^#if __FLT_EVAL_METHOD__ == 0$/#if __FLT_EVAL_METHOD__ == 0 || __FLT_EVAL_METHOD__ == 16/'
+  grep -q '^#if __FLT_EVAL_METHOD__ == 0 || __FLT_EVAL_METHOD__ == 16$' "$STAGE_INC/architecture/arm/math.h" ||
+    die "architecture/arm/math.h: the change of __FLT_EVAL_METHOD__ did not apply"
+  add_notice "$STAGE_INC/architecture/arm/math.h" "__FLT_EVAL_METHOD__ 16 is treated like 0"
   # fpclassify of the ARM math.h calls __fpclassifyf, __fpclassify and __fpclassifyl.  Libm defines the first two for
   # 32-bit ARM, but no source says that libSystem has any of them on arm64.  Use the builtin of the compiler, which
   # needs no function, and remove the declarations, so that the stub of libSystem does not list the functions for arm64.
