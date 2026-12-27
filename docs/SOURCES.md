@@ -723,6 +723,10 @@ The headers are installed with the scripts of the projects themselves where they
 (xnu Makefiles, `Libc/xcodescripts/headers.sh`, `mach_install_mig.sh`,  
 `AvailabilityVersions/availability`, ncurses `bootstrap_headers.sh`).
 
+`mach-o/fat.h` (the structures of fat files) is the copy of cctools if that one has `struct fat_arch_64`  
+(cctools-895 and later), else the one of xnu. xnu's copy lacks `FAT_MAGIC_64` and the structure,  
+which `mach-o/arch.h` uses.
+
 The SDKs before macOS 11 (10.9 to 10.15):
 - `Availability.h`, `AvailabilityInternal.h`, `AvailabilityMacros.h`, `AvailabilityVersions.h`: generated like those of the later releases.
   The xnu tag of each of these releases has the first three in `EXTERNAL_HEADERS/`, and the AvailabilityVersions tags of the period ship only `availability.pl`

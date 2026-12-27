@@ -130,6 +130,11 @@ step_headers() {
   mkdir -p "$STAGE_INC/mach-o/i386"
   for h in arch getsect ldsyms swap ranlib; do cp "$SRC/cctools/include/mach-o/$h.h" "$STAGE_INC/mach-o/"; done
   cp "$SRC/cctools/include/mach-o/i386/swap.h" "$STAGE_INC/mach-o/i386/"
+  # xnu's mach-o/fat.h (copied above) lacks FAT_MAGIC_64 and struct fat_arch_64,
+  # which mach-o/arch.h uses; the copy of cctools has them from cctools-895 on
+  if grep -q '^struct fat_arch_64' "$SRC/cctools/include/mach-o/fat.h"; then
+    cp "$SRC/cctools/include/mach-o/fat.h" "$STAGE_INC/mach-o/"
+  fi
   # (libunwind before about 200: include/ at the top, no __libunwind_config.h)
   local unw=$SRC/libunwind/libunwind/include
   [ -d "$unw" ] || unw=$SRC/libunwind/include
