@@ -293,7 +293,7 @@ check "--release-all: the full and the core SDK, only the core one for the relea
 check "tarball_name of the full SDK" "$(is "$(lib tarball_name 14.3 full abc1234)" MacOSX14.3-open-sdk-abc1234.tar.xz)"
 check "tarball_name of the core SDK" "$(is "$(lib tarball_name 14.3 core abc1234)" MacOSX14.3-open-core-sdk-abc1234.tar.xz)"
 check "multi_sdk_name: the prefix of the SDK directory of a platform" "$(is "$(lib multi_sdk_name xros) $(lib multi_sdk_name watchos) $(lib multi_sdk_name)" "XROS WatchOS MacOSX")"
-check "--release-other-platforms: version, core and platform" "$(is "$(lib expand_other_platforms | tr '\n' ',')" "26.5 core iphoneos,26.5 core iphonesimulator,26.5 core appletvos,26.5 core appletvsimulator,26.5 core watchos,26.5 core watchsimulator,26.5 core xros,26.5 core xrsimulator,10.3 core iphoneos,4.2 core iphoneos,")"
+check "--release-other-platforms: version, core and platform" "$(is "$(lib expand_other_platforms | tr '\n' ',')" "26.5 core iphoneos,26.5 core iphonesimulator,26.5 core appletvos,26.5 core watchos,26.5 core xros,10.3 core iphoneos,4.2 core iphoneos,")"
 printf 'abc\n' > "$T/sum.txt"
 check "sha256_of" "$(is "$(lib sha256_of "$T/sum.txt")" edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb)"
 

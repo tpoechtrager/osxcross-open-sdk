@@ -56,7 +56,7 @@ so they cannot build apps.
 - `iPhoneOS4.2.sdk` has `libstdc++` (GCC 4.2.1) instead of libc++, which iOS has from 5.0 on. It has no `<cxxabi.h>`.
 
 ```sh
-./make-open-sdk.sh --release-other-platforms                      # all SDKs of the table, with SHA256SUMS
+./make-open-sdk.sh --release-other-platforms                      # all without the tvOS, watchOS and visionOS simulators
 ./make-open-sdk.sh --core --platform iphoneos                     # iPhoneOS26.5.sdk
 ./make-open-sdk.sh --core --platform iphonesimulator              # also: appletvos, appletvsimulator,
                                                                   # watchos, watchsimulator, xros, xrsimulator

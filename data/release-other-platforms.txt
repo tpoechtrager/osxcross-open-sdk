@@ -7,13 +7,11 @@
 #
 # The list is a choice: the newest version of each platform, and iOS 10.3 and 4.2 for the 32-bit
 # architectures (armv7 and armv7s; armv6 and armv7). 10.3 also has arm64.
+# Of the simulators only the one of iOS; --platform builds the others.
 iphoneos          26.5
 iphonesimulator   26.5
 appletvos         26.5
-appletvsimulator  26.5
 watchos           26.5
-watchsimulator    26.5
 xros              26.5
-xrsimulator       26.5
 iphoneos          10.3
 iphoneos          4.2
