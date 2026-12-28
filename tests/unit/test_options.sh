@@ -66,6 +66,23 @@ gen -w "$T/mine" --clean-all;       check "--clean-all works" "$(isrc 0)"
 check "  it deletes the work directory" "$([ ! -e "$T/mine" ] && echo ok || echo no)"
 gen -w "$T/gone" --clean;           check "--clean of a missing directory is not an error" "$(isrc 0)"
 
+# --jobs
+for bad in 0 -1 x 1.5 08 "" "2 3"; do
+  gen --show-config --jobs "$bad"
+  check "a bad --jobs '$bad' is refused (rc 2)" "$(isrc 2)"
+done
+gen --jobs;                           check "--jobs without a value is refused (rc 2)" "$(isrc 2)"
+gen --show-config -j 4;               check "-j NUM is --jobs" "$(isrc 0)"
+gen --show-config -j4;                check "-jNUM too" "$(isrc 0)"
+for bad in -j0 -jx; do
+  gen --show-config "$bad";           check "a bad '$bad' is refused (rc 2)" "$(isrc 2)"
+done
+gen -j;                               check "-j without a value is refused (rc 2)" "$(isrc 2)"
+gen --help;                           check "--help names -j" "$(has '-j, --jobs')"
+gen --show-config --jobs=4;           check "--jobs with one SDK is taken" "$(isrc 0)"
+gen --show-config --jobs 99999999999999999999 --macos 14.3,26.5 --core
+check "--show-config of a list with --jobs is done one after the other" "$( [ "$rc" = 0 ] && case $out in (*"macos 14.3"*"macos 26.5"*) echo ok;; (*) echo no;; esac || echo no)"
+
 # --min-deployment-target
 gen --show-config
 check "the minimum deployment target is 11.0 by default" "$(has 'min-deployment-target 11.0')"

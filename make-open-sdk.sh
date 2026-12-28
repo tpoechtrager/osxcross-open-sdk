@@ -28,6 +28,19 @@
 #                        are not shared); one that fails does not stop the others,
 #                        the exit status is 1 then.  "all" makes the core SDK of the
 #                        releases that have no full SDK; --libcxx: one release only
+#   -j, --jobs NUM       with several SDKs (a list or "all", --release and the other
+#                        --release-* options): build up to NUM of them at the same
+#                        time (default 1).  With NUM above 1 the output is one line when
+#                        an SDK starts and one when it ends; the details are in the
+#                        build.log of its work directory (-v output too).  If stderr
+#                        is a terminal, one line shows the progress: the percentage
+#                        of the steps, the SDKs that are done and the current step of
+#                        the others.  Ctrl+C or SIGTERM stops all of them.  The builds
+#                        share the CPUs: each runs at most CPUs/N processes at a time, N
+#                        the smaller of NUM and the number of SDKs (at least 1; xz
+#                        still uses every CPU).  Has no effect with one SDK; with
+#                        --clean, --clean-all and --show-config the SDKs are done one
+#                        after the other
 #   --libcxx VERSION     libc++ of another LLVM release (default: 21.1.8 for
 #                        26.5, 16.0.6 for 14.3, see data/releases.txt and
 #                        docs/LIBCXX.md)
@@ -194,16 +207,19 @@ SHOW=0
 VERBOSE=0
 SHOW_VERSION=0
 STEPS=""
+NUM_JOBS=1 JOBS_GIVEN=0
 
 while [ $# -gt 0 ]; do
   case $1 in
     --*=*) a=$1; shift; set -- "${a%%=*}" "${a#*=}" "$@";;
+    -j?*) a=$1; shift; set -- -j "${a#-j}" "$@";;
   esac
   case $1 in
     -w|--work-dir) opt_value "$1" $#; WORK=$2; shift 2;;
     -o|--output-dir) opt_value "$1" $#; OUT_DIR=$2; shift 2;;
     -s|--steps) opt_value "$1" $#; STEPS=$2; shift 2;;
     --min-deployment-target) opt_value "$1" $#; MIN_GIVEN=1; MIN_DEPLOYMENT_TARGET=$2; shift 2;;
+    -j|--jobs) opt_value "$1" $#; JOBS_GIVEN=1; NUM_JOBS=$2; shift 2;;
     --core) VARIANT=core; shift;;
     --platform) opt_value "$1" $#; PLATFORM=$2; shift 2;;
     --ios-version) opt_value "$1" $#; IOS_VERSION=$2; shift 2;;
@@ -226,6 +242,12 @@ while [ $# -gt 0 ]; do
     *) echo "make-open-sdk.sh: unknown option $1 (see --help)" >&2; exit 2;;
   esac
 done
+
+case $NUM_JOBS in
+  ''|*[!0-9]*|0*) echo "make-open-sdk.sh: --jobs expects a whole number, at least 1, not '$NUM_JOBS'" >&2; exit 2;;
+esac
+# (more than any list has; a longer number would overflow the arithmetic of the shell)
+[ "${#NUM_JOBS}" -le 4 ] || NUM_JOBS=9999
 
 # Everything below works with absolute paths: the scripts of Apple run in
 # other directories.

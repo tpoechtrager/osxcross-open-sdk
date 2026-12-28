@@ -56,6 +56,15 @@ sha256_of() {
   else openssl dgst -sha256 "$1" | sed 's/.*= *//'; fi
 }
 
+# sha256_digest FILE: sha256_of FILE, status 1 if that fails or prints no SHA-256
+sha256_digest() {
+  local h
+  h=$(sha256_of "$1") || return 1
+  case $h in *[!0-9a-f]*) return 1;; esac
+  [ "${#h}" = 64 ] || return 1
+  echo "$h"
+}
+
 # sha256_check HASH FILE
 sha256_check() { [ "$(sha256_of "$2")" = "$1" ]; }
 
@@ -65,6 +74,12 @@ if command -v gmake >/dev/null 2>&1; then MAKE=gmake; else MAKE=make; fi
 export MAKE
 
 die() { echo "make-open-sdk.sh: $*" >&2; exit 1; }
+
+# cpu_count: the processes that a build may use (helpers/parallel.py: OPEN_SDK_CPUS, else the CPUs
+# that this process may run on)
+cpu_count() {
+  python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import parallel; print(parallel.cpus())' "$HELPERS"
+}
 
 # The mark of the stage ($STAGE/.open-sdk-stage, not copied into the SDK):
 # lines "KEY VALUE" that say what the stage was made for.  A partial build
@@ -553,8 +568,8 @@ clean_work() {
 # directory of the running bash is added to the PATH if it is not a standard one.)
 case $(dirname "$BASH") in /usr/bin|/bin|/usr/sbin) AENV_PATH=;; *) AENV_PATH=:$(dirname "$BASH");; esac
 aenv() { env -i HOME="$HOME" PATH="$HOST/bin:/usr/bin:/bin:/usr/sbin$AENV_PATH" TERM=dumb \
-  CLANG="$CLANG_PATH" "$@"; }
+  ${TMPDIR:+"TMPDIR=$TMPDIR"} CLANG="$CLANG_PATH" "$@"; }
 
 # plain_env COMMAND...: run COMMAND in a clean environment with only the
 # system's tools in the PATH (no host tools, no variables)
-plain_env() { env -i PATH="/usr/bin:/bin:/usr/sbin$AENV_PATH" "$@"; }
+plain_env() { env -i PATH="/usr/bin:/bin:/usr/sbin$AENV_PATH" ${TMPDIR:+"TMPDIR=$TMPDIR"} "$@"; }

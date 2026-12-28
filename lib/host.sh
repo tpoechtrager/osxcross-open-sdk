@@ -9,6 +9,81 @@
 # host_line TOOL STATE: one line of the step host.
 host_line() { printf '%-22s %s\n' "$1" "$2"; }
 
+# host_build NAME FUNCTION SOURCE...: make $HOST/bin/NAME with "FUNCTION OUTFILE" from the files SOURCE (everything
+# that the compile reads of the sources of the release).  In a run of several SDKs OPEN_SDK_HOST_CACHE is a
+# directory that they share: a tool is compiled once for the same compiler and sources, and copied from there.
+host_build() {
+  local name=$1 fn=$2 key entry f pid digest how=copied nolock=0; shift 2
+  if [ -x "$HOST/bin/$name" ]; then host_line "$name" present; return 0; fi
+  if [ -z "${OPEN_SDK_HOST_CACHE:-}" ]; then
+    host_line "$name" building
+    "$fn" "$HOST/bin/$name"
+    return 0
+  fi
+  { echo "$CLANG"; "$CLANG" --version 2>&1
+    for f in "$@"; do
+      digest=$(sha256_digest "$f") || die "cannot compute the SHA-256 of $f"
+      echo "${f##*/} $digest"
+    done; } > "$HOST/key"
+  key=$(sha256_digest "$HOST/key") || die "cannot compute the SHA-256 of $HOST/key"
+  rm -f "$HOST/key"
+  entry=$OPEN_SDK_HOST_CACHE/$name-$key
+  while [ ! -x "$entry" ]; do
+    # (the lock is a link to the PID of the build that compiles: made atomically, and one of a build that
+    # ended without the tool is seen)
+    if ln -s "$$" "$entry.lock" 2>/dev/null; then
+      if [ ! -x "$entry" ]; then
+        host_line "$name" building
+        how=built
+        "$fn" "$entry.$$"
+        mv "$entry.$$" "$entry"
+      fi
+      rm -f "$entry.lock"
+      [ -x "$entry" ] || die "$entry is not executable (TMPDIR on a filesystem mounted noexec?)"
+    elif pid=$(readlink "$entry.lock" 2>/dev/null); then
+      nolock=0
+      if kill -0 "$pid" 2>/dev/null; then sleep 1; else rm -f "$entry.lock"; fi
+    else
+      # (the lock is gone: look again; if there is none time after time, ln cannot make it)
+      nolock=$((nolock + 1))
+      [ "$nolock" -lt 20 ] || die "cannot make the lock $entry.lock"
+    fi
+  done
+  cp "$entry" "$HOST/bin/$name"
+  [ -x "$HOST/bin/$name" ] || die "cannot copy $entry"
+  [ "$how" = built ] || host_line "$name" "from another build"
+}
+
+build_unifdef() {
+  "$CLANG" -O1 -w -D__unused='__attribute__((unused))' -D__uintptr_t=uintptr_t \
+    -include stdint.h -I"$HOST/inc" -o "$1" \
+    "$SRC/developer_cmds/unifdef/unifdef.c"
+}
+
+build_decomment() { "$CLANG" -O1 -w -I"$HOST/inc2" -o "$1" "$SRC/xnu/SETUP/decomment/decomment.c"; }
+
+# build_migcom OUTFILE: compile migcom in $WORK/build/migcom (a copy of its sources)
+build_migcom() {
+  local b=$WORK/build/migcom
+  # yacc and flex can exist and still fail (see find_yacc)
+  [ -n "${YACC:-}" ] || find_yacc || die "no working yacc (install bison or set OPEN_SDK_YACC)"
+  rm -rf "$b.flex"; mkdir -p "$b.flex"
+  printf '%%%%\n. ;\n' > "$b.flex/t.l"
+  (cd "$b.flex" && flex t.l) >/dev/null 2>&1 || die "flex does not work"
+  rm -rf "$b.flex"
+  # The shim headers replace Mach headers that a Linux host lacks.  On BSD and
+  # macOS they would hide the host's own sys/_types.h and machine/types.h,
+  # so they come last there.
+  local shim_inc=(-I "$HOST/migshim")
+  [ "$(uname -s)" = Linux ] || shim_inc=(-idirafter "$HOST/migshim")
+  (cd "$b" && "$YACC" $YACC_FLAGS -d -o parser.c parser.y && cp parser.h y.tab.h && flex -o lexxer.c lexxer.l &&
+    "$CLANG" -w -O1 -std=gnu99 -D_GNU_SOURCE -DMIG_VERSION='"bootstrap_cmds"' \
+      -D__unused='__attribute__((unused))' -include sys/types.h -include stdlib.h \
+      -include string.h -include unistd.h -include "$HOST/migshim/open_sdk_shim.h" -I. "${shim_inc[@]}" -o "$1" \
+      error.c global.c header.c lexxer.c mig.c parser.c routine.c server.c statement.c \
+      string.c type.c user.c utils.c)
+}
+
 step_host() {
   log "Host tools"
   # The tools depend on the sources of three projects: build them again when
@@ -24,52 +99,27 @@ step_host() {
   fi
   mkdir -p "$HOST/bin" "$HOST/inc/sys" "$HOST/inc2" "$HOST/migshim"
   # unifdef (developer_cmds), BSD licensed
-  if [ ! -x "$HOST/bin/unifdef" ]; then
-    host_line unifdef building
-    # (developer_cmds before about 66 has no tree.h: xnu has the same BSD header)
-    if [ -f "$SRC/developer_cmds/unifdef/tree.h" ]; then
-      cp "$SRC/developer_cmds/unifdef/tree.h" "$HOST/inc/sys/tree.h"
-    else
-      cp "$SRC/xnu/bsd/sys/tree.h" "$HOST/inc/sys/tree.h"
-    fi
-    "$CLANG" -O1 -w -D__unused='__attribute__((unused))' -D__uintptr_t=uintptr_t \
-      -include stdint.h -I"$HOST/inc" -o "$HOST/bin/unifdef" \
-      "$SRC/developer_cmds/unifdef/unifdef.c"
+  # (developer_cmds before about 66 has no tree.h: xnu has the same BSD header)
+  if [ -f "$SRC/developer_cmds/unifdef/tree.h" ]; then
+    cp "$SRC/developer_cmds/unifdef/tree.h" "$HOST/inc/sys/tree.h"
   else
-    host_line unifdef present
+    cp "$SRC/xnu/bsd/sys/tree.h" "$HOST/inc/sys/tree.h"
   fi
+  host_build unifdef build_unifdef "$SRC/developer_cmds/unifdef/unifdef.c" "$HOST/inc/sys/tree.h"
   # decomment (xnu/SETUP)
-  if [ ! -x "$HOST/bin/decomment" ]; then
-    host_line decomment building
-    printf '#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n' > "$HOST/inc2/libc.h"
-    "$CLANG" -O1 -w -I"$HOST/inc2" -o "$HOST/bin/decomment" "$SRC/xnu/SETUP/decomment/decomment.c"
-  else
-    host_line decomment present
-  fi
+  printf '#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n' > "$HOST/inc2/libc.h"
+  host_build decomment build_decomment "$SRC/xnu/SETUP/decomment/decomment.c"
   # migcom (bootstrap_cmds).  Needs a handful of Mach types; give it tiny
   # shim headers instead of the full xnu headers.
   if [ ! -x "$HOST/bin/migcom" ]; then
-    host_line migcom building
-    local b=$WORK/build/migcom
-    # yacc and flex can exist and still fail (see find_yacc)
-    [ -n "${YACC:-}" ] || find_yacc || die "no working yacc (install bison or set OPEN_SDK_YACC)"
-    rm -rf "$b"; mkdir -p "$b"
-    printf '%%%%\n. ;\n' > "$b/t.l"
-    (cd "$b" && flex t.l) >/dev/null 2>&1 || die "flex does not work"
-    rm -rf "$b"; mkdir -p "$b"
-    cp "$SRC"/bootstrap_cmds/migcom.tproj/* "$b/"
+    rm -rf "$WORK/build/migcom"; mkdir -p "$WORK/build/migcom"
+    cp "$SRC"/bootstrap_cmds/migcom.tproj/* "$WORK/build/migcom/"
     make_mig_shim
-    # The shim headers replace Mach headers that a Linux host lacks.  On BSD and
-    # macOS they would hide the host's own sys/_types.h and machine/types.h,
-    # so they come last there.
-    local shim_inc=(-I "$HOST/migshim")
-    [ "$(uname -s)" = Linux ] || shim_inc=(-idirafter "$HOST/migshim")
-    (cd "$b" && "$YACC" $YACC_FLAGS -d -o parser.c parser.y && cp parser.h y.tab.h && flex -o lexxer.c lexxer.l &&
-      "$CLANG" -w -O1 -std=gnu99 -D_GNU_SOURCE -DMIG_VERSION='"bootstrap_cmds"' \
-        -D__unused='__attribute__((unused))' -include sys/types.h -include stdlib.h \
-        -include string.h -include unistd.h -include "$HOST/migshim/open_sdk_shim.h" -I. "${shim_inc[@]}" -o "$HOST/bin/migcom" \
-        error.c global.c header.c lexxer.c mig.c parser.c routine.c server.c statement.c \
-        string.c type.c user.c utils.c)
+    (cd "$HOST/migshim" && find . -type f | sort) > "$HOST/migshim.list"
+    local shims=() f
+    while IFS= read -r f; do shims+=("$HOST/migshim/$f"); done < "$HOST/migshim.list"
+    rm -f "$HOST/migshim.list"
+    host_build migcom build_migcom "$WORK"/build/migcom/* "${shims[@]}"
   else
     host_line migcom present
   fi

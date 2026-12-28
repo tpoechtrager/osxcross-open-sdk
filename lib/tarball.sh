@@ -59,6 +59,8 @@ step_tarball() {
       fi)
   fi
   mv "$T.tmp" "$T"
+  # (a run of several SDKs: SHA256SUMS names only tarballs of this list, lib/multi.sh)
+  [ -z "${OPEN_SDK_MADE_LIST:-}" ] || printf '%s\n' "$T" >> "$OPEN_SDK_MADE_LIST"
   # the length of the file (du shows the blocks that ZFS has written so far, 512B for a new file)
   echo "size: $(wc -c < "$T" | awk '{ b = $1; split("B K M G", u, " "); i = 1
     while (b >= 1024 && i < 4) { b /= 1024; i++ }

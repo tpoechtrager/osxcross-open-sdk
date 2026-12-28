@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Run independent parts of a helper at the same time.
 
-cpus() is the number of processes that a build may use: OPEN_SDK_CPUS, else the CPUs that this process may run on.
+cpus() is the number of processes that a build may use: OPEN_SDK_CPUS (make-open-sdk.sh --jobs sets it, the share
+of each build), else the CPUs that this process may run on.
 
 fork_map() is for work in Python itself (parsing clang's AST dumps), which threads would not speed up.  It forks
 once per item, so it needs neither semaphores nor a way to send the function to another interpreter.  The results

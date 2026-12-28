@@ -11,6 +11,7 @@ How to build the SDK with `make-open-sdk.sh`. Back to the [README](../README.md)
 ./make-open-sdk.sh --macos 14.3,26.5  # both, one after the other
 ./make-open-sdk.sh --macos all --core # the core SDK of every release
 ./make-open-sdk.sh --release        # the SDKs of the GitHub releases, with SHA256SUMS
+./make-open-sdk.sh --release --jobs 4  # the same, four SDKs at the same time
 ./make-open-sdk.sh --release-all    # every SDK of every release, with SHA256SUMS
 ./make-open-sdk.sh --release-other-platforms  # the SDKs of iOS, tvOS, watchOS and visionOS (experimental)
 ./make-open-sdk.sh --release-all-platforms  # the SDKs of --release and --release-other-platforms
@@ -77,6 +78,7 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 |---|---|
 | `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 10.14, core SDK from 10.9) |
 | `--macos LIST` | several releases, comma-separated (`14.3,26.5`) or `all` (every release of `data/releases.txt`) |
+| `-j NUM`, `--jobs NUM` | with several SDKs: build up to `NUM` of them at the same time (default 1, see below) |
 | `--release` | the SDKs of the GitHub releases (the `published` column of `data/releases.txt`) |
 | `--release-all` | every release, the full SDK (where there is one) and the core SDK of each |
 | `--release-other-platforms` | the core SDKs of iOS, tvOS, watchOS and visionOS (`data/release-other-platforms.txt`; [experimental](PLATFORMS.md#ios-tvos-watchos-and-visionos-experimental)) |
@@ -107,8 +109,8 @@ The variables of OSXCross (`SDK_VERSION`, `TARBALL_DIR`, ...) have no effect.
 The `-open` keeps it apart from a tarball made from Apple's SDK. What `<hash>` is, is in the [README](../README.md#getting-the-open-sdk);  
 how an SDK names its commit, in [Identifying an SDK](#identifying-an-sdk).
 
-**Several SDKs.** With `--macos LIST` (or `all`) the script builds the SDKs one after the other, each by a run of itself  
-in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one release is a normal run.  
+**Several SDKs.** With `--macos LIST` (or `all`) the script builds the SDKs one after the other (`--jobs`: several  
+at the same time), each by a run of itself in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one release is a normal run.  
 
 - The sources are not shared: the clones of `src/` hold one tag per project, and the releases use different tags.
 - Without `--core`, `all` makes the core SDK of the releases that have no full SDK (10.9 to 10.13);
@@ -116,6 +118,30 @@ in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one releas
 - A SDK that fails does not stop the others; the script lists the failed ones and exits with status 1.
 - `--libcxx` and `OPEN_SDK_BUILD_VERSION` need exactly one release.
 - `--clean`, `--clean-all` and `--show-config` act on every SDK of the list.
+
+**`-j NUM`, `--jobs NUM`.** With `NUM` above 1 up to `NUM` of the SDKs of `--macos LIST` or of the `--release*` options  
+are built at the same time:
+
+```sh
+./make-open-sdk.sh --release-all --jobs 6
+```
+
+- The output is one line when an SDK starts and one when it ends (name, `ok` or `failed`, seconds).  
+  If stderr is a terminal, a line below them is redrawn with the progress and the step of each running build:  
+  `make-open-sdk.sh: 46 %, 5 of 15 done | 12.3 full: Frameworks | 26.5 full: Stubs`.  
+  The percentage counts the steps that have ended, weighted by their usual duration (not `fetch`).  
+  The details are in the `build.log` in the work directory of the SDK, whose path is printed if it fails.  
+  The output of `-v` goes only there too.
+- The tree hashes, the list of failed SDKs, the exit status and `SHA256SUMS` are the same as without `--jobs`.
+- Ctrl+C and `SIGTERM` stop all running builds with their child processes and delete their unfinished tarballs.  
+  The work directories stay.
+- Ctrl+Z stops the script, not the builds that it has started.
+- A build runs several processes itself. Each runs at most CPUs / N of them, N the smaller of `NUM`  
+  and the number of SDKs (at least 1, `OPEN_SDK_CPUS`); only `xz` still uses every CPU.  
+  A `NUM` near the number of CPUs needs much memory and gains little.
+- The builds compile the host tools once.
+- Without `--jobs` the first line of the output points to the option.
+- With one SDK `--jobs` has no effect. `--clean`, `--clean-all` and `--show-config` take the SDKs one after the other.
 
 `--release` builds the SDKs of the `published` column of `data/releases.txt` into `<output-dir>/release/<commit>/`,  
 `--release-all` every SDK of every release into `<output-dir>/release-all/<commit>/`, and  
@@ -125,6 +151,7 @@ in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one releas
 `<output-dir>/release-all-platforms/<commit>/`.  
 None of them goes with `--macos`, `--core` or `--platform`.  
 Each directory gets a `SHA256SUMS` file (sorted by name, the format of `sha256sum` and `shasum -a 256`; only if all were made).  
+With `--steps` without `tarball` no `SHA256SUMS` is written; else an old one is removed before the builds start.  
 They stop if the commit of this repository is `-modified` or `unknown`.  
 With `--tree-hash`, the tree hashes of all SDKs are printed again at the end.
 

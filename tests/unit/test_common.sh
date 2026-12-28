@@ -250,6 +250,30 @@ check "stage_mark_check of another libc++ fails" "$(lib stage_mark_check libcxx=
 lib stage_mark_set release 14.3
 check "stage_mark_set replaces a key and keeps the others" "$(is "$(sort "$T/stage/.open-sdk-stage" | tr '\n' ' ')" 'libcxx 21.1.8 release 14.3 variant core ')"
 
+# host_build (lib/host.sh) with a cache, as in a run of several SDKs
+echo source > "$T/tool.c"
+mk_tool() { echo "$1" >> "$T/built"; printf '#!/bin/sh\n' > "$1"; chmod +x "$1"; }
+# (without the x bit; status 9 after 5 calls, so that a loop ends)
+mk_noexec() { echo "$1" >> "$T/built"; [ "$(wc -l < "$T/built")" -le 5 ] || exit 9; : > "$1"; }
+hb() { HOST=$T/host CLANG=true OPEN_SDK_HOST_CACHE=$1 host_build tool "$2" "$T/tool.c"; }
+# (sha256_of fails for the sources, not for the key)
+hb_nohash() {
+  sha256_of() { case $1 in */key) printf '%064d\n' 0;; *) return 1;; esac; }
+  hb "$@"
+}
+# (ln cannot make the lock; status 9 after 100 tries, so that a loop ends)
+hb_nolock() {
+  ln() { echo x >> "$T/tries"; [ "$(wc -l < "$T/tries")" -le 100 ] || exit 9; return 1; }
+  hb "$@"
+}
+hb_run() { rm -rf "$T/host" "$T/cache" "$T/built" "$T/tries"; mkdir -p "$T/host/bin" "$T/cache"; lib "$@" > "$T/hb" 2>&1; echo $?; }
+check "host_build makes a tool in the cache" "$(is "$(hb_run hb "$T/cache" mk_tool)" 0)"
+check "  a source that cannot be hashed is an error" "$(is "$(hb_run hb_nohash "$T/cache" mk_tool) $(grep -c 'cannot compute the SHA-256' "$T/hb")" "1 1")"
+check "  nothing is built then" "$([ ! -e "$T/built" ] && echo ok || echo no)"
+check "  a cache entry that is not executable is an error" "$(is "$(hb_run hb "$T/cache" mk_noexec) $(grep -c 'is not executable' "$T/hb")" "1 1")"
+check "  after one build" "$(is "$(wc -l < "$T/built" | tr -d ' ')" 1)"
+check "  a lock that cannot be made is an error" "$(is "$(hb_run hb_nolock "$T/cache" mk_tool) $(grep -c 'cannot make the lock' "$T/hb")" "1 1")"
+
 # --macos LIST (lib/multi.sh)
 nl=$'\n'
 check "a list of two releases" "$(is "$(lib expand_macos_list 14.3,26.5 full)" "14.3 full${nl}26.5 full")"
