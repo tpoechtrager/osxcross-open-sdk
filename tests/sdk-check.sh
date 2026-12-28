@@ -12,7 +12,7 @@ if [ -f "$sdk" ]; then
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/open-sdk-check.XXXXXX") || exit 2
   trap 'rm -rf "$tmp"' EXIT
   tar -C "$tmp" -xf "$sdk" || exit 2
-  sdk=$(find "$tmp" -maxdepth 1 -name 'MacOSX*.sdk' | head -n 1)
+  sdk=$(find "$tmp" -maxdepth 1 -name '*.sdk' | head -n 1)
 fi
 # (no exec: it would drop the trap and leave the unpacked SDK)
 python3 -I "$HERE/sdk-check.py" "$sdk" "$@"

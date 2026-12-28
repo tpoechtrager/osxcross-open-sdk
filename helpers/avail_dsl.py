@@ -4,6 +4,7 @@
 
 usage: avail_dsl.py BASE.dsl EXTRA.dsl MACOS_VERSION OUT.dsl
        avail_dsl.py --ios-version OUT.dsl MACOS_VERSION
+       avail_dsl.py --platform-map DSL PLATFORM
 
 BASE.dsl is the availability.dsl of an AvailabilityVersions tag (Apple, APSL
 2.0).  Its parser reads "#ifndef __OPENSOURCE__" as a comment, so the blocks
@@ -113,7 +114,34 @@ def cut(base, extra, target, out):
         f.write("\n".join(lines[:end]) + "\n")
 
 
+def platform_map(dsl, platform):
+    """The iOS versions and the versions of PLATFORM (watchos, visionos) that the DSL pairs, as pairs of strings:
+    the version of PLATFORM that the group of an iOS version has (iOS 17.4 with visionOS 1.1).  Clang reads the map
+    from SDKSettings.json (VersionMap.iOS_xrOS) to infer the availability of visionOS from that of iOS."""
+    pairs = []
+    ios = None
+    with open(dsl) as f:
+        for line in f:
+            w = words(line)
+            if w[:2] == ["version", "ios"]:
+                ios = w[2]
+            elif w[:2] == ["version", platform] and ios is not None:
+                if pairs and pairs[-1][0] == ios:
+                    pairs[-1] = (ios, w[2])
+                else:
+                    pairs.append((ios, w[2]))
+    return pairs
+
+
 def main(argv):
+    if argv[1:2] == ["--platform-map"]:
+        p = argparse.ArgumentParser(prog="avail_dsl.py --platform-map", description="The versions of a platform "
+                                    "paired with iOS versions.")
+        p.add_argument("dsl")
+        p.add_argument("platform")
+        a = p.parse_args(argv[2:])
+        print(", ".join('"%s": "%s"' % pr for pr in platform_map(a.dsl, a.platform)))
+        return 0
     if argv[1:2] == ["--ios-version"]:
         p = argparse.ArgumentParser(prog="avail_dsl.py --ios-version", description="The iOS version of a macOS release.")
         p.add_argument("dsl")

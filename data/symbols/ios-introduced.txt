@@ -1,0 +1,124 @@
+# Names of the lists that no header declares with an availability attribute, with the iOS version they came with.
+# The SDKs of --ios-version leave out a name that came after that version (helpers/cut_syms.py).
+# <symbol> <iOS version>   # source
+# objc4-951.7, runtime/objc-abi.h, objc-internal.h and runtime.h: OBJC_AVAILABLE (second value: iOS)
+_objc_alloc_init                  12.2
+_objc_opt_new                     13.0
+_objc_opt_self                    13.0
+_objc_opt_class                   13.0
+_objc_opt_respondsToSelector      13.0
+_objc_opt_isKindOfClass           13.0
+_objc_release_x0                  16.0
+_objc_autoreleasePoolPush         5.0
+_objc_autoreleasePoolPop          5.0
+_objc_retain                      5.0
+_objc_release                     5.0
+_objc_autorelease                 5.0
+_objc_storeStrong                 5.0
+_objc_retainAutoreleasedReturnValue 5.0
+_objc_retainAutorelease           5.0
+_objc_autoreleaseReturnValue      5.0
+_objc_storeWeak                   5.0
+_objc_loadWeakRetained            5.0
+_objc_destroyWeak                 5.0
+_objc_initWeak                    5.0
+_objc_copyWeak                    5.0
+_objc_moveWeak                    5.0
+_objc_retainBlock                 5.0
+_objc_setProperty_atomic          6.0
+_objc_setProperty_nonatomic       6.0
+_objc_setProperty_atomic_copy     6.0
+_objc_setProperty_nonatomic_copy  6.0
+_objc_copyCppObjectAtomic         6.0
+_objc_alloc                       7.0
+_objc_allocWithZone               7.0
+_objc_unsafeClaimAutoreleasedReturnValue 9.0
+# LLVM, llvm/lib/Analysis/TargetLibraryInfo.cpp and llvm/include/llvm/IR/RuntimeLibcalls.h (llvmorg-21.1.8; the names and
+# DarwinSinCosStret are in RuntimeLibcalls.td): __exp10 and the
+# _stret and pi functions of the math library from iOS 7.0 on
+___exp10                          7.0
+___exp10f                         7.0
+___sincos_stret                   7.0
+___sincosf_stret                  7.0
+___sincospi_stret                 7.0
+___sincospif_stret                7.0
+___sinpi                          7.0
+___sinpif                         7.0
+___cospi                          7.0
+___cospif                         7.0
+# LLVM, compiler-rt/lib/builtins/apple_versioning.c (llvmorg-21.1.8): NOT_HERE_IN_10_8_AND_EARLIER hides them up to iOS 6.1
+___atomic_compare_exchange        7.0
+___atomic_compare_exchange_1      7.0
+___atomic_compare_exchange_2      7.0
+___atomic_compare_exchange_4      7.0
+___atomic_compare_exchange_8      7.0
+___atomic_exchange                7.0
+___atomic_exchange_1              7.0
+___atomic_exchange_2              7.0
+___atomic_exchange_4              7.0
+___atomic_exchange_8              7.0
+___atomic_fetch_add_1             7.0
+___atomic_fetch_add_2             7.0
+___atomic_fetch_add_4             7.0
+___atomic_fetch_add_8             7.0
+___atomic_fetch_and_1             7.0
+___atomic_fetch_and_2             7.0
+___atomic_fetch_and_4             7.0
+___atomic_fetch_and_8             7.0
+___atomic_fetch_or_1              7.0
+___atomic_fetch_or_2              7.0
+___atomic_fetch_or_4              7.0
+___atomic_fetch_or_8              7.0
+___atomic_fetch_sub_1             7.0
+___atomic_fetch_sub_2             7.0
+___atomic_fetch_sub_4             7.0
+___atomic_fetch_sub_8             7.0
+___atomic_fetch_xor_1             7.0
+___atomic_fetch_xor_2             7.0
+___atomic_fetch_xor_4             7.0
+___atomic_fetch_xor_8             7.0
+___atomic_load                    7.0
+___atomic_load_1                  7.0
+___atomic_load_2                  7.0
+___atomic_load_4                  7.0
+___atomic_load_8                  7.0
+___atomic_store                   7.0
+___atomic_store_1                 7.0
+___atomic_store_2                 7.0
+___atomic_store_4                 7.0
+___atomic_store_8                 7.0
+# LLVM, compiler-rt/lib/builtins/apple_versioning.c (llvmorg-21.1.8), NOT_HERE_UNTIL_AFTER_4_3: not in libSystem up to iOS 4.3.
+# The other names of that section are in libgcc_s of iOS 4.2; reexports.exp of Apple's libgcc-14.2 does not have these two
+___divmodsi4                      5.0
+___udivmodsi4                     5.0
+# clang/lib/Basic/Targets/OSTargets.h (llvmorg-21.1.8): thread-local variables from iOS 8 on (32-bit devices: 9)
+__tlv_bootstrap                   8.0
+# dyld-1378, include/mach-o/dyld_priv.h (the comments "Exists in iOS ... and later")
+_dyld_shared_cache_iterate_text   9.0
+__dyld_get_shared_cache_uuid      10.0
+__dyld_get_shared_cache_range     11.0
+__dyld_get_dyld_header            26.4
+# libdispatch-1542.100.32, private/mach_private.h: API_AVAILABLE(ios(6.0))
+_dispatch_mach_create             6.0
+_dispatch_mach_create_f           6.0
+# libplatform-375.120.2, private/os/lock_private.h: __IPHONE_7_0, and OS_UNFAIR_LOCK_AVAILABILITY of include/os/lock.h
+_os_lock_lock                     7.0
+_os_lock_trylock                  7.0
+_os_lock_unlock                   7.0
+_os_unfair_lock_lock_with_options 10.0
+# os_log: https://developer.apple.com/documentation/os/os_log_create says iOS 10.0; the other three names belong to the same interface
+_os_log_create                    10.0
+__os_log_default                  10.0
+__os_log_impl                     10.0
+_os_log_type_enabled              10.0
+# Names that libsystem-extra.txt has from a macOS release on, with the iOS release of the same year
+# (AvailabilityVersions, availability.dsl): macOS 10.12 and iOS 10.0, 10.15 and 13.0, 11 and 14.0.
+# Chosen by the generator: these iOS releases, inferred from the order of the releases; no source says which iOS
+# release first has one of these names.
+# ____chkstk_darwin for arm64: src/pthread_asm.s of libpthread-416.11.1 (macOS 10.15) is the first with it, that of 330.201.1
+# (10.14) has it for Intel only
+_sysdir_start_search_path_enumeration     10.0
+_sysdir_get_next_search_path_enumeration  10.0
+____chkstk_darwin                 13.0
+___chkstk_darwin                  14.0
+__availability_version_check      14.0

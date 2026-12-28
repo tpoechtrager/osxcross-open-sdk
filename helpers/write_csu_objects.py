@@ -48,7 +48,8 @@ NEEDS = [
 ]
 
 # name in usr/lib: (rule of the Makefile, sources, -mmacosx-version-min, other flags, defines)
-# (the rules of Csu-79, Csu-85 and Csu-88 are the same, Csu-88 has no gcrt1.o)
+# (the rules of Csu-79, Csu-85 and Csu-88 are the same, the Makefile of Csu-88 has no
+# rule for gcrt1.o)
 RECIPES = {
     "crt1.10.6.o": ("crt1.v3.o", ["start.s", "crt.c"], "10.6", [], ["ADD_PROGRAM_VARS"]),
     "crt1.10.5.o": ("crt1.v2.o", ["start.s", "crt.c", "dyld_glue.s"], "10.5", [], ["CRT"]),
@@ -60,8 +61,14 @@ RECIPES = {
     "bundle1.o": ("bundle1.v1.o", ["dyld_glue.s"], "10.4", [], []),
 }
 
+# --ios (make-open-sdk.sh --ios-version): Clang links crt1.3.1.o for iOS targets below 6.0 (Darwin.cpp); the rule
+# crt1.v4.o of Csu-85, which its target install_iphone installs under that name
+NEEDS_IOS = [("crt1.3.1.o", (6, 0))]
+RECIPES["crt1.3.1.o"] = ("crt1.v4.o", ["start.s", "crt.c"], "3.1", [], ["ADD_PROGRAM_VARS"])
+
 # the architectures the objects are made for (the SDK's others need none)
 ARCHS = ("i386", "x86_64")
+ARCHS_IOS = ("armv6", "armv7", "armv7s")
 # Mach-O: magic (little endian), and the offsets of cputype and cpusubtype in the header
 MH_MAGIC, MH_MAGIC_64 = 0xFEEDFACE, 0xFEEDFACF
 FAT_MAGIC = 0xCAFEBABE
@@ -81,17 +88,17 @@ def version(s):
         die("not a version like 10.6: %s" % s)
 
 
-def needed(min_target):
+def needed(min_target, ios=False):
     """The objects that a deployment target from min_target needs, in the order of NEEDS"""
     m = version(min_target)
-    return [name for name, lt in NEEDS if m < lt]
+    return [name for name, lt in (NEEDS_IOS if ios else NEEDS) if m < lt]
 
 
-def remove_unneeded(outdir, min_target):
+def remove_unneeded(outdir, min_target, ios=False):
     """Delete the startup objects in OUTDIR that min_target does not need; the names that were deleted"""
-    keep = set(needed(min_target))
+    keep = set(needed(min_target, ios))
     gone = []
-    for name, _ in NEEDS:
+    for name, _ in NEEDS + NEEDS_IOS:
         p = os.path.join(outdir, name)
         if name not in keep and os.path.lexists(p):
             os.remove(p)
@@ -106,10 +113,10 @@ def run(cmd):
     return r
 
 
-def build_thin(csu, name, arch, clang, sysroot, tmp):
+def build_thin(csu, name, arch, clang, sysroot, tmp, ios=False):
     """One object for one architecture: the sources of the recipe, joined as assembler text"""
     rule, sources, minver, flags, defines = RECIPES[name]
-    target = "%s-apple-macosx%s" % (arch, minver)
+    target = "%s-apple-%s%s" % (arch, "ios" if ios else "macosx", minver)
     common = [clang, "-target", target, "-isysroot", sysroot] + ["-D" + d for d in defines]
     text = []
     for i, src in enumerate(sources):
@@ -133,7 +140,7 @@ def build_thin(csu, name, arch, clang, sysroot, tmp):
     return obj
 
 
-def fat(thin, out):
+def fat(thin, out, shift=FAT_ALIGN):
     """The architectures' objects as one fat file (one object: the object itself)"""
     blobs = []
     for path in thin:
@@ -147,12 +154,12 @@ def fat(thin, out):
         with open(out, "wb") as f:
             f.write(blobs[0][2])
         return
-    align = 1 << FAT_ALIGN
+    align = 1 << shift
     cur = align
     table = b""
     body = b""
     for cputype, cpusubtype, data in sorted(blobs):
-        table += struct.pack(">IIIII", cputype, cpusubtype, cur, len(data), FAT_ALIGN)
+        table += struct.pack(">IIIII", cputype, cpusubtype, cur, len(data), shift)
         body += data + b"\0" * (-len(data) % align)
         cur += len(data) + -len(data) % align
     head = struct.pack(">II", FAT_MAGIC, len(blobs)) + table
@@ -169,18 +176,19 @@ def main(argv):
     ap.add_argument("--needed", action="store_true", help="exit status 0 if --min-target needs any object")
     ap.add_argument("--archs", default="", help="the architectures of the SDK, separated by spaces")
     ap.add_argument("--clang")
+    ap.add_argument("--ios", action="store_true", help="the objects of iOS (armv6, armv7, armv7s) instead of macOS")
     ap.add_argument("--sysroot", help="the stage of the SDK (has usr/include/Availability.h)")
     a = ap.parse_args(argv[1:])
-    objs = needed(a.min_target)
+    objs = needed(a.min_target, a.ios)
     if a.remove:
-        for name in remove_unneeded(a.remove, a.min_target):
+        for name in remove_unneeded(a.remove, a.min_target, a.ios):
             print("removed %s" % name)
         return 0
     if a.needed:
         return 0 if objs else 1
     if not (a.csu and a.outdir and a.clang and a.sysroot):
         ap.error("CSU, OUTDIR, --clang and --sysroot are needed")
-    archs = [x for x in a.archs.split() if x in ARCHS]
+    archs = [x for x in a.archs.split() if x in (ARCHS_IOS if a.ios else ARCHS)]
     if not archs:
         return 0
     makefile = open(os.path.join(a.csu, "Makefile")).read()
@@ -191,8 +199,9 @@ def main(argv):
             if "$(SYMROOT)/%s:" % rule not in makefile:
                 print("%s: not in this Csu (no rule %s in its Makefile)" % (name, rule))
                 continue
-            thin = [build_thin(a.csu, name, arch, a.clang, a.sysroot, tmp) for arch in archs]
-            fat(thin, os.path.join(a.outdir, name))
+            thin = [build_thin(a.csu, name, arch, a.clang, a.sysroot, tmp, a.ios) for arch in archs]
+            # (ARM slices are aligned to 2**14: calculateAlignment in LLVM's llvm/lib/Object/MachOUniversalWriter.cpp)
+            fat(thin, os.path.join(a.outdir, name), 14 if a.ios else FAT_ALIGN)
             print("%s (%s)" % (name, ", ".join(archs)))
     return 0
 

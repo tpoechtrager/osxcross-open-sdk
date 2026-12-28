@@ -1,0 +1,5 @@
+# The projects of the SDKs of --ios-version that the manifests of macOS 26.x do not have: Csu for the startup
+# object crt1.3.1.o, libstdcxx for the C++ library of iOS before 5.0
+# <project> <tag> <commit> <origin> <iOS versions>
+Csu Csu-85 ece0e9db9c1280f3e89671deec77b3562294c45e fixed 10.3,4.2
+libstdcxx libstdcxx-53.4 b12878ae37c4be87e85a4ce5ccd2799ffc26e269 fixed 4.2

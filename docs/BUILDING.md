@@ -10,7 +10,7 @@ How to build the SDK with `make-open-sdk.sh`. Back to the [README](../README.md)
 ./make-open-sdk.sh --macos 14.3     # SDK of macOS 14.3
 ./make-open-sdk.sh --macos 14.3,26.5  # both, one after the other
 ./make-open-sdk.sh --macos all --core # the core SDK of every release
-./make-open-sdk.sh --release        # every SDK of every release, with SHA256SUMS
+./make-open-sdk.sh --release        # every SDK of every macOS release, with SHA256SUMS
 ./make-open-sdk.sh --list-releases  # releases that can be built
 ./make-open-sdk.sh --help           # all options
 ```
@@ -74,9 +74,12 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 |---|---|
 | `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 10.14, core SDK from 10.9) |
 | `--macos LIST` | several releases, comma-separated (`14.3,26.5`) or `all` (every release of `data/releases.txt`) |
-| `--release` | every release, the full SDK (where there is one) and the core SDK of each |
+| `--release` | every macOS release, the full SDK (where there is one) and the core SDK of each |
 | `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default: the `min-target` column of `data/releases.txt`: 10.6 for macOS 10.9 to 10.15, 10.9 for 11.3 and 12.3, 10.13 for 13.3 to 15.5, 11.0 for 26.0 and 26.5; below 10.9 the SDK gets the startup objects of Csu) |
 | `--core` | the core SDK (no `libs` and `frameworks` steps) |
+| `--platform NAME` | the SDK of another platform (`iphoneos`, `iphonesimulator`, `appletvos`, `appletvsimulator`, `watchos`, `watchsimulator`, `xros`, `xrsimulator`); needs `--core` and `--macos 26.x` ([experimental](PLATFORMS.md#ios-tvos-watchos-and-visionos-experimental)) |
+| `--ios-version 10.3` | with `--platform iphoneos`: `iPhoneOS10.3.sdk` for `armv7`, `armv7s` and `arm64` (headers and sources of 26.5, see [sources](SOURCES.md)) |
+| `--ios-version 4.2` | with `--platform iphoneos`: `iPhoneOS4.2.sdk` for `armv6` and `armv7`, with `libstdc++` instead of libc++ (see [sources](SOURCES.md)) |
 | `--libcxx VERSION` | libc++ of another LLVM release (16.0.6 to 22.1.8, see [libc++](LIBCXX.md)) |
 | `--clang PATH` | the clang that builds the host tools and parses the headers |
 | `-w`, `--work-dir DIR` | sources and build files (default `build/`) |
@@ -107,7 +110,7 @@ in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one releas
 - `--libcxx` and `OPEN_SDK_BUILD_VERSION` need exactly one release.
 - `--clean`, `--clean-all` and `--show-config` act on every SDK of the list.
 
-`--release` builds every SDK of every release (not with `--macos` or `--core`) into `<output-dir>/release/<commit>/`,  
+`--release` builds every SDK of every macOS release (not with `--macos`, `--core` or `--platform`) into `<output-dir>/release/<commit>/`,  
 with a `SHA256SUMS` file there (sorted by name, the format of `sha256sum` and `shasum -a 256`; only if all were made).  
 It stops if the commit of this repository is `-modified` or `unknown`.  
 With `--tree-hash`, the tree hashes of all SDKs are printed again at the end.
@@ -126,6 +129,17 @@ SwiftPM packages that need neither `Foundation` nor `import Darwin` build (`swif
 ```sh
 OPEN_SDK_SWIFT_PKG=swift-<version>-RELEASE-osx.pkg ./make-open-sdk.sh -s swift
 ```
+
+## Other platforms (experimental)
+
+The SDKs and their limits are in [PLATFORMS.md](PLATFORMS.md#ios-tvos-watchos-and-visionos-experimental). Their check:
+
+```sh
+tests/platform-check.sh --sdk TARBALL --platform iphoneos --llvm LLVM_BIN_DIR
+```
+
+It links C, C++ and Objective-C programs and checks the Mach-O files; it runs nothing.  
+32-bit ARM needs `ld64` of cctools-port (`--ld-armv7 LD`, ...).
 
 ## Identifying an SDK
 
@@ -164,7 +178,8 @@ tests/projects.sh --osxcross ~/dev/osxcross --sdk out/MacOSX26.5-open-sdk-<hash>
 
 `tests/sdk-check.sh` compiles every header of `usr/include` on its own (C and C++, for the architectures of the SDK;  
 `--gcc` also with GCC); the headers that fail in every release are in `tests/data/header-allow.txt`, those of  
-macOS 10.9 to 10.15, 12.3 and 13.3 in `tests/data/header-allow-<release>.txt`. `tests/run.sh` builds `tests/programs/` for the architectures of the SDK  
+macOS 10.9 to 10.15, 12.3 and 13.3 in `tests/data/header-allow-<release>.txt`. The SDKs of the other platforms (`--platform`) are checked the  
+same way; their further failing headers are in `tests/data/header-allow-embedded.txt`. `tests/run.sh` builds `tests/programs/` for the architectures of the SDK  
 and runs them on a Mac with `--ssh HOST`. Last result: every SDK passes both checks, the core SDKs of all 14 releases  
 (macOS 10.9 to 26.5) and the full SDKs of the 9 releases from macOS 10.14 on. Their x86_64 programs ran on macOS 26.0,  
 the i386 programs of the core SDKs of macOS 10.9 to 10.13 on macOS 10.14.
@@ -210,8 +225,8 @@ and tests of the projects on a Mac.
 `tools/manifest.py --new <version>` writes the manifest of a release from distribution-macOS.  
 Then add a line to `data/releases.txt` (libc++ release, variants, `ProductBuildVersion` with its source, lowest deployment target,
 architectures),  
-the LLVM release to `data/libcxx-versions.txt` if it is new, and the versions of the other platforms  
-to `data/availability-extra.dsl`, build, check with `tests/sdk-check.sh` and `tests/run.sh`,  
+the LLVM release to `data/libcxx-versions.txt` if it is new, the versions of the other platforms  
+to `data/availability-extra.dsl` and their builds to `data/platform-builds.txt`, build, check with `tests/sdk-check.sh` and `tests/run.sh`,  
 and update the docs.  
 The lists of `data/symbols/doc/` come from Apple's documentation: `tools/doc_symbols.py --help` says  
 how to make them again from newer pages.

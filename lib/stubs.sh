@@ -23,20 +23,26 @@ step_stubs() {
   stubs_csu
   stubs_libunwind
   stubs_spi
+  stubs_cut "$STAGE_WORK/libsystem.syms"
   stubs_libsystem_tbd
+  stubs_libgcc_s
   echo "libresolv"
   stubs_libresolv
   stubs_libiconv
+  # (the macOS core SDK has no libobjc; the full macOS SDK makes it in the step libs)
+  [ "$PLATFORM" = macosx ] || libs_libobjc
 }
 
 # stubs_libsystem_headers: the symbols of libSystem that the headers of the
 # step headers declare and the system call stubs (libsystem.syms; the next
 # functions add to it)
 stubs_libsystem_headers() {
-  python3 -I "$HELPERS/syscall_syms.py" "$SRC/xnu" "$STAGE_WORK" "$STAGE_WORK/syscalls.syms" --archs "$TBD_ARCHS" ||
+  python3 -I "$HELPERS/syscall_syms.py" "$SRC/xnu" "$STAGE_WORK" "$STAGE_WORK/syscalls.syms" --archs "$TBD_ARCHS" --map-platform "$PLAT_MAP" ||
     die "the system call stubs of xnu could not be listed"
+  local newer=()
+  [ -z "${IOS_VERSION:-}" ] || newer=(--newer-out "$STAGE_WORK/newer.syms")
   python3 -I "$HELPERS/libsystem_syms.py" "$STAGE" "$CLANG_PATH" "$STAGE_WORK/libsystem.syms" "$SRC" \
-    --archs "$TBD_ARCHS" --macos "$SDK_VERSION" \
+    --archs "$TBD_ARCHS" --macos "${PLAT_VERSION:-$SDK_VERSION}" ${newer[@]+"${newer[@]}"} --os "$PLAT_TBD_OS" --map-platform "$PLAT_MAP" \
     --exclude "$DATA/symbols/libsystem-exclude.txt" \
     --errors "$STAGE_WORK/libsystem.errors" --syscalls "$STAGE_WORK/syscalls.syms" ||
     die "libsystem_syms.py failed (the errors of clang are in $STAGE_WORK/libsystem.errors)"
@@ -124,7 +130,7 @@ stubs_keymgr() {
   in_manifest keymgr || return 0   # (not in the manifests of macOS 11.3 and later)
   echo "keymgr"
   for a in $TBD_ARCHS; do
-    "$CLANG_PATH" -target "$a-apple-macosx$SDK_VERSION" -isysroot "$STAGE" -I"$SRC/keymgr" -w -S -o "$STAGE_WORK/keymgr-$a.s" "$SRC/keymgr/keymgr.c" ||
+    "$CLANG_PATH" -target "$(plat_target "$a" "$SDK_VERSION")" -isysroot "$STAGE" -I"$SRC/keymgr" -w -S -o "$STAGE_WORK/keymgr-$a.s" "$SRC/keymgr/keymgr.c" ||
       die "keymgr.c does not compile for $a"
     awk -v a="$a" '$1 == ".globl" { print a, $2 }' "$STAGE_WORK/keymgr-$a.s" >> "$STAGE_WORK/libsystem.syms"
     awk '$1 == ".globl"' "$STAGE_WORK/keymgr-$a.s" | grep __keymgr_dwarf2_register_sections > /dev/null ||
@@ -135,7 +141,9 @@ stubs_keymgr() {
 # csu_needed: does a deployment target from --min-deployment-target up to the release need
 # one of the startup objects of Csu (crt1.10.6.o ...)?  Programs for 10.8 and later need none.
 csu_needed() {
-  python3 -I "$HELPERS/write_csu_objects.py" --min-target "$MIN_DEPLOYMENT_TARGET" --needed
+  # (the startup objects are for macOS targets below 10.8, and for iOS targets below 6.0 of --ios-version)
+  [ "$PLATFORM" = macosx ] || [ -n "${IOS_VERSION:-}" ] || return 1
+  python3 -I "$HELPERS/write_csu_objects.py" --min-target "$MIN_DEPLOYMENT_TARGET" ${IOS_VERSION:+--ios} --needed
 }
 
 # stubs_csu: the startup objects of Csu that a deployment target of the SDK needs (usr/lib/crt1.10.6.o, ...).
@@ -146,26 +154,75 @@ stubs_csu() {
   stage_mark_set csu-min-target "$MIN_DEPLOYMENT_TARGET"
   # a rerun with a higher minimum: the objects of the earlier run that are not needed now go
   # (meta lists the license of Csu only if usr/lib has startup objects)
-  python3 -I "$HELPERS/write_csu_objects.py" --remove "$STAGE_LIB" --min-target "$MIN_DEPLOYMENT_TARGET" ||
+  python3 -I "$HELPERS/write_csu_objects.py" --remove "$STAGE_LIB" --min-target "$MIN_DEPLOYMENT_TARGET" ${IOS_VERSION:+--ios} ||
     die "the startup objects of an earlier run could not be removed"
   csu_needed || return 0
   in_manifest Csu ||
     die "--min-deployment-target $MIN_DEPLOYMENT_TARGET needs the startup objects of Csu, which the manifest of macOS $SDK_VERSION does not have"
   echo "Csu"
   python3 -I "$HELPERS/write_csu_objects.py" "$SRC/Csu" "$STAGE_LIB" --min-target "$MIN_DEPLOYMENT_TARGET" \
-    --archs "$TBD_ARCHS" --clang "$CLANG_PATH" --sysroot "$STAGE" || die "the startup objects of Csu could not be built"
+    --archs "$TBD_ARCHS" --clang "$CLANG_PATH" --sysroot "$STAGE" ${IOS_VERSION:+--ios} || die "the startup objects of Csu could not be built"
 }
 
 # stubs_compiler_rt: the builtins of compiler-rt that libSystem has (128-bit
 # integer division, __atomic_* ...), per architecture (data/symbols/compiler-rt.txt)
 stubs_compiler_rt() {
-  syms_by_arch "$DATA/symbols/compiler-rt.txt" >> "$STAGE_WORK/libsystem.syms"
+  local a other="" arm=""
+  rm -f "$STAGE_WORK/libgcc_s.syms"
+  for a in $TBD_ARCHS; do
+    case $a in armv*) arm="$arm $a";; *) other="$other $a";; esac
+  done
+  # 32-bit ARM has a list of its own (data/symbols/compiler-rt-arm.txt)
+  [ -z "$other" ] || TBD_ARCHS=$other syms_by_arch "$DATA/symbols/compiler-rt.txt" >> "$STAGE_WORK/libsystem.syms"
+  # (iOS 4.2 has the builtins in libgcc_s: apple_versioning.c, NOT_HERE_UNTIL_AFTER_4_3)
+  local out=libsystem
+  [ "${IOS_VERSION:-}" != 4.2 ] || out=libgcc_s
+  [ -z "$arm" ] || TBD_ARCHS=$arm syms_by_arch "$DATA/symbols/compiler-rt-arm.txt" >> "$STAGE_WORK/$out.syms"
+}
+
+# stubs_libgcc_s: libgcc_s.1.tbd of iOS below 5.0, which has the compiler builtins and the SjLj unwinder there
+# (clang links it by itself: -lgcc_s.1)
+stubs_libgcc_s() {
+  [ -s "$STAGE_WORK/libgcc_s.syms" ] || return 0
+  echo "libgcc_s"
+  mk_lib_tbd libgcc_s.1 "$STAGE_LIB/libgcc_s.1.tbd" "$STAGE_WORK/libgcc_s.syms"
 }
 
 # stubs_libunwind: the exported functions of libunwind that no header declares
 # (data/symbols/libunwind.txt)
 stubs_libunwind() {
   syms_by_arch "$DATA/symbols/libunwind.txt" >> "$STAGE_WORK/libsystem.syms"
+}
+
+# stubs_cut FILE: take out of the symbol list FILE ("ARCH SYMBOL" lines) what 32-bit ARM with SjLj exceptions
+# (armv6, armv7, armv7s) lacks, what only macOS has (data/symbols/macos-only.txt), and for --ios-version what came
+# after that version
+stubs_cut() {
+  case " $TBD_ARCHS " in
+    *" armv6 "*|*" armv7 "*)
+      # libunwind has only the functions of Unwind-sjlj.c there (libunwind-35.3: the other files are for ppc, i386
+      # and x86_64), so the other unwinder names that the headers declare go
+      # (__dyld_find_unwind_sections: dyld_priv.h and libdyldGlue.cpp have it under #if !__USING_SJLJ_EXCEPTIONS__)
+      awk '!($1 ~ /^armv(6|7|7s)$/ && $2 ~ /^(___unw_|_unw_|__Unwind_|___register_frame|___deregister_frame|__dyld_find_unwind_sections$)/)' "$1" > "$1.f"
+      mv "$1.f" "$1"
+      # (iOS 4.2: they are in libgcc_s before iOS 5.0, libunwind-35.3, NOT_HERE_BEFORE_5_0)
+      local out=$1
+      [ "${IOS_VERSION:-}" != 4.2 ] || out=$STAGE_WORK/libgcc_s.syms
+      TBD_ARCHS=$TBD_ARCHS syms_by_arch "$DATA/symbols/libunwind-sjlj.txt" >> "$out";;
+  esac
+  if [ "${PLATFORM:-macosx}" != macosx ]; then
+    symbol_list "$DATA/symbols/macos-only.txt" > "$STAGE_WORK/macos-only.syms"
+    awk 'NR == FNR { no[$1] = 1; next } !($2 in no)' "$STAGE_WORK/macos-only.syms" "$1" > "$1.f"
+    mv "$1.f" "$1"
+  fi
+  [ -z "${IOS_VERSION:-}" ] || stubs_cut_newer "$1"
+  [ ! -s "$STAGE_WORK/libgcc_s.syms" ] || stubs_cut_newer "$STAGE_WORK/libgcc_s.syms"
+}
+
+# stubs_cut_newer FILE: take out of the list FILE what came after --ios-version
+stubs_cut_newer() {
+  python3 -I "$HELPERS/cut_syms.py" "$1" --version "$IOS_VERSION" --newer "$STAGE_WORK/newer.syms" \
+    --introduced "$DATA/symbols/ios-introduced.txt" || die "cut_syms.py failed"
 }
 
 # stubs_spi: the private symbols of libSystem that the sanitizer runtimes of
@@ -183,9 +240,12 @@ stubs_spi() {
 # part of libSystem
 stubs_libsystem_tbd() {
   local n
-  # (3000 symbols for each architecture of the release)
+  # (3000 symbols for each architecture of the release; iOS 4.2 has fewer: the builtins and the unwinder
+  # are in libgcc_s, and much is newer than 4.2)
+  local min=3000
+  [ "${IOS_VERSION:-}" != 4.2 ] || min=2500
   # shellcheck disable=SC2086  # the words of TBD_ARCHS
-  require_lines "$STAGE_WORK/libsystem.syms" $((3000 * $(set -- $TBD_ARCHS; echo $#))) \
+  require_lines "$STAGE_WORK/libsystem.syms" $((min * $(set -- $TBD_ARCHS; echo $#))) \
     "libSystem has only $(wc -l < "$STAGE_WORK/libsystem.syms") symbols, something went wrong (see $STAGE_WORK/libsystem.errors)"
   mk_lib_tbd libSystem.B "$STAGE_LIB/libSystem.B.tbd" "$STAGE_WORK/libsystem.syms"
   for n in libSystem libc libm libpthread libdl libinfo libutil librpcsvc; do

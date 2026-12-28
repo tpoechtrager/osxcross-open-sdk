@@ -132,6 +132,95 @@ run_logged() {
   to_log "$log" "$@" || { tail -n 30 "$log" >&2; die "failed: $* (the log is $log)"; }
 }
 
+# product_build_version PLATFORM RELEASE: ProductBuildVersion of SystemVersion.plist: BUILD_VERSION (from
+# OPEN_SDK_BUILD_VERSION), else the build of RELEASE in data/releases.txt ("-": none) for macOS and in
+# data/platform-builds.txt for the other platforms.  The simulators and the SDKs of --ios-version get an empty one (chosen)
+product_build_version() {
+  local b=${BUILD_VERSION:-}
+  if [ -z "$b" ] && [ "$1" = macosx ]; then
+    b=$(release_value "$2" 4)
+    [ "$b" != - ] || b=
+  elif [ -z "$b" ] && [ -z "${IOS_VERSION:-}" ]; then
+    b=$(data_lines "$DATA/platform-builds.txt" | awk -v p="$1" -v r="$2" '$1 == p && $2 == r { print $3 }')
+  fi
+  echo "$b"
+}
+
+# set_platform PLATFORM: the variables of the platform (macosx, iphoneos or iphonesimulator).  iOS is
+# experimental: only the core SDK, and only for the releases whose iOS version is the macOS version (26.x; the pairs
+# are in data/availability-extra.dsl, the DSL of AvailabilityVersions ends before them).  Everything below that no public source gives is chosen
+# (docs/SOURCES.md, "iPhoneOS and iPhoneSimulator").
+#   PLAT_SDK_NAME   the prefix of the SDK directory (MacOSX, iPhoneOS, iPhoneSimulator)
+#   PLAT_XNU        the platform name of xnu (XNU_PLATFORM_<name> of its headers, PLATFORM of its Makefiles)
+#   PLAT_APPLE      PLATFORM_NAME of Apple's header scripts (xros: iphoneos, chosen: Libc's Platforms/ has no xros)
+#   PLAT_MAP        the directory of xnu's libsyscall/Platforms for the syscall.map files
+#   PLAT_TBD_OS     the OS of the targets of a .tbd (arm64-ios, arm64-ios-simulator)
+#   PLAT_ARCHS      the architectures of the SDK: the standard ones of swift-build (docs/SOURCES.md)
+#   PLAT_MIN_TARGET the lowest deployment target of an iOS SDK (chosen)
+# shellcheck disable=SC2034  # the variables are read by the steps
+set_platform() {
+  PLAT_SDK_NAME=MacOSX PLAT_XNU=MacOSX PLAT_APPLE=macosx PLAT_MAP=MacOSX PLAT_TBD_OS=macos PLAT_ARCHS="" PLAT_MIN_TARGET=""
+  case $1 in
+    macosx) ;;
+    iphoneos) PLAT_SDK_NAME=iPhoneOS PLAT_XNU=iPhoneOS PLAT_APPLE=iphoneos PLAT_TBD_OS=ios PLAT_ARCHS=arm64 PLAT_MIN_TARGET=13.0;;
+    iphonesimulator) PLAT_SDK_NAME=iPhoneSimulator PLAT_XNU=iPhoneSimulator PLAT_APPLE=iphonesimulator PLAT_TBD_OS=ios-simulator PLAT_ARCHS="x86_64 arm64" PLAT_MIN_TARGET=13.0;;
+    # tvOS: as iOS; TARGET_OS_IPHONE without TARGET_OS_IOS (TargetConditionals.h)
+    appletvos) PLAT_SDK_NAME=AppleTVOS PLAT_XNU=AppleTVOS PLAT_APPLE=appletvos PLAT_TBD_OS=tvos PLAT_ARCHS=arm64 PLAT_MIN_TARGET=13.0;;
+    appletvsimulator) PLAT_SDK_NAME=AppleTVSimulator PLAT_XNU=AppleTVSimulator PLAT_APPLE=appletvsimulator PLAT_TBD_OS=tvos-simulator PLAT_ARCHS="x86_64 arm64" PLAT_MIN_TARGET=13.0;;
+    # watchOS and xrOS (visionOS): experimental like iOS.  The architectures and the lowest targets are chosen
+    # (docs/SOURCES.md); arm64_32 is the ILP32 ABI of the watch (Clang: arm64_32-apple-watchos); arm64 is for watchOS
+    # 26.0 and later (Clang raises an arm64 target to it); armv7k is for targets below watchOS 9.
+    # watchOSDevice.xcspec of swift-build's release/6.4.x rejects armv7k (DeprecatedError), so by a rule of the
+    # generator SDKs of 27 and later must not have it
+    watchos) PLAT_SDK_NAME=WatchOS PLAT_XNU=WatchOS PLAT_APPLE=watchos PLAT_TBD_OS=watchos PLAT_ARCHS="arm64_32 arm64 armv7k" PLAT_MIN_TARGET=7.0;;
+    watchsimulator) PLAT_SDK_NAME=WatchSimulator PLAT_XNU=WatchSimulator PLAT_APPLE=watchsimulator PLAT_TBD_OS=watchos-simulator PLAT_ARCHS="x86_64 arm64" PLAT_MIN_TARGET=7.0;;
+    xros) PLAT_SDK_NAME=XROS PLAT_XNU=XROS PLAT_APPLE=iphoneos PLAT_TBD_OS=xros PLAT_ARCHS=arm64 PLAT_MIN_TARGET=1.0;;
+    xrsimulator) PLAT_SDK_NAME=XRSimulator PLAT_XNU=XRSimulator PLAT_APPLE=iphonesimulator PLAT_TBD_OS=xros-simulator PLAT_ARCHS="arm64 x86_64" PLAT_MIN_TARGET=1.0;;
+    *) echo "make-open-sdk.sh: --platform expects macosx, iphoneos, iphonesimulator, appletvos, appletvsimulator, watchos, watchsimulator, xros or xrsimulator, not '$1'" >&2; exit 2;;
+  esac
+  # PLAT_MAP: the directory of xnu's libsyscall/Platforms with the syscall.map files (MAP_PLATFORM of
+  # Libsyscall.xcodeproj: watchos and iphoneos are iPhoneOS; xros is not listed there: iPhoneOS, chosen; the
+  # simulators run on macOS: MacOSX, chosen)
+  case $1 in iphoneos|appletvos|watchos|xros) PLAT_MAP=iPhoneOS;; esac
+  PLAT_VERSION=
+  if [ -n "${IOS_VERSION:-}" ]; then
+    [ "$1" = iphoneos ] || { echo "make-open-sdk.sh: --ios-version needs --platform iphoneos" >&2; exit 2; }
+    # (10.3: the last iOS 10 of AvailabilityVersions; Clang allows at most iOS 10 for 32-bit targets.
+    # LLVM defaults arm64 to iOS 7.0: Triple.cpp, getiOSVersion)
+    case $IOS_VERSION in
+      10.3) PLAT_VERSION=10.3 PLAT_ARCHS="armv7 armv7s arm64" PLAT_MIN_TARGET=5.0;;
+      # (4.2: libstdcxx-53.4 has the export lists of both architectures)
+      4.2) PLAT_VERSION=4.2 PLAT_ARCHS="armv6 armv7" PLAT_MIN_TARGET=4.2;;
+      *) echo "make-open-sdk.sh: --ios-version expects 10.3 or 4.2, not '$IOS_VERSION'" >&2; exit 2;;
+    esac
+  fi
+  [ "$1" = macosx ] && return 0
+  [ "$VARIANT" = core ] || { echo "make-open-sdk.sh: --platform $1 needs --core (experimental)" >&2; exit 2; }
+  case $SDK_VERSION in
+    26.*) ;;
+    *) echo "make-open-sdk.sh: --platform $1 is only made for --macos 26.x (its iOS version is the same), not $SDK_VERSION" >&2; exit 2;;
+  esac
+  return 0
+}
+
+# has_libcxx: does the SDK have libc++?  iOS has it from 5.0 on (Clang, Darwin.cpp); the SDK of iOS 4.2 has libstdc++.
+has_libcxx() { [ "${IOS_VERSION:-}" != 4.2 ]; }
+
+# plat_target ARCH VERSION: the clang target of ARCH for the platform at the deployment target VERSION
+plat_target() {
+  case ${PLATFORM:-macosx} in
+    macosx) echo "$1-apple-macosx$2";;
+    iphoneos) echo "$1-apple-ios$2";;
+    appletvos) echo "$1-apple-tvos$2";;
+    appletvsimulator) echo "$1-apple-tvos$2-simulator";;
+    watchos) echo "$1-apple-watchos$2";;
+    watchsimulator) echo "$1-apple-watchos$2-simulator";;
+    xros) echo "$1-apple-xros$2";;
+    xrsimulator) echo "$1-apple-xros$2-simulator";;
+    *) echo "$1-apple-ios$2-simulator";;
+  esac
+}
+
 # generator_commit: the commit of this repository if it is a git checkout
 # without changes to tracked files; the commit and "-modified" if there are
 # changes, "unknown" if this is not a checkout (a copy, an export of git archive).  Only the
@@ -214,8 +303,10 @@ lib_field() { data_lines "$DATA/libraries.txt" | awk -v n="$1" -v c="$2" '$1 == 
 lib_version() {
   local v
   # (column 3 and 4 of data/libraries.txt are column 3 and 4 of data/library-versions.txt)
+  # (--ios-version: the lines of "ios<version>")
+  local r=${IOS_VERSION:+ios$IOS_VERSION}
   v=$(data_lines "$DATA/library-versions.txt" |
-    awk -v n="$1" -v r="$SDK_VERSION" -v c="$2" '$1 == n && index("," $2 ",", "," r ",") { print $c; exit }')
+    awk -v n="$1" -v r="${r:-$SDK_VERSION}" -v c="$2" '$1 == n && index("," $2 ",", "," r ",") { print $c; exit }')
   [ -n "$v" ] || v=$(lib_field "$1" "$2")
   echo "$v"
 }
@@ -250,7 +341,8 @@ mk_lib_tbd() {
   local name=$1 out=$2 syms=$3 inst cur compat; shift 3
   inst=$(lib_field "$name" 2); cur=$(lib_current "$name"); compat=$(lib_compat "$name")
   [ -n "$inst" ] && [ -n "$cur" ] && [ -n "$compat" ] || die "data/libraries.txt has no complete line for $name"
-  python3 -I "$HELPERS/write_tbd.py" "$out" "$inst" "$cur" "$syms" --compat "$compat" --archs "$TBD_ARCHS" ${1+"$@"}
+  python3 -I "$HELPERS/write_tbd.py" "$out" "$inst" "$cur" "$syms" --compat "$compat" --archs "$TBD_ARCHS" --os "${PLAT_TBD_OS:-macos}" \
+    ${IOS_VERSION:+--no-arm64e} ${1+"$@"}   # (arm64e came with iOS 14: LLVM, Triple.cpp, getMinimumSupportedOSVersion)
 }
 
 # set_notice_date COMMIT: NOTICE_DATE, the date in the notices of changed headers
@@ -296,25 +388,26 @@ syms_for_archs() {
 }
 
 # syms_by_arch FILE: the symbols of FILE as "ARCH SYMBOL" lines for TBD_ARCHS.  The
-# lines of FILE are "SYMBOL ARCHS [RELEASES]": ARCHS is all or a comma-separated list of i386, x86_64 and
-# arm64; RELEASES (optional) is a comma-separated list of releases of data/releases.txt, each with a leading
+# lines of FILE are "SYMBOL ARCHS [RELEASES]": ARCHS is all or a comma-separated list of i386, x86_64,
+# arm64, armv6, armv7, armv7s and armv7k; RELEASES (optional) is a comma-separated list of releases of data/releases.txt, each with a leading
 # ! for "all but this release"; the line is for the release being built if it is named, or (only !) not
 # excluded (data/symbols/compiler-rt.txt, libunwind.txt); a release that data/releases.txt does not have is an error
 syms_by_arch() {
   local a known
   known=$(releases | tr '\n' ,)
   for a in $TBD_ARCHS; do
-    data_lines "$1" | awk -v a="$a" -v rel="$SDK_VERSION" -v file="$1" -v known=",$known" '
+    # (arm64_32 takes the lines of arm64: the same CPU, the same lists)
+    data_lines "$1" | awk -v a="$a" -v ma="${a/arm64_32/arm64}" -v rel="$SDK_VERSION" -v file="$1" -v known=",$known" '
       { n = split($2, list, ",")
         good = (NF == 2 || NF == 3)
-        for (i = 1; i <= n; i++) if (!(list[i] == "all" && n == 1) && list[i] != "i386" && list[i] != "x86_64" && list[i] != "arm64") good = 0
+        for (i = 1; i <= n; i++) if (!(list[i] == "all" && n == 1) && index(" i386 x86_64 arm64 armv6 armv7 armv7s armv7k ", " " list[i] " ") == 0) good = 0
         if (NF == 3) {
           m = split($3, rl, ",")
           for (i = 1; i <= m; i++) { r = rl[i]; sub(/^!/, "", r); if (!index(known, "," r ",")) good = 0 }
         }
         if (!good) { print "make-open-sdk.sh: " file ": bad line: " $0 > "/dev/stderr"; bad = 1; next }
         hit = ($2 == "all")
-        for (i = 1; i <= n; i++) if (list[i] == a) hit = 1
+        for (i = 1; i <= n; i++) if (list[i] == ma) hit = 1
         if (NF == 3) {
           m = split($3, rl, ","); named = 0; found = 0; excluded = 0
           for (i = 1; i <= m; i++) {
@@ -334,7 +427,7 @@ syms_by_arch() {
 # (helpers/header_syms.py)
 header_syms() {
   local out=$1 flags=$2; shift 2
-  python3 -I "$HELPERS/header_syms.py" --flags="$flags" --archs="$TBD_ARCHS" --macos="$SDK_VERSION" \
+  python3 -I "$HELPERS/header_syms.py" --flags="$flags" --archs="$TBD_ARCHS" --macos="${PLAT_VERSION:-$SDK_VERSION}" --os="${PLAT_TBD_OS:-macos}" \
     "$STAGE" "$CLANG_PATH" "$out" "$@"
 }
 
@@ -418,13 +511,13 @@ check_tools() {
     die "GNU make is needed for the Makefiles of xnu (BSD: pkg/pkg_add gmake)"
   fi
 
-  # 3. llvm-nm, next to clang or in the PATH, for the libc++ symbols of i386
-  # (helpers/cxx_i386_syms.py; the SDKs of macOS 10.9 to 10.13)
+  # 3. llvm-nm, next to clang or in the PATH, for the libc++ symbols of i386, arm64_32 and 32-bit ARM
+  # (helpers/cxx_derived_syms.py; the SDKs of macOS 10.9 to 10.13)
   case " $TBD_ARCHS " in
-    *" i386 "*)
+    *" i386 "*|*" arm64_32 "*|*" armv6 "*|*" armv7 "*|*" armv7k "*)
       if has_step cxx && ! { t=$(command -v "$CLANG") && [ -x "$(dirname "$t")/llvm-nm" ]; } &&
          ! command -v llvm-nm >/dev/null 2>&1; then
-        die "llvm-nm is needed for the libc++ symbols of i386 (macOS $SDK_VERSION): it must be next to $CLANG or in the PATH"
+        die "llvm-nm is needed for the libc++ symbols of i386, arm64_32 and 32-bit ARM (${PLATFORM:-macosx} ${PLAT_VERSION:-$SDK_VERSION}): it must be next to $CLANG or in the PATH"
       fi;;
   esac
 

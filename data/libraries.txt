@@ -14,6 +14,7 @@
 # tools/check_libraries.py compares this table with the sources.
 #
 # name           install                                                   current      compat  source
+libgcc_s.1       /usr/lib/libgcc_s.1.dylib                                 1            1       apple-oss libgcc-14.2, Makefile (install-iPhoneOS: install name, -compatibility_version 1); no public current version for iOS 4.2: the lowest possible one; only iOS 4.2
 libSystem.B      /usr/lib/libSystem.B.dylib                                tag:Libsystem 1      Libsystem/Libsystem.xcconfig (INSTALL_PATH, DYLIB_NAME_VERSION_SUFFIX = .B, DYLIB_CURRENT_VERSION = tag); no compatibility version is set, the default is 1
 libresolv.9      /usr/lib/libresolv.9.dylib                                tag:libresolv 1.0.0  libresolv/xcodescripts/libresolv.xcconfig (INSTALL_PATH /usr/lib, PRODUCT_NAME $(TARGET_NAME).$(FRAMEWORK_VERSION), FRAMEWORK_VERSION 9); no versions are set in the project (they come from a file that is not public): the current version is the tag, the compatibility version the lowest possible
 libiconv.2       /usr/lib/libiconv.2.dylib                                 7            7       libiconv/libiconv.xcodeproj (INSTALL_PATH /usr/lib, PRODUCT_NAME $(TARGET_NAME).1 and iconv.2, DYLIB_*_VERSION = 7)

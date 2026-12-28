@@ -41,6 +41,16 @@
 #   --release            every release, the full and the core SDK of each (the full SDK
 #                        where there is one), into <output-dir>/release/<COMMIT>/ with
 #                        SHA256SUMS; only from a clean commit; with --tree-hash their tree hashes
+#   --ios-version 10.3   with --platform iphoneos: iPhoneOS10.3.sdk for armv7, armv7s and arm64 (sources of 26.5);
+#                        4.2: iPhoneOS4.2.sdk for armv6 and armv7, with libstdc++ instead of libc++
+#   --platform PLATFORM  macosx (default), iphoneos, iphonesimulator, appletvos, appletvsimulator,
+#                        watchos, watchsimulator, xros or xrsimulator (experimental, only with
+#                        --core and --macos 26.x: the SDK of the same version number as the macOS
+#                        release; the SDK directory is iPhoneOS<VERSION>.sdk, WatchOS<VERSION>.sdk, XROS<VERSION>.sdk, ...;
+#                        the lowest deployment target is 13.0 (iOS, tvOS), 7.0 (watchOS) or 1.0 (xrOS); the
+#                        architectures are chosen: arm64 (iphoneos, appletvos, xros), x86_64 and arm64 (the
+#                        simulators), arm64_32, arm64 and armv7k (watchos; arm64 from watchOS 26.0,
+#                        armv7k for targets below 9.0))
 #   --core               only C, C++ and POSIX (the steps libs and frameworks
 #                        are left out); without it (the releases with a full SDK)
 #                        the SDK also has the
@@ -161,6 +171,8 @@ MIN_DEPLOYMENT_TARGET=
 if [ -n "${OPEN_SDK_MIN_DEPLOYMENT_TARGET+x}" ]; then MIN_GIVEN=1; MIN_DEPLOYMENT_TARGET=$OPEN_SDK_MIN_DEPLOYMENT_TARGET; fi
 BUILD_VERSION=${OPEN_SDK_BUILD_VERSION:-}
 VARIANT=full
+PLATFORM=macosx
+IOS_VERSION=
 RELEASE=0
 FORCE=0
 CLEAN=
@@ -181,6 +193,8 @@ while [ $# -gt 0 ]; do
     -s|--steps) opt_value "$1" $#; STEPS=$2; shift 2;;
     --min-deployment-target) opt_value "$1" $#; MIN_GIVEN=1; MIN_DEPLOYMENT_TARGET=$2; shift 2;;
     --core) VARIANT=core; shift;;
+    --platform) opt_value "$1" $#; PLATFORM=$2; shift 2;;
+    --ios-version) opt_value "$1" $#; IOS_VERSION=$2; shift 2;;
     --release) RELEASE=1; shift;;
     --macos) opt_value "$1" $#; SDK_VERSION=$2; shift 2;;
     --libcxx) opt_value "$1" $#; LIBCXX_VERSION=$2; shift 2;;
@@ -203,13 +217,18 @@ done
 WORK=$(abs_path "$WORK")
 OUT_DIR=$(abs_path "$OUT_DIR")
 case $CLANG in */*) CLANG=$(abs_path "$CLANG");; esac
+set_platform "$PLATFORM"
+if [ -n "$LIBCXX_VERSION" ] && ! has_libcxx; then
+  echo "make-open-sdk.sh: the SDK of iOS $IOS_VERSION has no libc++: not with --libcxx" >&2; exit 2
+fi
 # Several SDKs (--macos with a list or "all", --release): this script runs
 # itself for each one (lib/multi.sh); a list with one SDK is a single run.
 MULTI_LIST=
 if [ "$SHOW_VERSION" = 0 ] && [ "$LIST" = 0 ]; then
   if [ "$RELEASE" = 1 ]; then
+    # (--platform and --ios-version need --core)
     if [ "$SDK_VERSION" != "$DEFAULT_MACOS" ] || [ "$VARIANT" = core ]; then
-      echo "make-open-sdk.sh: --release makes every SDK of every release: not with --macos or --core" >&2; exit 2
+      echo "make-open-sdk.sh: --release makes every SDK of every macOS release: not with --macos, --core or --platform" >&2; exit 2
     fi
     MULTI_LIST=$(expand_release_list)
   else
@@ -242,6 +261,9 @@ case $SDK_VERSION in
   [0-9]*.[0-9]*) ;;
   *) echo "make-open-sdk.sh: --macos expects a version like 26.5, not '$SDK_VERSION'" >&2; exit 2;;
 esac
+# the version of the SDK's platform: that of --ios-version, else the macOS release
+[ -n "$PLAT_VERSION" ] || PLAT_VERSION=$SDK_VERSION
+PLAT_ID=$PLATFORM-$PLAT_VERSION
 case $LIBCXX_VERSION in
   ""|[0-9]*.[0-9]*.[0-9]*) ;;
   *) echo "make-open-sdk.sh: --libcxx expects a version like 21.1.8, not '$LIBCXX_VERSION'" >&2; exit 2;;
@@ -252,9 +274,7 @@ if [ "$MIN_GIVEN" = 1 ] && printf '%s\n' "$MIN_DEPLOYMENT_TARGET" | grep -Eqv '^
   echo "make-open-sdk.sh: --min-deployment-target expects a version like 11.0, not '$MIN_DEPLOYMENT_TARGET'" >&2; exit 2
 fi
 MACOS_REL=macos-$(echo "$SDK_VERSION" | tr -d .)
-# ProductBuildVersion of SystemVersion.plist: OPEN_SDK_BUILD_VERSION or data/releases.txt ("-": none)
-[ -n "$BUILD_VERSION" ] || BUILD_VERSION=$(release_value "$SDK_VERSION" 4)
-[ "$BUILD_VERSION" != - ] || BUILD_VERSION=
+BUILD_VERSION=$(product_build_version "$PLATFORM" "$SDK_VERSION")
 if [ -z "$STEPS" ]; then
   STEPS="fetch host headers stubs cxx"
   [ "$VARIANT" = core ] || STEPS="$STEPS libs frameworks"
@@ -274,21 +294,29 @@ STAGE_FW=$STAGE/System/Library/Frameworks
 STAGE_WORK=$STAGE/work   # intermediate files, not copied
 PKG=$WORK/pkg
 [ "$VARIANT" = full ] || PKG=$WORK/pkg-core
-SDK=$PKG/MacOSX$SDK_VERSION.sdk
+SDK=$PKG/$PLAT_SDK_NAME$PLAT_VERSION.sdk
 
 # set_release_data: the architectures of the release (data/releases.txt) for the symbol lists and
 # the helpers (TBD_ARCHS; the helpers get them as --archs)
 set_release_data() {
   TBD_ARCHS=$(release_value "$SDK_VERSION" 6 | tr , ' ')
+  [ "$PLATFORM" = macosx ] || TBD_ARCHS=$PLAT_ARCHS
   [ -n "$TBD_ARCHS" ] || die "data/releases.txt has no architectures for macOS $SDK_VERSION"
 }
 
 # check_min_target: the minimum must not be above the SDK's release (called
 # after load_manifest, so that an unknown release is reported first)
 check_min_target() {
-  [ "$MIN_GIVEN" = 1 ] || MIN_DEPLOYMENT_TARGET=$(release_value "$SDK_VERSION" 5)
-  if version_lt "$SDK_VERSION" "$MIN_DEPLOYMENT_TARGET"; then
-    echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET is above the SDK's release $SDK_VERSION" >&2
+  if [ "$MIN_GIVEN" = 0 ]; then
+    if [ "$PLATFORM" = macosx ]; then MIN_DEPLOYMENT_TARGET=$(release_value "$SDK_VERSION" 5); else MIN_DEPLOYMENT_TARGET=$PLAT_MIN_TARGET; fi
+  fi
+  if version_lt "$PLAT_VERSION" "$MIN_DEPLOYMENT_TARGET"; then
+    echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET is above the SDK's release $PLAT_VERSION" >&2
+    exit 2
+  fi
+  # (the SjLj functions of 32-bit ARM are in libSystem from iOS 5.0 on: libunwind-35.3, NOT_HERE_BEFORE_5_0)
+  if [ -n "$IOS_VERSION" ] && version_lt "$MIN_DEPLOYMENT_TARGET" "$PLAT_MIN_TARGET"; then
+    echo "make-open-sdk.sh: --min-deployment-target $MIN_DEPLOYMENT_TARGET: iOS $IOS_VERSION is made for $PLAT_MIN_TARGET and later" >&2
     exit 2
   fi
   # (grep without -q here and in lib/: -q ends at the first match, and if the other command still
@@ -325,6 +353,7 @@ if [ "$SHOW" = 1 ]; then
   check_full_release
   printf 'macos %s\nlibcxx %s\nmin-deployment-target %s\nvariant %s\nsteps %s\nwork %s\noutput %s\nclang %s\nmanifest %s\n' \
     "$SDK_VERSION" "$LIBCXX_VERSION" "$MIN_DEPLOYMENT_TARGET" "$VARIANT" "$STEPS" "$WORK" "$OUT_DIR" "$CLANG" "$DATA/manifests/$MACOS_REL.txt"
+  [ "$PLATFORM" = macosx ] || echo "platform $PLATFORM $PLAT_VERSION"
   exit 0
 fi
 if [ -n "$CLEAN" ]; then
@@ -352,18 +381,23 @@ GENERATOR_COMMIT=$(generator_commit)
 GENERATOR_LABEL=$(generator_label "$GENERATOR_COMMIT")
 set_notice_date "$GENERATOR_COMMIT"   # NOTICE_DATE of the notices in the changed headers
 # the tarball (made by the step tarball, lib/tarball.sh)
-SDK_TARBALL=$OUT_DIR/$(tarball_name "$SDK_VERSION" "$VARIANT" "$GENERATOR_LABEL")
+SDK_TARBALL=$OUT_DIR/$(tarball_name "$PLAT_VERSION" "$VARIANT" "$GENERATOR_LABEL")
 # the start: what is built, with what, and where the results are (paths relative to
 # the current directory where possible); it is not a step, so it has no "==" heading
 rel_path() { case $1 in "$PWD"/*) echo "${1#"$PWD"/}";; *) echo "$1";; esac; }
 {
   echo "Build configuration"
   echo
-  printf '  %-18s %s\n' "macOS" "$SDK_VERSION ($VARIANT)"
+  if [ "$PLATFORM" = macosx ]; then
+    printf '  %-18s %s\n' "macOS" "$SDK_VERSION ($VARIANT)"
+  else
+    printf '  %-18s %s\n' "SDK" "$PLAT_SDK_NAME $PLAT_VERSION ($VARIANT)"
+    printf '  %-18s %s\n' "Sources" "macOS $SDK_VERSION"
+  fi
   printf '  %-18s %s\n' "Architectures" "$(echo "$TBD_ARCHS" | sed 's/ /, /g')"
   printf '  %-18s %s\n' "Deployment target" "$MIN_DEPLOYMENT_TARGET and later"
   printf '  %-18s %s\n' "Compiler" "$("$CLANG" --version 2>&1 | head -n 1)"
-  printf '  %-18s %s\n' "libc++" "$LIBCXX_VERSION"
+  if has_libcxx; then printf '  %-18s %s\n' "libc++" "$LIBCXX_VERSION"; else printf '  %-18s %s\n' "libstdc++" "4.2.1"; fi
   printf '  %-18s %s\n' "Generator" "$GENERATOR_LABEL"
   printf '  %-18s %s\n' "Output" "$(rel_path "$SDK_TARBALL")"
   printf '  %-18s %s\n' "Log" "$(rel_path "$BUILD_LOG")"
@@ -382,7 +416,7 @@ set +e
   set -e
   if [ "$VERBOSE" = 1 ]; then set -x; fi   # every command of the steps, as "+ command"
   for s in $STEPS; do
-    case $s in fetch|host|headers) ;; *) stage_mark_check release="$SDK_VERSION" variant="$VARIANT" libcxx="$LIBCXX_VERSION";; esac
+    case $s in fetch|host|headers) ;; *) stage_mark_check release="$SDK_VERSION" variant="$VARIANT" libcxx="$LIBCXX_VERSION" platform="$PLAT_ID";; esac
     LOG_GAP=1   # log() puts an empty line before the first line of a step that prints something
     "step_$s"
   done

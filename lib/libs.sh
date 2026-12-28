@@ -118,12 +118,24 @@ libs_libxml2() {
 # libobjc: the headers come from the step headers; the symbols of the headers
 # and those of data/symbols/libobjc-extra.txt
 libs_libobjc() {
-  local oh
+  local oh rt=
   echo "libobjc"
+  # the runtime of the other platforms is the default of their targets
+  [ "$PLATFORM" = macosx ] && rt=" -fobjc-runtime=macosx"
   oh=$(cd "$STAGE_INC/objc" && ls *.h | sed 's#^#objc/#' | tr '\n' ' ')
   # shellcheck disable=SC2086
-  ext_tbd libobjc.A "-x objective-c -fobjc-runtime=macosx" - $oh
+  ext_tbd libobjc.A "-x objective-c$rt" - $oh
   syms_for_archs "$DATA/symbols/libobjc-extra.txt" >> "$STAGE_WORK/libobjc.A.syms"
+  if [ "$PLATFORM" != macosx ]; then
+    # objc4 has no struct and floating point variants of the message functions on arm64 (runtime/message.h,
+    # Messengers.subproj/objc-msg-arm64.s), no floating point ones on 32-bit ARM (objc-msg-arm.s has the struct
+    # ones), and objc_release_x0 only on arm64 (runtime/NSObject.mm)
+    awk '!($1 ~ /^arm64/ && $2 ~ /_(stret|fpret|fp2ret)$/) && !($1 ~ /^armv/ && $2 ~ /_(fpret|fp2ret)$/) &&
+         !($1 !~ /^arm64/ && $2 == "_objc_release_x0")' \
+      "$STAGE_WORK/libobjc.A.syms" > "$STAGE_WORK/libobjc.A.syms.f"
+    mv "$STAGE_WORK/libobjc.A.syms.f" "$STAGE_WORK/libobjc.A.syms"
+  fi
+  [ -z "${IOS_VERSION:-}" ] || stubs_cut_newer "$STAGE_WORK/libobjc.A.syms"
   mk_lib_tbd libobjc.A "$STAGE_LIB/libobjc.A.tbd" "$STAGE_WORK/libobjc.A.syms"
   ln -sf libobjc.A.tbd "$STAGE_LIB/libobjc.tbd"
 }

@@ -2,19 +2,22 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """sdk-check.py SDK_DIR [options]  (use tests/sdk-check.sh)
 
-Checks an SDK that make-open-sdk.sh made, without running anything of it:
+Checks an SDK that make-open-sdk.sh made (macOS or another platform, make-open-sdk.sh --platform), without
+running anything of it:
   files     the files that every SDK has, valid JSON, no broken or absolute links
-  tbd       every .tbd is well formed (install name, versions, both architectures)
+  tbd       every .tbd is well formed (install name, versions, every architecture of the SDK)
             and, if data/libraries.txt names the library, has its install name
             (usr/lib/NAME.tbd, System/Library/Frameworks/NAME.framework/Versions/V/NAME.tbd)
   headers   every header of usr/include on its own with clang, for C and C++
-            and both architectures; a header that fails and is not in
-            tests/data/header-allow.txt is an error (the headers in the list
+            and every architecture; a header that fails and is not in
+            tests/data/header-allow.txt (for the other platforms also
+            tests/data/header-allow-embedded.txt) is an error (the headers in the list
             do not compile alone: they need another header first)
 Options: --clang PATH (default clang), --gcc "COMMAND" (also check with this GCC for
 x86_64, C and C++; the command may have options, for example -B...), --update-allow
 (add the headers that fail and are in no allow list to the list of the
-SDK's release, tests/data/header-allow-<release>.txt, if there is one, else to
+SDK's release, tests/data/header-allow-<release>.txt, if there is one (the other platforms:
+header-allow-embedded.txt), else to
 tests/data/header-allow.txt), --jobs N, --no-headers.
 """
 import json
@@ -34,6 +37,14 @@ ALLOW = os.path.join(ROOT, "tests", "data", "header-allow.txt")
 # headers that fail only in one release (tests/data/header-allow-<release>.txt, each entry justified there)
 ALLOW_RELEASE = os.path.join(ROOT, "tests", "data", "header-allow-%s.txt")
 SKIP = re.compile(r"(^c\+\+/|_private\.h$|/private/|^sys/_pthread/|^i386/|^machine/)")
+# the key of SupportedTargets in SDKSettings.json: the name of the SDK directory and the platform of the .tbd targets
+# and of the clang triples (helpers/clang_scan.py)
+PLATFORMS = {"macosx": ("MacOSX", "macos"), "iphoneos": ("iPhoneOS", "ios"),
+             "iphonesimulator": ("iPhoneSimulator", "ios-simulator"), "appletvos": ("AppleTVOS", "tvos"),
+             "appletvsimulator": ("AppleTVSimulator", "tvos-simulator"), "watchos": ("WatchOS", "watchos"),
+             "watchsimulator": ("WatchSimulator", "watchos-simulator"), "xros": ("XROS", "xros"),
+             "xrsimulator": ("XRSimulator", "xros-simulator")}
+PLATFORM = "macosx"           # main() takes it from the SDK (SDKSettings.json)
 VERSION = re.compile(r"^\d+(\.\d+){0,4}$")
 
 
@@ -50,10 +61,12 @@ class Report:
 
 
 def check_versions(sdk, rep):
-    """The version in the name MacOSX<V>.sdk is the one of the files that name it."""
-    m = re.fullmatch(r"MacOSX(\d+(?:\.\d+)+)\.sdk", os.path.basename(os.path.realpath(sdk)))
+    """The version in the name of the SDK directory (MacOSX<V>.sdk, iPhoneOS<V>.sdk, ...) is the one of the files
+    that name it."""
+    name_of = PLATFORMS[PLATFORM][0]
+    m = re.fullmatch(name_of + r"(\d+(?:\.\d+)+)\.sdk", os.path.basename(os.path.realpath(sdk)))
     if not m:
-        rep.error("the directory name is not MacOSX<version>.sdk")
+        rep.error("the directory name is not %s<version>.sdk" % name_of)
         return
     want = m.group(1)
     found = {}
@@ -65,21 +78,25 @@ def check_versions(sdk, rep):
     def plist_string(rel, key):
         r = re.search(r"<key>%s</key>\s*<string>([^<]*)</string>" % key, read(rel))
         return r.group(1) if r else None
-    for name, get in (
+    checks = [
             ("SDKSettings.json Version", lambda: json.loads(read("SDKSettings.json"))["Version"]),
             ("SDKSettings.json CanonicalName",
-             lambda: json.loads(read("SDKSettings.json"))["CanonicalName"].replace("macosx", "", 1)),
+             lambda: json.loads(read("SDKSettings.json"))["CanonicalName"].replace(PLATFORM, "", 1)),
             ("SDKSettings.plist Version", lambda: plist_string("SDKSettings.plist", "Version")),
             ("SystemVersion.plist ProductVersion",
              lambda: plist_string("System/Library/CoreServices/SystemVersion.plist", "ProductVersion")),
-            ("OpenSDK.json macos.version", lambda: json.loads(read("OpenSDK.json"))["macos"]["version"])):
+    ]
+    if PLATFORM == "macosx":
+        # (the SDKs of the other platforms name the macOS release of the sources there)
+        checks.append(("OpenSDK.json macos.version", lambda: json.loads(read("OpenSDK.json"))["macos"]["version"]))
+    for name, get in checks:
         try:
             found[name] = get()
         except (OSError, ValueError, KeyError, TypeError) as e:
             rep.error("version of the SDK: %s: %s" % (name, e))
     for name, v in found.items():
         if v != want:
-            rep.error("the directory is MacOSX%s.sdk, but %s is %s" % (want, name, v))
+            rep.error("the directory is %s%s.sdk, but %s is %s" % (name_of, want, name, v))
 
 
 # object in usr/lib, the first deployment target that does NOT need it: the rule of the driver of Clang
@@ -87,9 +104,12 @@ def check_versions(sdk, rep):
 # crt1.10.6.o below 10.8, dylib1.o below 10.5, dylib1.10.5.o and bundle1.o below 10.6, gcrt1.o (-pg) below 10.9
 STARTUP_OBJECTS = [("crt1.o", (10, 5)), ("dylib1.o", (10, 5)), ("crt1.10.5.o", (10, 6)), ("dylib1.10.5.o", (10, 6)),
                    ("bundle1.o", (10, 6)), ("crt1.10.6.o", (10, 8)), ("gcrt1.o", (10, 9))]
-# releases whose Csu has no source of an object (Csu-88; docs/SOURCES.md)
+# releases whose Csu has no build rule for an object (the Makefile of Csu-88; crt.c still describes gcrt1.o)
 NOT_IN_CSU = {"10.15": ("gcrt1.o",)}
 CPUS = {7: "i386", 0x01000007: "x86_64"}
+# (xnu osfmk/mach/machine.h: CPU_TYPE_ARM and CPU_SUBTYPE_ARM_V6, V7, V7S, V7K)
+CPU_ARM = 12
+ARM_SUBTYPES = {6: "armv6", 9: "armv7", 11: "armv7s", 12: "armv7k"}
 MH_OBJECT = 1
 
 
@@ -103,7 +123,7 @@ def thin_object(data, off, size):
         hdr = 32
     else:
         return None, "no Mach-O header"
-    cpu, _, ftype, ncmds, cmdsize = struct.unpack("<IIIII", data[off + 4:off + 24])
+    cpu, sub, ftype, ncmds, cmdsize = struct.unpack("<IIIII", data[off + 4:off + 24])
     if ftype != MH_OBJECT:
         return None, "not a relocatable object (file type %d)" % ftype
     if ncmds == 0 or cmdsize == 0 or hdr + cmdsize >= size:
@@ -116,13 +136,16 @@ def thin_object(data, off, size):
         struct.unpack("<II", data[off + hdr + 32:off + hdr + 40])
     if fo + fs > size:
         return None, "the segment lies beyond the end of the file"
+    if cpu == CPU_ARM and sub in ARM_SUBTYPES:
+        return ARM_SUBTYPES[sub], None
     if cpu not in CPUS:
         return None, "unknown cpu type %#x" % cpu
     return CPUS[cpu], None
 
 
 def object_archs(path):
-    """(sorted architectures, None) of a valid Mach-O object or fat file of i386 / x86_64, or (None, the reason)"""
+    """(sorted architectures, None) of a valid Mach-O object or fat file of i386, x86_64 or 32-bit ARM,
+    or (None, the reason)"""
     with open(path, "rb") as f:
         data = f.read()
     if data[:4] == b"\xca\xfe\xba\xbe":
@@ -131,11 +154,11 @@ def object_archs(path):
             return None, "bad fat header"
         archs = []
         for i in range(n):
-            cpu, _, off, size, _ = struct.unpack(">IIIII", data[8 + 20 * i:28 + 20 * i])
+            cpu, sub, off, size, _ = struct.unpack(">IIIII", data[8 + 20 * i:28 + 20 * i])
             arch, why = thin_object(data, off, size)
             if why:
                 return None, "slice %d: %s" % (i, why)
-            if arch != CPUS.get(cpu):
+            if arch != (ARM_SUBTYPES.get(sub) if cpu == CPU_ARM else CPUS.get(cpu)):
                 return None, "slice %d: the fat header says another architecture" % i
             archs.append(arch)
         return sorted(archs), None
@@ -181,11 +204,45 @@ def check_startup_objects(sdk, rep):
                       % ((name,) + low))
 
 
+def check_ios_startup_object(sdk, rep):
+    """An iPhoneOS SDK for a lowest target below iOS 6 has crt1.3.1.o of Csu for its 32-bit architectures"""
+    try:
+        with open(os.path.join(sdk, "SDKSettings.json")) as f:
+            t = json.load(f)["SupportedTargets"]["iphoneos"]
+        low = int(t["MinimumDeploymentTarget"].split(".")[0])
+        archs = sorted(a for a in t["Archs"] if a in ("armv6", "armv7", "armv7s"))
+    except (OSError, ValueError, KeyError) as e:
+        rep.error("startup objects: %s" % e)
+        return
+    if low >= 6 or not archs:
+        return
+    rep.info("startup objects: crt1.3.1.o")
+    p = os.path.join(sdk, "usr", "lib", "crt1.3.1.o")
+    if not os.path.isfile(p):
+        rep.error("missing startup object usr/lib/crt1.3.1.o")
+        return
+    have, why = object_archs(p)
+    if why:
+        rep.error("usr/lib/crt1.3.1.o is no valid Mach-O object: %s" % why)
+    elif have != archs:
+        rep.error("usr/lib/crt1.3.1.o has the architectures %s, not %s" % (have, archs))
+    lic = os.path.join(sdk, "usr", "share", "licenses", "open-sdk", "Csu")
+    if not os.path.isdir(lic) or not os.listdir(lic):
+        rep.error("no license of Csu (usr/share/licenses/open-sdk/Csu is missing or empty)")
+
+
 def check_files(sdk, rep, core):
+    cxx = ("usr/include/c++/v1/vector", "usr/lib/libc++.1.tbd")
+    if os.path.basename(os.path.realpath(sdk)) == "iPhoneOS4.2.sdk":
+        cxx = ("usr/include/c++/4.2.1/vector", "usr/lib/libstdc++.6.0.9.tbd")
+        for rel in ("usr/include/c++/v1", "usr/include/cxxabi.h", "usr/include/__cxxabi_config.h", "usr/lib/libc++.1.tbd",
+                    "usr/lib/libc++.tbd", "usr/lib/libc++abi.tbd"):
+            if os.path.lexists(os.path.join(sdk, rel)):
+                rep.error("iOS 4.2 had no libc++: " + rel)
     for rel in ("OpenSDK.json", "SDKSettings.json", "SDKSettings.plist", "README.LICENSE.txt",
                 "System/Library/CoreServices/SystemVersion.plist", "usr/include/stdio.h", "usr/include/mach/mach.h",
-                "usr/include/TargetConditionals.h", "usr/include/c++/v1/vector", "usr/lib/libSystem.B.tbd",
-                "usr/lib/libc++.1.tbd", "usr/lib/libresolv.9.tbd", "usr/share/licenses/open-sdk/LICENSES.md",
+                "usr/include/TargetConditionals.h", "usr/lib/libSystem.B.tbd",
+                *cxx, "usr/lib/libresolv.9.tbd", "usr/share/licenses/open-sdk/LICENSES.md",
                 "usr/share/licenses/open-sdk/own-files-0BSD/LICENSE.txt"):
         if not os.path.isfile(os.path.join(sdk, rel)):
             rep.error("missing file " + rel)
@@ -214,8 +271,8 @@ def check_files(sdk, rep, core):
         if "DefaultDeploymentTarget" in s and s["DefaultDeploymentTarget"] != s.get("Version"):
             rep.error("SDKSettings.json: DefaultDeploymentTarget is %s, not the Version %s"
                       % (s["DefaultDeploymentTarget"], s.get("Version")))
-        if "MinimumDeploymentTarget" not in s.get("SupportedTargets", {}).get("macosx", {}):
-            rep.error("SDKSettings.json: no MinimumDeploymentTarget for macosx")
+        if "MinimumDeploymentTarget" not in s.get("SupportedTargets", {}).get(PLATFORM, {}):
+            rep.error("SDKSettings.json: no MinimumDeploymentTarget for " + PLATFORM)
     except (OSError, ValueError) as e:
         rep.error("SDKSettings.json: %s" % e)
     # the commit of the generator: the same value in the three files
@@ -235,7 +292,14 @@ def check_files(sdk, rep, core):
     except (OSError, ValueError, KeyError) as e:
         rep.error("generator commit: %s" % e)
     check_versions(sdk, rep)
-    check_startup_objects(sdk, rep)
+    if PLATFORM == "macosx":
+        check_startup_objects(sdk, rep)
+    else:
+        if PLATFORM == "iphoneos":
+            check_ios_startup_object(sdk, rep)
+        for rel in ("usr/lib/libobjc.A.tbd", "usr/lib/libobjc.tbd"):
+            if not os.path.exists(os.path.join(sdk, rel)):
+                rep.error("missing file " + rel)
     real = os.path.realpath(sdk)
     n = 0
     for d, dirs, files in os.walk(sdk):
@@ -293,7 +357,7 @@ def check_tbd(sdk, rep):
                 continue
             if not (VERSION.match(c.group(1)) and VERSION.match(k.group(1))):
                 rep.error("%s: bad version %s %s" % (rel, c.group(1), k.group(1)))
-            if any(a + "-macos" not in t for a in ARCHS):
+            if any("%s-%s" % (a, PLATFORMS[PLATFORM][1]) not in t for a in ARCHS):
                 rep.error(rel + ": architectures")
             if not m.group(1).startswith("/"):
                 rep.error(rel + ": install name is not absolute")
@@ -366,6 +430,13 @@ def update_allow(shared_file, rel_file, shared, new):
             f.write(h + "\n")
 
 
+def triple(arch, version):
+    """the clang target of ARCH and VERSION for the platform of the SDK"""
+    os_name = PLATFORMS[PLATFORM][1]
+    name, _, env = os_name.partition("-")
+    return "%s-apple-%s%s%s" % (arch, "macosx" if name == "macos" else name, version, env and "-" + env)
+
+
 def run_headers(sdk, clang, gcc, jobs, rep, update):
     hs = headers(sdk)
     sdkv = SCAN_TARGET
@@ -382,7 +453,7 @@ def run_headers(sdk, clang, gcc, jobs, rep, update):
     for h in hs:
         for arch in ARCHS:
             for lang, std in (("c", "-std=gnu11"), ("c++", "-std=gnu++17")):
-                work.append((h, lang, arch, [clang, "-target", "%s-apple-macosx%s" % (arch, sdkv), "-isysroot", sdk, std,
+                work.append((h, lang, arch, [clang, "-target", triple(arch, sdkv), "-isysroot", sdk, std,
                                              "-Wno-everything"]))
         if gcc:
             for lang, std in (("c", "-std=gnu11"), ("c++", "-std=gnu++17")):
@@ -394,6 +465,8 @@ def run_headers(sdk, clang, gcc, jobs, rep, update):
     failed = sorted(fails)
     shared = read_allow(ALLOW)
     rel_file = ALLOW_RELEASE % RELEASE
+    if PLATFORM != "macosx":
+        rel_file = ALLOW_RELEASE % "embedded"
     allow = shared | read_allow(rel_file)
     if update:
         update_allow(ALLOW, rel_file, shared, [h for h in failed if h not in allow])
@@ -411,16 +484,21 @@ RELEASE = ""
 
 
 def set_release(sdk):
-    """ARCHS, SCAN_TARGET and RELEASE from SDKSettings.json of the SDK"""
-    global ARCHS, SCAN_TARGET, RELEASE
+    """PLATFORM, ARCHS, SCAN_TARGET and RELEASE from SDKSettings.json of the SDK"""
+    global PLATFORM, ARCHS, SCAN_TARGET, RELEASE
     with open(os.path.join(sdk, "SDKSettings.json")) as f:
         d = json.load(f)
     RELEASE = d["Version"]
     # (the architectures that Clang knows as targets; x86_64h and arm64e are variants)
-    ARCHS = [a for a in d["SupportedTargets"]["macosx"]["Archs"] if a in ("i386", "x86_64", "arm64")]
+    PLATFORM = next((p for p in d["SupportedTargets"] if p in PLATFORMS), "macosx")
+    ARCHS = d["SupportedTargets"][PLATFORM]["Archs"]
     sys.path.insert(0, os.path.join(ROOT, "helpers"))
-    from clang_scan import scan_target
-    SCAN_TARGET = scan_target(RELEASE)
+    import clang_scan
+    if PLATFORM == "macosx":
+        ARCHS = [a for a in ARCHS if a in ("i386", "x86_64", "arm64")]
+    else:
+        clang_scan.configure(PLATFORMS[PLATFORM][1])
+    SCAN_TARGET = clang_scan.scan_target(RELEASE)
 
 
 def main(argv):

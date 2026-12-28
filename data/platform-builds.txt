@@ -1,0 +1,16 @@
+# ProductBuildVersion of SystemVersion.plist for the platforms other than macOS: the public build of the release.
+# (data/releases.txt has those of macOS.)  The simulators have no line: no source here names a build for them.
+#
+# <platform> <release> <build>
+#
+# 26.5: Apple's release pages of 2026-05-11, https://developer.apple.com/news/releases/release-20260511<letter>/
+# (iOS a, tvOS d, visionOS e, watchOS f): "iOS 26.5 (23F77)"
+iphoneos   26.5  23F77
+appletvos  26.5  23L471
+watchos    26.5  23T570
+xros       26.5  23O471
+# 26.0: AppleDB, https://github.com/littlebyteorg/appledb at 5b106bfccb62, osFiles/<OS>/23x - 26.x/<build>.json
+iphoneos   26.0  23A341
+appletvos  26.0  23J353
+watchos    26.0  23R352
+xros       26.0  23M336

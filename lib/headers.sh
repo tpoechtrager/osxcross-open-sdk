@@ -17,14 +17,14 @@ copy_headers() {
 step_headers() {
   local a h
   rm -rf "$STAGE"; mkdir -p "$STAGE_INC" "$STAGE_WORK"
-  stage_mark_set release "$SDK_VERSION"; stage_mark_set variant "$VARIANT"; stage_mark_set libcxx "$LIBCXX_VERSION"
+  stage_mark_set release "$SDK_VERSION"; stage_mark_set variant "$VARIANT"; stage_mark_set libcxx "$LIBCXX_VERSION"; stage_mark_set platform "$PLAT_ID"
   fix_shebangs
 
   log "Headers"
   echo "Installed into usr/include from the projects:"
   echo "   xnu"
   # (its count of files is not shown: the last line has the total)
-  quiet python3 -I "$HELPERS/xnu_headers.py" "$SRC/xnu" "$STAGE/xnu" "$HOST/bin/unifdef" "$HOST/bin/decomment"
+  quiet python3 -I "$HELPERS/xnu_headers.py" "$SRC/xnu" --platform "$PLAT_XNU" "$STAGE/xnu" "$HOST/bin/unifdef" "$HOST/bin/decomment"
   copy_tree "$STAGE/xnu/usr/include" "$STAGE_INC"
   rm -f "$STAGE_INC/pthread/bsdthread_private.h" "$STAGE_INC/pthread/priority_private.h" \
         "$STAGE_INC/pthread/workqueue_syscalls.h" "$STAGE_INC/security/mac.h"
@@ -51,7 +51,7 @@ step_headers() {
   mkdir -p "$STAGE/libsyscall/obj" "$STAGE/libsyscall/products"
   run_logged "$STAGE/libsyscall/mig.log" aenv SRCROOT="$SRC/xnu/libsyscall" OBJROOT="$STAGE/libsyscall/obj" \
     BUILT_PRODUCTS_DIR="$STAGE/libsyscall/products" DSTROOT="$STAGE/libsyscall/dst" DERIVED_SOURCES_DIR="$STAGE/libsyscall/derived" \
-    ARCHS="$TBD_ARCHS" PLATFORM_NAME=macosx \
+    ARCHS="$TBD_ARCHS" PLATFORM_NAME="$PLAT_APPLE" \
     MIGCOM="$HOST/bin/migcom" bash -e "$SRC/xnu/libsyscall/xcodescripts/mach_install_mig.sh"
   # (xnu before macOS 10.10 installs into DSTROOT/usr/include, later ones into BUILT_PRODUCTS_DIR/mig_hdr/include)
   if [ -d "$STAGE/libsyscall/products/mig_hdr/include" ]; then
@@ -62,8 +62,8 @@ step_headers() {
 
   echo "   Libc"
   mkdir -p "$STAGE/libc/derived"
-  run_logged "$STAGE/libc/headers.log" aenv SRCROOT="$SRC/Libc" DSTROOT="$STAGE/libc" SDK_INSTALL_HEADERS_ROOT= PLATFORM_NAME=macosx \
-    VARIANT_PLATFORM_NAME=macosx ARCHS="$TBD_ARCHS" DERIVED_FILES_DIR="$STAGE/libc/derived" \
+  run_logged "$STAGE/libc/headers.log" aenv SRCROOT="$SRC/Libc" DSTROOT="$STAGE/libc" SDK_INSTALL_HEADERS_ROOT= PLATFORM_NAME="$PLAT_APPLE" \
+    VARIANT_PLATFORM_NAME="$PLAT_APPLE" ARCHS="$TBD_ARCHS" DERIVED_FILES_DIR="$STAGE/libc/derived" \
     DEPLOYMENT_LOCATION=YES PUBLIC_HEADERS_FOLDER_PATH=/usr/include PRIVATE_HEADERS_FOLDER_PATH=/usr/local/include bash -e "$SRC/Libc/xcodescripts/headers.sh"
   copy_tree "$STAGE/libc/usr/include" "$STAGE_INC"
 
@@ -175,6 +175,7 @@ step_headers() {
     die "architecture/arm/math.h: the change of fpclassify did not apply"
   fi
   add_notice "$STAGE_INC/architecture/arm/math.h" "fpclassify uses the builtin of the compiler; the declarations of __fpclassify, __fpclassifyf and __fpclassifyl are removed"
+  case $PLATFORM in *simulator) headers_math_simulator;; esac
   headers_objc
   # (architecture/arm and architecture/i386 have Libm's math.h and fenv.h from
   # above; the headers of the project architecture are added to them)
@@ -184,12 +185,20 @@ step_headers() {
   cp "$SRC"/xnu/libsyscall/wrappers/spawn/spawn.h "$SRC"/xnu/libsyscall/wrappers/gethostuuid.h \
      "$SRC"/xnu/libsyscall/wrappers/libproc/libproc.h "$STAGE_INC/"
   cp "$SRC"/syslog/libsystem_asl.tproj/include/asl.h "$STAGE_INC/"
+  # libproc.h includes sys/proc_info.h, which xnu's Makefiles do not install for the iOS platforms: left out there
+  # (a choice; the proc_* functions stay in the symbols of libSystem only if another header declares them)
+  [ "$PLATFORM" = macosx ] || rm -f "$STAGE_INC/libproc.h"
 
   # the headers written for the SDK (data/own-files.txt): TargetConditionals.h,
   # architecture/arm64/fenv.h, os/log.h (see docs/SOURCES.md; xnu installs its
   # own only into Kernel.framework), os/signpost.h, os/activity.h, os/trace.h
   # (stand-ins that trace nothing), sysdir.h; after the projects, whose files they replace
   install_own_files all
+  # the SDKs of the embedded platforms have their own TargetConditionals.h, so
+  # that the one of the macOS SDKs does not change
+  if [ "$PLATFORM" != macosx ]; then
+    cp "$DATA/headers-embedded/usr/include/TargetConditionals.h" "$STAGE_INC/"
+  fi
   # before macOS 11 each stand-in of the os headers is there from the release that has the API (docs/SOURCES.md, os/log.h):
   # os/log.h: macOS 10.14 and later: its macros call _os_log_impl and os_log_type_enabled, which the sources of
   # macOS 10.14 name (Security, configd; docs/SOURCES.md, os/log.h); the stub of macOS 10.12 and 10.13 has no
@@ -210,6 +219,8 @@ step_headers() {
   # (libdispatch of macOS 10.12 and later, os/log.h ...)
   headers_need_os_availability || rm -f "$STAGE_INC/os/availability.h"
   headers_fixups
+  # xrOS: Clang reads the version map of SDKSettings.json for every compilation against the stage (meta_ios_settings)
+  case $PLATFORM in appletv*|watch*|xr*) meta_ios_settings;; esac
   headers_check
   # the headers of this step: libsystem_syms.py takes the symbols of libSystem from them
   (cd "$STAGE_INC" && find . ! -type d -name '*.h' | sed 's#^\./##' | sort) > "$STAGE_WORK/headers.list"
@@ -218,7 +229,7 @@ step_headers() {
 # headers_libinfo_install: the part of Libinfo's install script before the man
 # pages, which installs the headers into $STAGE/libinfo
 headers_libinfo_install() {
-  (cd "$SRC/Libinfo" && aenv PLATFORM_NAME=macosx DSTROOT="$STAGE/libinfo" INSTALL_OWNER="$(id -un)" \
+  (cd "$SRC/Libinfo" && aenv PLATFORM_NAME="$PLAT_APPLE" DSTROOT="$STAGE/libinfo" INSTALL_OWNER="$(id -un)" \
      INSTALL_GROUP="$(id -gn)" ACTION=installhdrs SRCROOT="$SRC/Libinfo" \
      LIBINFO_SCRIPT="$STAGE/libinfo.sh" \
      bash -c 'sed -n "1,/^# Don.t install man pages/p" xcodescripts/install_files.sh | sed '"'"'$d'"'"' > "$LIBINFO_SCRIPT"; bash -e "$LIBINFO_SCRIPT"; rm -f "$LIBINFO_SCRIPT"')
@@ -410,4 +421,19 @@ fix_shebangs() {
     done
   done
   return 0
+}
+
+# headers_math_simulator: the Intel math.h for the simulators.  It calls functions that only the export list of Libm for
+# macOS has: __fpclassify*, and with -ffast-math __isnan*, __isfinite* and others.  Use the builtin of the compiler and
+# the inline functions, as the ARM math.h does, and remove the declarations of __inf*, which it does not have either.
+headers_math_simulator() {
+  local h=$STAGE_INC/architecture/i386/math.h
+  sed_inplace "$h" 's/__fpclassify[fd]\{0,1\} *((\([a-z ]*\))(x))/__builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, (\1)(x))/'
+  sed_inplace "$h" '/^extern int __fpclassify[fd]\{0,1\} *(/d'
+  sed_inplace "$h" 's/^#if defined( __GNUC__ ) && 0 == __FINITE_MATH_ONLY__ *$/#if defined( __GNUC__ )/'
+  sed_inplace "$h" -e '/^extern .*__inf[fl]\{0,1\}( void );/d' -e '/^extern .*__nan( void );/d'
+  if [ "$(grep -c '__builtin_fpclassify' "$h")" -ne 3 ] || grep -q -E '__fpclassify|FINITE_MATH_ONLY|^extern.*__(inf|nan)' "$h"; then
+    die "architecture/i386/math.h: the changes for the simulators did not apply"
+  fi
+  add_notice "$h" "fpclassify uses the builtin of the compiler, isnan and the like are inline with -ffast-math too; the declarations of __fpclassify*, __inf* and __nan are removed"
 }

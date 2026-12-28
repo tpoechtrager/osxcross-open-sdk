@@ -1,0 +1,13 @@
+# Symbols of the other lists that only libSystem of macOS gets, not those of iOS, tvOS, watchOS and visionOS.
+#
+# <symbol>  # source
+#
+# __cxa_thread_atexit is defined under "#if TARGET_OS_OSX" there:
+___cxa_thread_atexit       # Libc/stdlib/FreeBSD/atexit.c
+# pthread_spis.h of libpthread declares it unavailable on iOS, tvOS, watchOS and bridgeOS
+__pthread_mutex_enable_legacy_mode  # libpthread/include/pthread/pthread_spis.h
+# apple_versioning.c of LLVM names the next two for releases of macOS only.  Darwin-excludes/ios7-arm64.txt, the
+# builtins that compiler-rt leaves out for arm64 (iOS 7), does not have __clear_cache.  Checked on macOS 27.3: the
+# simulators of iOS, tvOS and watchOS 26.5 have no __clear_cache (arm64 and x86_64) and no __enable_execute_stack (x86_64).
+___clear_cache             # llvm-project/compiler-rt/lib/builtins/apple_versioning.c
+___enable_execute_stack    # llvm-project/compiler-rt/lib/builtins/apple_versioning.c

@@ -18,9 +18,80 @@ meta_version_map() {
   printf '  "VersionMap": {\n    "macOS_iOSMac": {%s},\n    "iOSMac_macOS": {%s}\n  },' "$a" "$b"
 }
 
+# meta_json_list ARCH...: the architectures as the inside of a JSON list ("arm64", "x86_64")
+meta_json_list() {
+  local a out="" sep=""
+  for a in "$@"; do out="$out$sep\"$a\""; sep=", "; done
+  echo "$out"
+}
+
+# meta_ios_settings (also watchOS and xrOS): SDKSettings.json of an iOS SDK (experimental).  The keys are those that clang's
+# DarwinSDKInfo.cpp and OSXCross read (see step_meta): CanonicalName, DisplayName, Version, MaximumDeploymentTarget
+# and SupportedTargets.<platform>.Archs, .LLVMTargetTripleSys, .LLVMTargetTripleVendor, .MinimumDeploymentTarget.
+# The platform name (iphoneos, iphonesimulator) and the environment "simulator" are those of the clang triples
+# (arm64-apple-ios13.0-simulator); the VersionMap of Mac Catalyst is left out.  Chosen: the architectures.
+meta_ios_settings() {
+  local V=${PLAT_VERSION:-$SDK_VERSION} name archs env="" sys=ios vmap="" note=""
+  case $PLATFORM in
+    iphoneos) name="iPhoneOS"; archs='"arm64", "arm64e"'
+      if [ -n "${IOS_VERSION:-}" ]; then archs=$(meta_json_list $TBD_ARCHS); note=", headers of iOS $SDK_VERSION"; case $IOS_VERSION in 4.*) note="$note, for compiler tests";; esac; fi;;
+    iphonesimulator) name="iPhoneSimulator"; archs='"x86_64", "arm64"'; env=$',\n      "LLVMTargetTripleEnvironment": "simulator"';;
+    # tvOS, watchOS, xrOS (the OS of the clang triple: tvos, watchos, xros); the architectures are chosen
+    appletvos) name="AppleTVOS"; sys=tvos; archs=$(meta_json_list $TBD_ARCHS);;
+    appletvsimulator) name="AppleTVSimulator"; sys=tvos; archs=$(meta_json_list $TBD_ARCHS)
+      env=$',\n      "LLVMTargetTripleEnvironment": "simulator"';;
+    watchos) name="WatchOS"; sys=watchos; archs=$(meta_json_list $TBD_ARCHS);;
+    watchsimulator) name="WatchSimulator"; sys=watchos; archs=$(meta_json_list $TBD_ARCHS)
+      env=$',\n      "LLVMTargetTripleEnvironment": "simulator"';;
+    xros) name="XROS"; sys=xros; archs=$(meta_json_list $TBD_ARCHS);;
+    xrsimulator) name="XRSimulator"; sys=xros; archs=$(meta_json_list $TBD_ARCHS)
+      env=$',\n      "LLVMTargetTripleEnvironment": "simulator"';;
+  esac
+  # tvOS, watchOS, xrOS: Clang (SemaDeclAttr.cpp; for xrOS in 23.1.6, not yet in 21.1.8) takes the availability of a declaration that names iOS but not
+  # this platform from that of iOS, with the versions of VersionMap.iOS_<platform> (DarwinSDKInfo.cpp reads every
+  # iOS_<os> key).  Without the map, visionOS is unavailable for it (xnu's <sys/_types/_fd_def.h> would not compile),
+  # and Clang computes a watchOS version from the iOS version by a rule that does not fit watchOS 26.  The pairs are
+  # those of the groups of the DSL of AvailabilityVersions.
+  local mapkey="" mapdsl=""
+  case $PLATFORM in
+    appletv*) mapkey=iOS_tvOS mapdsl=tvos;;
+    watch*) mapkey=iOS_watchOS mapdsl=watchos;;
+    xr*) mapkey=iOS_xrOS mapdsl=visionos;;
+  esac
+  if [ -n "$mapkey" ]; then
+    printf -v vmap '  "VersionMap": {\n    "%s": {%s}\n  },\n' "$mapkey" \
+      "$(python3 -I "$HELPERS/avail_dsl.py" --platform-map "$STAGE/avail-src/availability.dsl" "$mapdsl")"
+  fi
+  # armv6: Clang (Darwin.cpp) compiles for armv6k (its default CPU mpcore) and Clang 23 warns when no entry of
+  # SupportedTargets has the arch of the triple (DarwinSDKInfo.cpp reads the Archs of every entry).  An entry of its
+  # own keeps the Archs of iphoneos those of the libraries.
+  local variant=""
+  case " $TBD_ARCHS " in *" armv6 "*)
+    printf -v variant ',\n    "%s-armv6k": {\n      "Archs": ["armv6k"],\n      "LLVMTargetTripleSys": "%s",\n      "LLVMTargetTripleVendor": "apple"\n    }' "$PLATFORM" "$sys";;
+  esac
+  cat > "$STAGE/SDKSettings.json" <<EOF
+{
+  "CanonicalName": "$PLATFORM$V",
+  "DisplayName": "$name $V (open source SDK$note)",
+  "Version": "$V",
+  "OpenSDKGeneratorCommit": "$GENERATOR_COMMIT",
+  "DefaultDeploymentTarget": "$V",
+  "MaximumDeploymentTarget": "$V.99",
+$vmap  "SupportedTargets": {
+    "$PLATFORM": {
+      "Archs": [$archs],
+      "LLVMTargetTripleSys": "$sys",
+      "LLVMTargetTripleVendor": "apple"$env,
+      "MinimumDeploymentTarget": "$MIN_DEPLOYMENT_TARGET"
+    }$variant
+  }
+}
+EOF
+}
+
 step_meta() {
   log "Meta"
-  local V=$SDK_VERSION M=$STAGE
+  local V=${PLAT_VERSION:-$SDK_VERSION} M=$STAGE
   mkdir -p "$M/System/Library/CoreServices" "$M/usr/share/licenses/open-sdk"
   # GCC does not know the platform bridgeos in availability attributes; the
   # public headers of an SDK do not name it either (usr/include and the headers
@@ -31,6 +102,15 @@ step_meta() {
     [ -d "$fw" ] && scrub_dirs+=("$fw")   # (the pattern stays as it is if there are no frameworks: core)
   done
   quiet python3 -I "$HELPERS/scrub_platforms.py" "$NOTICE_DATE" "${scrub_dirs[@]}"   # (it prints a count)
+  # ProductName: "macOS"; "iOS" for an iOS SDK (a choice: no public source names the value of Apple's SDK, and the
+  # name is not read by clang or by OSXCross)
+  local PRODUCT_NAME=macOS
+  case $PLATFORM in
+    iphone*) PRODUCT_NAME=iOS;;
+    appletv*) PRODUCT_NAME=tvOS;;
+    watch*) PRODUCT_NAME=watchOS;;
+    xr*) PRODUCT_NAME=visionOS;;
+  esac
   echo "SystemVersion.plist"
   cat > "$M/System/Library/CoreServices/SystemVersion.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -40,7 +120,7 @@ step_meta() {
 	<key>ProductBuildVersion</key>
 	<string>${BUILD_VERSION:-}</string>
 	<key>ProductName</key>
-	<string>macOS</string>
+	<string>$PRODUCT_NAME</string>
 	<key>ProductVersion</key>
 	<string>$V</string>
 </dict>
@@ -86,6 +166,9 @@ EOF
     *) ARCHS_JSON='"x86_64", "x86_64h"';;
   esac
   echo "SDKSettings.json"
+  if [ "$PLATFORM" != macosx ]; then
+    meta_ios_settings
+  else
   cat > "$M/SDKSettings.json" <<EOF
 {
   "CanonicalName": "macosx$V",
@@ -104,6 +187,7 @@ $VERSION_MAP  "SupportedTargets": {
   }
 }
 EOF
+  fi
   # full license texts of every project that contributes to the SDK
   rm -rf "$M/usr/share/licenses/open-sdk"; mkdir -p "$M/usr/share/licenses/open-sdk"
   local lic_variant=$VARIANT swl=
@@ -116,14 +200,15 @@ EOF
     --own-files "$DATA/own-files.txt" --own-headers "$DATA/headers" --sdk "$M" \
     --manifest-projects "$(echo "$PROJECTS" | awk '{ print $1 }' | tr '\n' ' ')" \
     ${swl:+--swift-license "$swl"} --projects-out "$STAGE_WORK/projects.tsv"   # (it prints a count)
-  local sq=
+  local sq='' cxx=$LIBCXX_VERSION
+  has_libcxx || cxx=
   [ "$VARIANT" = core ] || sq="sqlite_url=$SQLITE_URL sqlite_sha256=$SQLITE_SHA256"
   echo "OpenSDK.json"
   # shellcheck disable=SC2086
   python3 -I "$HELPERS/write_open_sdk_json.py" "$M/OpenSDK.json" "$STAGE_WORK/projects.tsv" \
     --own-files "$DATA/own-files.txt" --own-headers "$DATA/headers" \
     generator_commit="$GENERATOR_COMMIT" \
-    macos_version="$V" macos_release="$MACOS_REL" variant="$VARIANT" libcxx="$LIBCXX_VERSION" $sq
+    macos_version="$SDK_VERSION" macos_release="$MACOS_REL" variant="$VARIANT" libcxx="$cxx" $sq
   echo "README.LICENSE.txt"
   cat > "$M/README.LICENSE.txt" <<'EOF'
 This SDK was built by osxcross-open-sdk (make-open-sdk.sh) from open source

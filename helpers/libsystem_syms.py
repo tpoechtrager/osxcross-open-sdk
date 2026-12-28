@@ -22,7 +22,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
-from clang_scan import exported_name, release_key, target_args  # noqa: E402
+import clang_scan  # noqa: E402
+from clang_scan import exported_name, target_args  # noqa: E402
 from data_files import lines, read_symbols  # noqa: E402
 
 SKIP_DIRS = {"c++", "kern", "vfs", "miscfs", "nfs", "pexpert", "default_pager", "device", "corpses",
@@ -109,20 +110,24 @@ def header_list(sdk):
     return hdrs
 
 
-def symbols(sdk, clang, hdrs, arch, release, errfile):
-    """(exported names, names of static or inline functions) of all modes"""
+def symbols(sdk, clang, hdrs, arch, release, errfile, newer=None):
+    """(exported names, names of static or inline functions) of all modes, without the names that a header makes
+    unavailable on the platform"""
     syms = set()
     inl = set()
+    absent = set()
     for mode in MODES + ([LEGACY_MODE] if arch in ("x86_64", "i386") else []) + ([I386_MODE] if arch == "i386" else []):
-        a, b = symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile)
+        a, b, c = symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile, None if mode else newer)
         syms |= a
         inl |= b
-    return syms, inl
+        absent |= c
+    return syms - absent, inl
 
 
-def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile):
+def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile, newer=None):
     syms = set()
     inl = set()
+    absent = set()
     with tempfile.TemporaryDirectory() as td:
         src = os.path.join(td, "all.c")
         with open(src, "w") as f:
@@ -131,9 +136,9 @@ def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile):
                     "#include <mach/mach.h>\n#include <unistd.h>\n#include <dispatch/dispatch.h>\n")
             for h in hdrs:
                 f.write('#if __has_include(<%s>)\n#include <%s>\n#endif\n' % (h, h))
-        r = subprocess.run([clang] + target_args(clang, arch, release) + ["-isysroot", sdk, "-fsyntax-only"] + mode + [
-                            "-fno-color-diagnostics", "-ferror-limit=0", "-Xclang", "-ast-dump=json", src],
-                           capture_output=True, text=True)
+        cmd = [clang] + target_args(clang, arch, release) + ["-isysroot", sdk, "-fsyntax-only"] + mode + [
+            "-fno-color-diagnostics", "-ferror-limit=0"]
+        r = subprocess.run(cmd + ["-Xclang", "-ast-dump=json", src], capture_output=True, text=True)
         for l in r.stderr.splitlines():
             if "error:" in l:
                 errfile.write(l[:300] + "\n")
@@ -141,6 +146,17 @@ def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile):
             d = json.loads(r.stdout)
         except ValueError:
             sys.exit("libsystem_syms.py: clang gave no AST for %s" % arch)
+        if newer is not None or clang_scan.SCAN_OS != "macos":
+            t = subprocess.run(cmd + ["-Xclang", "-ast-dump", src], capture_output=True, text=True)
+            intro = clang_scan.macos_introduced(t.stdout)
+            if len(intro) != len(d["inner"]):
+                sys.exit("libsystem_syms.py: the text AST dump has %d top-level nodes, the JSON dump %d"
+                         % (len(intro), len(d["inner"])))
+            absent.update(exported_name(n) for n, u in zip(d["inner"], clang_scan.unavailable(t.stdout)) if u and exported_name(n))
+        if newer is not None:
+            # the names that an availability attribute introduces after the release (cut_syms.py takes them out)
+            rel = clang_scan.release_key(release)
+            newer.update(exported_name(n) for n, v in zip(d["inner"], intro) if v is not None and v > rel and exported_name(n))
     for n in d["inner"]:
         m = exported_name(n)
         if m:
@@ -148,7 +164,7 @@ def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile):
         elif n.get("kind") == "FunctionDecl" and not n.get("isImplicit") and n.get("name") \
                 and (n.get("storageClass") == "static" or n.get("inline")):
             inl.add(n["name"])
-    return syms, inl
+    return syms, inl, absent
 
 
 def is_public_header(path, public):
@@ -239,7 +255,8 @@ def never_exported(srcdir, arch="arm64", release=None):
     which unwind.h declares) that the SDK of ARCH and RELEASE does not get.  Despite the name of the macro, its
     $ld$hide symbols hide them only for the targets 10.4 to 10.6 (and it is empty for 32-bit ARM and arm64).  So
     the SDKs of macOS up to NEVER_HERE_UP_TO have them for i386 and x86_64; all others do not."""
-    if arch in ("i386", "x86_64") and release is not None and release_key(release) <= NEVER_HERE_UP_TO:
+    if clang_scan.SCAN_OS == "macos" and arch in ("i386", "x86_64") and release is not None \
+            and clang_scan.release_key(release) <= NEVER_HERE_UP_TO:
         return set()
     names = set()
     for root, _, files in os.walk(os.path.join(srcdir, "libunwind")):
@@ -249,6 +266,19 @@ def never_exported(srcdir, arch="arm64", release=None):
     return names
 
 
+def libm_of_macos_only(srcdir, sdk):
+    """The functions of Libm's Intel export list that the ARM math.h of the SDK does not declare (__fpclassifyd, __inf,
+    drem, gamma, ...).  The list is the one of macOS.  No source has the list of the simulators, so a simulator
+    gets the same math functions for x86_64 as for arm64 (a choice)."""
+    known = set()
+    for h in ("architecture/arm/math.h", "architecture/arm/fenv.h", "complex.h"):
+        path = os.path.join(sdk, "usr/include", h)
+        if os.path.exists(path):
+            with open(path, errors="replace") as f:
+                known.update("_" + n for n in TOKEN.findall(re.sub(r"/\*.*?\*/|^\s*#.*?$", "", f.read(), flags=re.S | re.M)))
+    return {s for s in libm_intel(srcdir) if s not in known}
+
+
 def libm_intel(srcdir):
     """Libm's own export list for Intel (libsystem_m)"""
     with open(os.path.join(srcdir, "Libm/Exports/libm_Intel.a.exp")) as f:
@@ -256,7 +286,7 @@ def libm_intel(srcdir):
     return {n for n in names if n and "*" not in n}
 
 
-def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded, release=None):
+def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded, map_platform="MacOSX", sdk="", release=None):
     kept = {s for s in syms if has_evidence(s, corpus) or HELPER.fullmatch(s[1:])}
     # functions that are inline in the headers but also have an out-of-line
     # definition in the libraries (ctype, htonl, ...)
@@ -265,7 +295,9 @@ def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded, rel
     for a, b in alias_pairs(srcdir):
         kept.add(b)
     sysmap = [os.path.join(srcdir, "xnu/libsyscall/Platforms/syscall.map")]
-    sysmap.append(os.path.join(srcdir, "xnu/libsyscall/Platforms/MacOSX/%s/syscall.map" % arch))
+    # (xnu's create-syscalls.pl reads the directory of "arm64" for arm64_32 and arm64e, "arm" for armv*)
+    machine = "arm64" if arch.startswith("arm64") else "arm" if arch.startswith("armv") else arch
+    sysmap.append(os.path.join(srcdir, "xnu/libsyscall/Platforms/%s/%s/syscall.map" % (map_platform, machine)))
     for m in sysmap:
         with open(m) as f:
             for l in f:
@@ -284,7 +316,12 @@ def kept_symbols(arch, syms, inl, corpus, defs0, srcdir, syscalls, excluded, rel
     if arch in ("i386", "x86_64"):
         kept |= i386_custom_globals(srcdir, arch)
     if arch in ("x86_64", "i386"):
-        kept |= libm_intel(srcdir)
+        if clang_scan.SCAN_OS == "macos":
+            kept |= libm_intel(srcdir)
+        else:
+            macos_only = libm_of_macos_only(srcdir, sdk)
+            kept |= libm_intel(srcdir) - macos_only
+            kept -= macos_only
     kept -= excluded | never_exported(srcdir, arch, release)
     return kept
 
@@ -296,11 +333,18 @@ def main(argv):
     p.add_argument("out")
     p.add_argument("srcdir")
     p.add_argument("--archs", required=True, help="the architectures (split at spaces)")
+    p.add_argument("--os", default="macos", choices=clang_scan.OS_CHOICES,
+                   help="the platform of the scan (the release is then the version of that platform)")
     p.add_argument("--macos", required=True, help="the macOS release of the SDK")
     p.add_argument("--exclude", required=True, help="data/symbols/libsystem-exclude.txt")
     p.add_argument("--errors", help="the file for the errors of clang")
     p.add_argument("--syscalls", help="the system call stubs (syscall_syms.py)")
+    p.add_argument("--map-platform", default="MacOSX", help="the directory of xnu's libsyscall/Platforms with the "
+                   "syscall.map files (syscall_syms.py --map-platform)")
+    p.add_argument("--newer-out", help="write the names that the headers introduce after --macos to this file "
+                   "(cut_syms.py takes them out of the lists)")
     a = p.parse_args(argv[1:])
+    clang_scan.configure(a.os)
     errfile = open(a.errors, "w") if a.errors else sys.stderr
     try:
         errfile.write("# The headers are read in several modes, strict POSIX and XOPEN among them, and clang\n"
@@ -312,11 +356,15 @@ def main(argv):
         for w in lines(a.syscalls) if a.syscalls else []:
             syscalls.setdefault(w[0], set()).add(w[1])
         excluded = set(read_symbols(a.exclude))
+        newer = set() if a.newer_out else None
         with open(a.out, "w") as f:
             for arch in a.archs.split():
-                syms, inl = symbols(a.sdk, a.clang, hdrs, arch, a.macos, errfile)
-                for s in sorted(kept_symbols(arch, syms, inl, corpus, defs0, a.srcdir, syscalls.get(arch, set()), excluded, a.macos)):
+                syms, inl = symbols(a.sdk, a.clang, hdrs, arch, a.macos, errfile, newer)
+                for s in sorted(kept_symbols(arch, syms, inl, corpus, defs0, a.srcdir, syscalls.get(arch, set()), excluded, a.map_platform, a.sdk, a.macos)):
                     f.write("%s %s\n" % (arch, s))
+        if newer is not None:
+            with open(a.newer_out, "w") as f:
+                f.write("".join(n + "\n" for n in sorted(newer)))
     finally:
         if a.errors:
             errfile.close()

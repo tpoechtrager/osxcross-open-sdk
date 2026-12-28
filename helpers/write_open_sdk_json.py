@@ -7,7 +7,8 @@ which generator made it, and the tag and commit of every project that went
 into it.  There is no date and no host information, so two builds of the same
 sources by the same generator give the same file.  Keys:
   generator_commit macos_version macos_release variant
-  libcxx sqlite_url sqlite_sha256 (the last two only if sqlite is in the SDK)
+  libcxx (empty: the SDK has no libc++)
+  sqlite_url sqlite_sha256 (only if sqlite is in the SDK)
 PROJECTS_FILE has lines "name<TAB>tag<TAB>commit" (write_licenses.py).
 --own-files is data/own-files.txt, the files that the generator wrote itself;
 a "fallback" entry is listed if the file of the SDK is the one of
@@ -52,11 +53,13 @@ def main(argv):
         "generator": {"commit": kv["generator_commit"]},
         "macos": {"version": kv["macos_version"], "release": kv["macos_release"]},
         "variant": kv["variant"],
-        "libcxx": kv["libcxx"],
+        "libcxx": kv.get("libcxx"),
         "projects": projects,
         "own_files": sorted(own),
         "licenses": "usr/share/licenses/open-sdk/LICENSES.md",
     }
+    if not kv.get("libcxx"):
+        del doc["libcxx"]
     with open(out, "w") as f:
         json.dump(doc, f, indent=2)
         f.write("\n")

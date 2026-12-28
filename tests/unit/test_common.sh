@@ -30,9 +30,54 @@ Security Security-58286.270.3.0.1 89ab"
   . "$ROOT/lib/headers.sh"
   . "$ROOT/lib/host.sh"
   . "$ROOT/lib/meta.sh"
+  . "$ROOT/lib/cxx.sh"
+  . "$ROOT/lib/stubs.sh"
   "$@"
 )
 
+check "product_build_version of macOS is that of data/releases.txt" "$(is "$(lib product_build_version macosx 26.5)" 25F71)"
+check "  of iOS and visionOS that of data/platform-builds.txt" "$(is "$(lib product_build_version iphoneos 26.5) $(lib product_build_version xros 26.0)" "23F77 23M336")"
+check "  and empty for iOS 4.2" "$(is "$(IOS_VERSION=4.2 lib product_build_version iphoneos 26.5)" "")"
+for p in iphonesimulator appletvsimulator watchsimulator xrsimulator; do
+  check "  and empty for $p" "$(is "$(lib product_build_version "$p" 26.5)" "")"
+done
+check "  BUILD_VERSION (OPEN_SDK_BUILD_VERSION) wins" "$(is "$(BUILD_VERSION=1A1 lib product_build_version iphoneos 26.5)" 1A1)"
+printf 'armv7 %s\n' ___cxa_throw __ZTIDu __ZTIPKDu __ZTIDh ___cxa_init_primary_exception ___cxa_call_terminate \
+  __ZnwmSt11align_val_t __ZTSSt12bad_any_cast > "$T/cut.syms"
+STAGE_WORK=$T IOS_VERSION=10.3 lib cxx_cut cut
+check "cxx_cut takes the names newer than iOS 10.3 out" "$(is "$(awk '{ printf "%s ", $2 }' "$T/cut.syms")" "___cxa_throw __ZTIDh ")"
+# (libgcc_s of iOS 4.2: the builtins and the SjLj unwinder of both architectures, without what came later)
+libgcc_s_of() {
+  : > "$T/newer.syms"; : > "$T/libsystem.syms"
+  ( export STAGE_WORK=$T IOS_VERSION=$1 TBD_ARCHS=$2; lib stubs_compiler_rt; lib stubs_cut "$T/libsystem.syms" ) > /dev/null
+}
+libgcc_s_of 4.2 "armv6 armv7"
+check "iOS 4.2: armv6 and armv7 have the same names in libgcc_s" "$([ "$(awk '$1 == "armv6" { print $2 }' "$T/libgcc_s.syms")" = "$(awk '$1 == "armv7" { print $2 }' "$T/libgcc_s.syms")" ] && echo ok || echo no)"
+check "  with the builtins and the unwinder" "$(is "$(grep -c -E ' (___divsi3|__Unwind_SjLj_Register)$' "$T/libgcc_s.syms")" 4)"
+check "  and the 132 names of reexports.exp of Apple's libgcc" "$(is "$(grep -c '^armv7 ' "$T/libgcc_s.syms")" 132)"
+check "  without __atomic_* (iOS 7.0)" "$(grep -q ' ___atomic_' "$T/libgcc_s.syms" && echo no || echo ok)"
+check "  and none of them in libSystem" "$([ -s "$T/libsystem.syms" ] && echo no || echo ok)"
+libgcc_s_of 10.3 "armv7 armv7s arm64"
+check "iOS 10.3: no libgcc_s, __atomic_* in libSystem" "$([ ! -e "$T/libgcc_s.syms" ] && grep -q 'armv7 ___atomic_load$' "$T/libsystem.syms" && echo ok || echo no)"
+check "  arm64 without the SjLj unwinder and the helpers of 32-bit ARM" "$(grep -q -E '^arm64 (__Unwind_SjLj_|___divsi3$)' "$T/libsystem.syms" && echo no || echo ok)"
+check "  and with ___divti3, which armv7 lacks" "$(is "$(grep -E ' ___divti3$' "$T/libsystem.syms" | tr '\n' ',')" "arm64 ___divti3,")"
+# the private names: those that came later and those that 32-bit ARM lacks
+extra_of() {
+  : > "$T/newer.syms"; rm -f "$T/libgcc_s.syms"
+  printf 'armv7 %s\narm64 %s\n' __dyld_find_unwind_sections __dyld_find_unwind_sections > "$T/libsystem.syms"
+  ( export STAGE_WORK=$T IOS_VERSION=$1 TBD_ARCHS="armv7 arm64"; lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt" >> "$T/libsystem.syms"
+    lib stubs_cut "$T/libsystem.syms" ) > /dev/null
+  grep -E ' (__dyld_find_unwind_sections|_{3,4}chkstk_darwin|_os_log_create|_sysdir_start.*|__tlv_bootstrap)$' "$T/libsystem.syms" | LC_ALL=C sort | tr '\n' ','
+}
+check "iOS 4.2: no os_log, sysdir, chkstk and thread-local variables" "$(is "$(extra_of 4.2)" "arm64 __dyld_find_unwind_sections,")"
+check "iOS 10.3: with os_log and sysdir, no __dyld_find_unwind_sections for armv7" "$(is "$(extra_of 10.3)" "arm64 __dyld_find_unwind_sections,arm64 __tlv_bootstrap,arm64 _os_log_create,arm64 _sysdir_start_search_path_enumeration,armv7 __tlv_bootstrap,armv7 _os_log_create,armv7 _sysdir_start_search_path_enumeration,")"
+check "iOS 26: ____chkstk_darwin only for arm64" "$(is "$(TBD_ARCHS="armv7k arm64_32 arm64" lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt" | grep -E ' ____chkstk_darwin$' | LC_ALL=C sort | tr '\n' ',')" "arm64 ____chkstk_darwin,arm64_32 ____chkstk_darwin,")"
+tbd_targets() {
+  ( export PLATFORM=iphoneos PLAT_TBD_OS=ios IOS_VERSION=$1 TBD_ARCHS=arm64; echo "arm64 _a" > "$T/one.syms"
+    lib mk_lib_tbd libc++.1 "$T/one.tbd" "$T/one.syms" ) && sed -n 's/^targets: *//p' "$T/one.tbd"
+}
+check "iOS 10.3: no arm64e in the .tbd" "$(is "$(tbd_targets 10.3)" "[ arm64-ios ]")"
+check "  but in that of the newest iOS" "$(is "$(tbd_targets '')" "[ arm64-ios, arm64e-ios ]")"
 check "version_lt 11.3 14.3" "$(lib version_lt 11.3 14.3 && echo ok || echo no)"
 check "version_lt 14.10 14.3 is false" "$(lib version_lt 14.10 14.3 && echo no || echo ok)"
 check "version_lt 14.3 14.3 is false" "$(lib version_lt 14.3 14.3 && echo no || echo ok)"
@@ -44,6 +89,7 @@ check "tag_version of a project that is not in the manifest fails" "$(lib tag_ve
 check "lib_current of a tag: entry" "$(is "$(lib lib_current libSystem.B)" 1356.100.2)"
 check "lib_current of a number" "$(is "$(lib lib_current libz.1)" 1.2.12)"
 check "tag_version ends at a component above 255" "$(is "$(lib tag_version Security)" 58286)"
+check "  of libstdc++ of iOS 4.2 (libstdcxx-39)" "$(is "$(IOS_VERSION=4.2 lib lib_current libstdc++.6.0.9) $(IOS_VERSION=4.2 lib lib_compat libstdc++.6.0.9)" "7.9 7")"
 check "lib_current of a release with a line in data/library-versions.txt" "$(is "$(SDK_VERSION=10.15 lib lib_current libz.1)" 1.2.11)"
 check "lib_compat of a release without one" "$(is "$(SDK_VERSION=10.15 lib lib_compat libexpat.1)" 7)"
 mkdir -p "$T/ex/a"; : > "$T/ex/a/one.h"; : > "$T/ex/two.h"
@@ -93,6 +139,7 @@ ex1011=$(TBD_ARCHS=x86_64 SDK_VERSION=10.11 lib syms_by_arch "$ROOT/data/symbols
 check "  the two functions of sysdir.h from macOS 10.12 on" "$(is "$(echo "$ex1012" | grep -c ' _sysdir_') $(echo "$ex1011" | grep -c ' _sysdir_')" "2 0")"
 ex1010=$(TBD_ARCHS=x86_64 SDK_VERSION=10.10 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 check "  __pthread_mutex_enable_legacy_mode from macOS 10.11 on" "$(is "$(echo "$ex1011" | grep -c ' __pthread_mutex_enable_legacy_mode$') $(echo "$ex1010" | grep -c ' __pthread_mutex_enable_legacy_mode$')" "1 0")"
+check "  and only on macOS" "$(is "$(lib symbol_list "$ROOT/data/symbols/macos-only.txt" | grep -c '^__pthread_mutex_enable_legacy_mode$')" 1)"
 ex1013=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 check "  macOS 10.13: ___exp10f for i386 and x86_64, ___sincosf_stret only for x86_64" "$(is "$(echo "$ex1013" | grep -E ' ___(exp10f|sincosf_stret)$' | tr '\n' ',')" "i386 ___exp10f,x86_64 ___exp10f,x86_64 ___sincosf_stret,")"
 check "  the ten sinpi, cospi, tanpi and sincospi names for x86_64, none for i386" "$(is "$(echo "$ex1013" | grep -cE '^x86_64 ___(sin|cos|tan|sincos)pif?(_stret)?$') $(echo "$ex1013" | grep -cE '^i386 .*pif?(_stret)?$')" "10 0")"
@@ -139,13 +186,14 @@ printf '# include <os/availability.h>\n' > "$T/inc/dispatch/base.h"
 check "  but if another header does" "$(STAGE_INC=$T/inc lib headers_need_os_availability && echo ok || echo no)"
 rm -rf "$T/inc"
 
-# check_tools: llvm-nm (next to clang or in the PATH) for the SDKs with i386
+# check_tools: llvm-nm (next to clang or in the PATH) for the SDKs with i386 or arm64_32
 mkdir -p "$T/tools" "$T/cl"
 for t in python3 perl sed awk cut tr sort find dirname; do ln -s "$(command -v "$t")" "$T/tools/$t"; done
 printf '#!/bin/sh\nexit 0\n' > "$T/cl/clang"; chmod +x "$T/cl/clang"
 ct() { PATH=$T/tools CLANG=$T/cl/clang STEPS=cxx lib check_tools; }
 check "check_tools without llvm-nm fails for i386" "$(TBD_ARCHS="i386 x86_64" ct 2>&1 | grep -q 'llvm-nm is needed' && echo ok || echo no)"
-check "  but not without i386" "$(TBD_ARCHS="x86_64 arm64" ct >/dev/null 2>&1 && echo ok || echo no)"
+check "  and for arm64_32" "$(TBD_ARCHS="arm64_32 arm64" ct 2>&1 | grep -q 'llvm-nm is needed' && echo ok || echo no)"
+check "  but not without them" "$(TBD_ARCHS="x86_64 arm64" ct >/dev/null 2>&1 && echo ok || echo no)"
 cp "$T/cl/clang" "$T/cl/llvm-nm"
 check "  and not with llvm-nm next to clang" "$(TBD_ARCHS="i386 x86_64" ct >/dev/null 2>&1 && echo ok || echo no)"
 rm -rf "$T/tools" "$T/cl"

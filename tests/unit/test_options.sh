@@ -182,5 +182,20 @@ gen --release --show-config;        check "--release --show-config works (23 SDK
 check "  the output goes to release/<commit>/" "$(has '/out/release/')"
 gen --help;                         check "--help names --release" "$(has '--release')"
 
+gen --show-config --platform iphoneos --core --ios-version 10.3
+check "--ios-version 10.3 is taken" "$( [ "$rc" = 0 ] && [ "$(has 'iphoneos 10.3')" = ok ] && echo ok || echo no)"
+gen --show-config --platform iphoneos --core --ios-version 11.0
+check "another --ios-version is refused (rc 2)" "$(isrc 2)"
+gen --show-config --core --ios-version 10.3
+check "--ios-version needs --platform iphoneos (rc 2)" "$(isrc 2)"
+gen --show-config --platform iphoneos --core --ios-version 10.3 --min-deployment-target 4.3
+check "iOS 10.3 has no target below 5.0 (rc 2)" "$(isrc 2)"
+gen --show-config --platform iphoneos --core --ios-version 4.2
+check "--ios-version 4.2 is taken" "$( [ "$rc" = 0 ] && [ "$(has 'iphoneos 4.2')" = ok ] && echo ok || echo no)"
+gen --show-config --platform iphoneos --core --ios-version 4.2 --libcxx 21.1.8
+check "  without libc++: --libcxx is refused (rc 2)" "$(isrc 2)"
+gen --show-config --platform iphoneos --core --ios-version 4.2 --min-deployment-target 4.0
+check "iOS 4.2 has no target below 4.2 (rc 2)" "$(isrc 2)"
+
 echo "1..$n"
 exit $fail

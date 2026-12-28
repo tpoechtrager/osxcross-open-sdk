@@ -4,6 +4,7 @@ What works with the Open SDK (the full SDK, where an item does not say otherwise
 Back to the [README](../README.md).
 
 - [What works](#what-works)
+- [Other platforms (experimental)](#other-platforms-experimental)
 - [What does not work](#what-does-not-work)
 - [Known limits](#known-limits)
 
@@ -11,8 +12,8 @@ Back to the [README](../README.md).
 
 - **Languages:** C, C++, Objective-C and Swift (without Foundation).
 - **GCC:** OSXCross `build_gcc.sh` builds GCC with its own libstdc++, for C, C++ and Fortran.
-- The core SDKs of macOS 10.9 to 10.13 also build 32-bit (i386) programs and have libstdc++ of GCC 4.2.1
-  (`-stdlib=libstdc++`), as Apple's SDKs of that time.
+- The core SDKs of macOS 10.9 to 10.13 also build 32-bit (i386) programs and have libstdc++ of GCC 4.2.1  
+  (`-stdlib=libstdc++`), as Apple's SDKs of that time. The SDK of iOS 4.2 has libstdc++ too.
 - Programs for older macOS releases, as with Apple's SDKs: down to 10.6 with the Open SDKs of macOS 10.9 to 10.15,  
   10.9 with those of 11.3 and 12.3, 10.13 with those of 13.3 to 15.5, and 11.0 with those of 26.0 and 26.5 (arm64: 11.0).
 - The C library, POSIX, Mach, `pthreads`, `libdispatch`, blocks.
@@ -50,6 +51,11 @@ Back to the [README](../README.md).
 **Tested projects.** Open source projects built with the full Open SDK of macOS 26.5 for x86_64 and arm64 include  
 `zlib`, `curl`, `git`, `cmake`, `sqlite`, `bash`, `coreutils`, `fmt`, `redis`, `LLVM/Clang` and `cctools-port`.  
 The x86_64 builds ran on macOS 26.0. The full list and what each build needed is in [TESTED.md](TESTED.md).
+
+## Other platforms (experimental)
+
+`--platform` builds core SDKs of iOS, tvOS, watchOS and visionOS, their simulators, and SDKs of iOS 10.3 and 4.2  
+for 32-bit ARM. What they are for and their limits: [PLATFORMS.md](PLATFORMS.md#ios-tvos-watchos-and-visionos-experimental).
 
 ## What does not work
 

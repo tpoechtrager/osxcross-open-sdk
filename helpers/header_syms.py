@@ -5,7 +5,7 @@
 usage: header_syms.py SDKROOT CLANG OUT [--flags "CLANG-FLAGS"] [--keep "PATH..."] [--archs "ARCH..."]
                       [--macos RELEASE] HEADER...
 Declarations with hidden visibility are left out, and with --macos those that an availability
-attribute introduces in a later macOS release (clang_scan.newer_than_release).  Only declarations of the
+attribute introduces in a later release or makes unavailable on the platform (clang_scan.not_in_release).  Only declarations of the
 HEADERs (compared by directory and name) are kept, and those of the
 files that end in one of the --keep paths (headers that HEADER includes and
 that cannot be included on their own, as lzma/*.h).  An error of clang in a header stops the script, because declarations
@@ -22,7 +22,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
-from clang_scan import exported_name, newer_than_release, target_args  # noqa: E402
+import clang_scan  # noqa: E402
+from clang_scan import exported_name, not_in_release, target_args  # noqa: E402
 
 
 def file_of_nodes(nodes):
@@ -84,12 +85,12 @@ def scan(sdk, clang, flags, hdrs, arch, src, release, keep=()):
         # an error in a header can drop declarations silently: stop
         sys.exit("header_syms.py: clang failed for %s (%s):\n%s" % (arch, ", ".join(hdrs), r.stderr[:3000]))
     nodes = json.loads(r.stdout)["inner"]
-    newer = newer_than_release(clang, cmd, nodes, release)
+    absent = not_in_release(clang, cmd, nodes, release)
     names = set()
-    for (n, nfile), late in zip(file_of_nodes(nodes), newer):
+    for (n, nfile), gone in zip(file_of_nodes(nodes), absent):
         if os.path.basename(nfile) not in names_only and include_name(nfile) not in with_dir and not (tails and nfile.endswith(tails)):
             continue
-        if is_hidden(n) or late:
+        if is_hidden(n) or gone:
             continue
         name = exported_name(n)
         if name:
@@ -107,11 +108,14 @@ def main(argv):
     p.add_argument("--flags", default="", help="clang flags (one argument, split like a shell)")
     p.add_argument("--keep", default="", help="more headers whose declarations count (paths, split at spaces)")
     p.add_argument("--archs", required=True, help="the architectures (split at spaces)")
+    p.add_argument("--os", default="macos", choices=clang_scan.OS_CHOICES,
+                   help="the platform of the scan (the release is then the version of that platform)")
     p.add_argument("--macos", required=True, help="the macOS release of the SDK: the target of the scan "
                    "(clang_scan.scan_target); a declaration that its availability attribute introduces in a later "
                    "release is left out")
     p.add_argument("headers", nargs="+")
     a = p.parse_args(argv[1:])
+    clang_scan.configure(a.os)
     with tempfile.TemporaryDirectory() as td:
         ext = ".m" if "objective-c" in a.flags else ".c"
         src = os.path.join(td, "a" + ext)

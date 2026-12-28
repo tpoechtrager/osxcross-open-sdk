@@ -1,0 +1,17 @@
+# Names of libc++ and libc++abi that came with an iOS version after 10.3; the SDKs of --ios-version leave them out.
+# (the other names of libc++ are those of data/symbols/libcxx-abi-4.0.0.txt, see docs/SOURCES.md)
+# <part of the mangled name, a regular expression> <iOS version, or "later": after 10.3, version unknown>   # source
+# Clang, clang/include/clang/Basic/AlignedAllocation.h (llvmorg-21.1.8): operator new/delete with std::align_val_t
+St11align_val_t          11.0
+# LLVM, libcxx/include/__availability (llvmorg-17.0.6): _LIBCPP_AVAILABILITY_BAD_OPTIONAL_ACCESS and the two like it
+St19bad_optional_access  12.0
+St18bad_variant_access   12.0
+St12bad_any_cast         12.0
+# libc++abi's names come from the export lists of the LLVM release of libc++ (21.1.8).  Left out are those that
+# libcxxabi of llvmorg-4.0.0 (2017, the time of iOS 10.3) has neither in its sources nor in its export lists
+# (libcxx/lib/libc++abi*.exp):
+^___cxa_call_terminate$              later
+^___cxa_init_primary_exception$      later
+# The type information of char8_t: clang of llvmorg-4.0.0 has no char8_t, and the list of fundamental types that
+# libc++abi emits (ItaniumCXXABI.cpp, EmitFundamentalRTTIDescriptors) does not have it
+^__ZT[IS](P|PK)?Du$                  later

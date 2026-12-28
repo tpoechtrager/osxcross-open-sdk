@@ -185,7 +185,9 @@ def install(src, out, variant, apache, sqlite, swift_lic, scl_lic, sdk=None, man
     for ent in P:
         name, d, lic, what, var = ent[:5]
         if d == "libstdcxx" and not has(d):
-            continue  # only the releases of macOS 10.9 to 10.13 have libstdc++
+            continue  # only the releases of macOS 10.9 to 10.13 and iOS 4.2 have libstdc++
+        if sdk and name in ("LLVM libc++", "LLVM libc++abi") and not os.path.isdir(os.path.join(sdk, "usr/include/c++/v1")):
+            continue  # iOS 4.2 has libstdc++ instead
         if d == "Csu" and not (has(d) and startup_objects(sdk)):
             continue  # only the SDKs with a deployment target below macOS 10.8 have its objects
         if d == "keymgr" and not has(d):

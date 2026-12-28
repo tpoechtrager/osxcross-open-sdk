@@ -4,7 +4,7 @@
 
 usage: write_tbd.py OUT INSTALL_NAME CURRENT_VERSION SYMFILE [--compat V] [--reexport-symbols SYMFILE]
        [--weak-symbols SYMFILE] [--reexport-library INSTALL_NAME]... --archs "ARCH..."
-SYMFILE lines: "<arch> <symbol>" with arch i386, x86_64 or arm64 (arm64e/x86_64h
+SYMFILE lines: "<arch> <symbol>" with arch i386, x86_64, arm64, arm64_32 or 32-bit ARM (arm64e/x86_64h
 share the symbols of arm64/x86_64); --archs: the architectures of the stub, lines of
 other architectures are ignored.
 """
@@ -52,7 +52,11 @@ def main(argv):
                     help="the exported and re-exported symbols that are weak definitions")
     ap.add_argument("--reexport-library", dest="relibs", action="append", default=[], metavar="INSTALL_NAME",
                     help="re-export a whole library (tbd reexported-libraries), may be repeated")
+    ap.add_argument("--os", default="macos", choices=("macos", "ios", "ios-simulator", "tvos", "tvos-simulator", "watchos", "watchos-simulator", "xros", "xros-simulator"),
+                    help="the platform of the targets: macos (default), ios (arm64, arm64e), watchos (arm64_32), xros (arm64) or "
+                    "one of them with -simulator")
     ap.add_argument("--archs", required=True, help="the architectures of the stub (split at spaces)")
+    ap.add_argument("--no-arm64e", action="store_true", help="no arm64e target for arm64")
     args = ap.parse_args(argv[1:])
     archs = tuple(args.archs.split())
     out, install, cur, compat, resyms = args.out, args.install, args.current, args.compat, args.resyms
@@ -68,6 +72,19 @@ def main(argv):
             elif n.startswith("_OBJC_METACLASS_$_"):
                 syms[a_].discard(n)
     tmap = {"i386": ["i386-macos"], "x86_64": ["x86_64-macos"], "arm64": ["arm64-macos", "arm64e-macos"]}
+    if args.os == "ios":
+        tmap = {"arm64": ["arm64-ios", "arm64e-ios"], "armv6": ["armv6-ios"], "armv7": ["armv7-ios"], "armv7s": ["armv7s-ios"]}
+    elif args.os == "ios-simulator":
+        tmap = {"x86_64": ["x86_64-ios-simulator"], "arm64": ["arm64-ios-simulator"]}
+    elif args.os != "macos":
+        # tvos, watchos (arm64_32, arm64 and armv7k for the device), xros; each architecture with the platform's TextAPI name
+        # (LLVM's llvm/include/llvm/TextAPI/Platform.h: ios, tvos, watchos, xros; simulator: <name>-simulator)
+        tmap = {a_: ["%s-%s" % (a_, args.os)] for a_ in ("arm64_32", "arm64", "x86_64", "armv7k")}
+    if args.no_arm64e:
+        tmap = {a_: [t for t in ts if not t.startswith("arm64e-")] for a_, ts in tmap.items()}
+    for a_ in archs:
+        if a_ not in tmap:
+            sys.exit("write_tbd.py: no %s target for %s" % (args.os, a_))
     # group: symbols common to all arches (a release with one architecture has only this group), then per arch
     allt = [t for a in archs for t in tmap[a]]
 

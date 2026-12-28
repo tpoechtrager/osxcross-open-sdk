@@ -17,7 +17,11 @@ from data_files import read_symbols  # noqa: E402
 
 # the ABI list of each architecture (libcxx/lib/abi/<target>.libcxxabi.v1.stable.exceptions.nonew.abilist)
 ABI_TARGET = {"x86_64": "x86_64-apple-darwin", "arm64": "arm64-apple-darwin"}
-# (no list for i386: cxx_i386_syms.py derives it)
+# (no list for i386, arm64_32 and 32-bit ARM: cxx_derived_syms.py derives them from these)
+REFERENCE = {"i386": "x86_64", "arm64_32": "arm64", "armv6": "arm64", "armv7": "arm64", "armv7s": "arm64", "armv7k": "arm64"}
+# the architectures whose exceptions use setjmp and longjmp: their personality is that of personality-sjlj.exp
+# (libcxxabi/src/CMakeLists.txt); armv7k uses DWARF unwinding
+SJLJ = ("armv6", "armv7", "armv7s")
 
 
 def abilist(root, arch):
@@ -73,10 +77,12 @@ def main(argv):
     p.add_argument("outdir")
     p.add_argument("--archs", required=True, help="the architectures (split at spaces)")
     p.add_argument("--abi-filter", help="a list of names (data/symbols/libcxx-abi-*.txt): only those of libc++ stay")
-    # (i386 only: cxx_i386_syms.py compiles libcxx/src with them)
+    # (i386, arm64_32 and 32-bit ARM only: cxx_derived_syms.py compiles libcxx/src with them)
     p.add_argument("--stage", help="the stage with the headers")
     p.add_argument("--clang")
     p.add_argument("--target-version", help="the macOS release of the SDK")
+    p.add_argument("--target", action="append", default=[], metavar="ARCH=TRIPLE",
+                   help="the clang target of an architecture that is derived and of its reference architecture")
     a = p.parse_args(argv[1:])
     # the libc++ of the macOS release has only the names of the filter (the list of an LLVM release of its time)
     keep = set(read_symbols(a.abi_filter)) if a.abi_filter else None
@@ -84,25 +90,35 @@ def main(argv):
     archs = a.archs.split()
     cxx = {}
     for arch in archs:
-        if arch == "i386":
-            import cxx_i386_syms
-            cxx[arch] = cxx_i386_syms.derive(root, a.stage, a.clang, a.target_version, keep)
+        if arch in REFERENCE:
+            import cxx_derived_syms
+            ref = REFERENCE[arch]
+            targets = dict(t.split("=", 1) for t in a.target)
+            for x in (arch, ref):
+                targets.setdefault(x, "%s-apple-macosx%s" % (x, a.target_version))
+            cxx[arch] = cxx_derived_syms.derive(root, a.stage, a.clang, arch, targets[arch], ref, targets[ref], keep,
+                                                "x86_64" if ref == "arm64" else None)
         else:
             cxx[arch] = {n for n in abilist(root, arch) if keep is None or n in keep}
     abiexp, extra_abi = abi_exports(root)
+    exps = {}
+    for arch in archs:
+        exps[arch] = abiexp
+        if arch in SJLJ:
+            exps[arch] = (abiexp - exp(root, "libcxxabi/lib/personality-v0.exp")) | exp(root, "libcxxabi/lib/personality-sjlj.exp")
     with open(os.path.join(out, "libcxx.syms"), "w") as f:
         for arch in archs:
-            for s in sorted(cxx[arch] - abiexp):
+            for s in sorted(cxx[arch] - exps[arch] - abiexp):
                 f.write("%s %s\n" % (arch, s))
     with open(os.path.join(out, "libcxxabi.syms"), "w") as f:
         for arch in archs:
-            for s in sorted(abiexp | extra_abi):
+            for s in sorted(exps[arch] | extra_abi):
                 f.write("%s %s\n" % (arch, s))
     # libc++ re-exports the export lists of libc++abi, not the names of
     # symbols-not-reexported.exp (libcxxabi/src/CMakeLists.txt: reexport_symbols, export_symbols)
     with open(os.path.join(out, "libcxxabi-reexported.syms"), "w") as f:
         for arch in archs:
-            for s in sorted(abiexp):
+            for s in sorted(exps[arch]):
                 f.write("%s %s\n" % (arch, s))
     # the operators new and delete: weak definitions (libcxxabi/src/stdlib_new_delete.cpp),
     # so that a program can replace them for every library of the process

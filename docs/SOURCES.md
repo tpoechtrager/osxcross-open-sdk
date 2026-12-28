@@ -32,7 +32,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | Symbols of `libiconv.2.tbd` | The public headers of apple-oss libiconv ([details](#symbols-of-libiconv2tbd)) |
 | `liblzma.5.tbd` | xz 5.0.8 (upstream), libtool, apple-oss libarchive ([details](#liblzma5tbd)) |
 | Symbols of libc++ and libc++abi | LLVM's ABI lists ([details](#symbols-of-libc-and-libcabi)) |
-| libstdc++ of macOS 10.9 to 10.13 | Apple's open source libstdcxx: headers and export lists ([details](#libstdc-gcc-421)) |
+| libstdc++ of macOS 10.9 to 10.13 and iOS 4.2 | Apple's open source libstdcxx: headers and export lists ([details](#libstdc-gcc-421)) |
 | Startup objects `crt1.10.6.o`, ... | apple-oss Csu, Clang `Darwin.cpp`, ld64 ([details](#startup-objects-csu)) |
 | libkeymgr symbols in `libSystem.B.tbd` | apple-oss keymgr: `keymgr.c`, `keymgr.xcodeproj` ([details](#libkeymgr)) |
 | libc++ release of each macOS release | LLVM's availability table ([details](#libc-release-of-each-macos-release)) |
@@ -74,6 +74,11 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | What | Public source |
 |---|---|
 | `SDKSettings.json`, `SDKSettings.plist` | The keys that Clang and OSXCross read ([details](#sdksettingsjson-sdksettingsplist)) |
+| SDKs of iOS (experimental) | xnu, Clang, AvailabilityVersions ([details](#iphoneos-and-iphonesimulator-sdks-experimental)) |
+| SDKs of watchOS and xrOS (experimental) | xnu, apple-oss Libc, Clang, LLVM ([details](#watchos-watchsimulator-xros-and-xrsimulator-sdks-experimental)) |
+| SDK of iOS 10.3, `armv7k` | LLVM, apple-oss Csu, objc4, libunwind ([details](#iphoneos-103-sdk-armv7-armv7s-arm64-and-armv7k)) |
+| SDK of iOS 4.2 (`armv6`, `armv7`) | Clang, GCC, LLVM ([details](#iphoneos-42-sdk-armv6-and-armv7)) |
+| SDKs of tvOS (experimental) | xnu, apple-oss Libc, Clang ([details](#appletvos-and-appletvsimulator-sdks-experimental)) |
 | `SystemVersion.plist`, the releases | AppleDB for the build number of each release ([details](#systemversionplist-the-releases)) |
 | `availability-extra.dsl` | AvailabilityVersions, release notes, LLVM ([details](#availability-extradsl)) |
 | Manifests | distribution-macOS, `git ls-remote` ([details](#manifests)) |
@@ -160,10 +165,13 @@ A declaration alone is not enough:
     `locale/iswctype.c` of apple-oss Libc ask the headers for extern versions of the inline functions, and `net/byteorder.3`  
     names `htonl`, `htons`, `ntohl` and `ntohs`. The pattern of names (`HELPER` in `helpers/libsystem_syms.py`) is a heuristic  
     chosen by the generator: not every name that matches has a definition that these sources show.
+- On iOS, tvOS, watchOS and visionOS, names are left out that the headers make unavailable on that platform and on iOS  
+  (`NSAddImage`, `wordexp`). What only tvOS or watchOS prohibits (`fork`) stays (chosen by the generator: the header shows  
+  the prohibition, not what libSystem exports there).
 - The `__register_frame_info`, `__register_frame_table` and `__deregister_frame_info` functions of GCC are only in  
   the macOS SDKs up to 12.3, for `i386` and `x86_64` (the limit 12.3 is chosen). The macro `NEVER_HERE` of  
   `Unwind_AppleExtras.cpp` names them: despite its name it hides them only for the targets macOS 10.4 to 10.6,  
-  and it is empty for ARM. They are left out for `arm64` and later releases of macOS (chosen).
+  and it is empty for ARM. They are left out for `arm64`, later releases of macOS and the other platforms (chosen).
 
 Then names are added that the headers do not give:
 
@@ -176,7 +184,8 @@ Then names are added that the headers do not give:
   `libsyscall/xcodescripts/create-syscalls.pl` makes (`helpers/syscall_syms.py`). Where a map line takes over the plain  
   name (`_close` is `___close_nocancel` on `i386`, `_stat` is `___stat64` on `arm64`), the script makes the stub of that  
   architecture as `___close` (`___stat`).
-- The math functions of x86_64 that `math.h` does not declare: the export list of Libm for Intel (`Exports/libm_Intel.a.exp`).
+- The math functions of x86_64 that `math.h` does not declare: the export list of Libm for Intel (`Exports/libm_Intel.a.exp`).  
+  That is the list of macOS. No source has one for the simulators: they only get the names that the ARM `math.h` declares too (a choice).
 - The functions of CommonCrypto (`CC_SHA256`, ...): libSystem re-exports libcommonCrypto (`Libsystem/requiredlibs`);  
   the public headers of CommonCrypto, as far as its `exports.exp-in` exports them.
 - The functions of launchd (`launch_data_alloc`, ...): libSystem re-exports libxpc, which contains them (`Libsystem/requiredlibs`);  
@@ -206,7 +215,7 @@ Then names are added that the headers do not give:
     (chosen by the generator). Clang has it since January 2014  
     ([8799445](https://github.com/llvm/llvm-project/commit/87994450657e)), when macOS 10.9 was the current release, and Apple's  
     [clang-503.0.38](https://github.com/apple-oss-distributions/clang/blob/clang-503.0.38/src/tools/clang/include/clang/Basic/Builtins.def) has it too.
-  - `__pthread_mutex_enable_legacy_mode` (macOS 10.11 and later): `pthread/pthread_spis.h` of apple-oss  
+  - `__pthread_mutex_enable_legacy_mode` (macOS 10.11 and later, only macOS): `pthread/pthread_spis.h` of apple-oss  
     libpthread declares it and no other source names it. `dlsym` finds it on macOS 27.3.1 (`arm64`, `x86_64`).
   - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).
   - `_sysdir_start_search_path_enumeration` and `_sysdir_get_next_search_path_enumeration` of `sysdir.h` ([below](#sysdirh)).  
@@ -229,7 +238,9 @@ More symbols, each in a section of its own:
 **Chosen by the generator:**
 
 - macOS 12.3 as the last release whose SDK has the names of `NEVER_HERE` (`__register_frame_info`, ...), and that  
-  they are left out for `arm64` and later releases.
+  they are left out for `arm64`, later releases and the other platforms;
+- the pattern of the ctype, wctype and byte order functions;
+- that what only tvOS or watchOS prohibits stays in the list.
 
 **Checks:** `dlsym` finds `__pthread_mutex_enable_legacy_mode` on macOS 27.3.1 (`arm64`, `x86_64`).
 
@@ -269,6 +280,9 @@ libSystem contains them: `Libsystem/requiredlibs` of the open source release nam
     are there for `arm64` (checked on macOS 27.3). Without `__muldc3` and `__mulsc3`, C code that multiplies complex numbers  
     would need compiler-rt.  
     C code that divides complex numbers for arm64 needs compiler-rt (`__divdc3`, `__divsc3`).
+  - `__clear_cache` and `__enable_execute_stack` are only in the SDKs for macOS (`data/symbols/macos-only.txt`): the simulators  
+    of iOS, tvOS and watchOS 26.5 have no `__clear_cache` (`arm64`, `x86_64`) and no `__enable_execute_stack` (`x86_64`),  
+    checked on macOS 27.3. For the devices and visionOS this is chosen.
   - The 128-bit integer builtins (30 names with `ti`: `__divti3`, `__fixdfti`, ...) are only built for the 64-bit architectures:
     their sources are empty unless `CRT_HAS_128BIT` is defined, which `int_types.h` does under `__SIZEOF_INT128__`;  
     i386 has no `__int128`.
@@ -464,6 +478,15 @@ Per library:
   with the file of objc4 for each name). For `@property` these are `objc_setProperty_atomic`, `objc_setProperty_nonatomic`, their `_copy`  
   variants and `objc_copyCppObjectAtomic`: `runtime/objc-abi.h` declares them for macOS 10.8 and later, and Clang calls them  
   ([`CGObjCMac.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/CodeGen/CGObjCMac.cpp)).
+  - The core SDKs of the other platforms have `libobjc.A.tbd` and `libobjc.tbd` (step stubs,  
+    `lib/libs.sh`: `libs_libobjc`); the macOS core  
+    SDK has neither. The headers are scanned with the runtime that Clang picks for the target.  
+    objc4 has no `_stret`, `_fpret` and `_fp2ret`  
+    functions on arm64 ([`runtime/message.h`](https://github.com/apple-oss-distributions/objc4/blob/objc4-951.7/runtime/message.h),  
+    [`objc-msg-arm64.s`](https://github.com/apple-oss-distributions/objc4/blob/objc4-951.7/runtime/Messengers.subproj/objc-msg-arm64.s)),  
+    so the `.tbd` leaves them out for `arm64`, `arm64e` and `arm64_32`. `objc_release_x0` is only for arm64  
+    ([`NSObject.mm`](https://github.com/apple-oss-distributions/objc4/blob/objc4-951.7/runtime/NSObject.mm)),  
+    so `x86_64` lacks it.
 - libxml2: the whole export list of the project, `Pregenerated Files/libxml2.exp` (`EXPORTED_SYMBOLS_FILE` in  
   `Configurations/libxml2.xcconfig`), not the headers.
 - expat: the headers, scanned with `-DXML_DTD=1 -DXML_GE=1` (`OTHER_TAPI_FLAGS` in `expat.xcodeproj`).
@@ -552,11 +575,12 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
 **Files:**
 
 - `helpers/cxx_syms.py`
-- `helpers/cxx_i386_syms.py`
+- `helpers/cxx_derived_syms.py`
 - `data/libcxx-abi.txt`
 - `data/symbols/libcxx-abi-4.0.0.txt`
 - `data/symbols/libcxx-extra.txt`
 - `data/symbols/libcxxabi-typed-new.txt`
+- `data/symbols/ios-cxx-introduced.txt` (iPhoneOS 10.3 only)
 
 **Source:**
 
@@ -580,14 +604,31 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
   `libcxx/lib/abi/3.9/x86_64-apple-darwin16.abilist` of `llvmorg-4.0.0`, is of 2016, the time of 10.12) and none was  
   checked for macOS 10.15, so those stubs keep the names of 16.0.6. No public source says which LLVM release Apple's libc++ was made from:
   Apple's release pages list no libc++, and the mapping of Apple's clang to LLVM is not public after Xcode 6.
-- i386 (macOS 10.9 to 10.13): LLVM has `*.abilist` files for x86_64 and arm64 Apple targets, none for i386.  `helpers/cxx_i386_syms.py` derives the list:
-  it compiles `libcxx/src` (the 49 source files, as the dylib is built: hidden visibility, `-std=c++20`, the headers of the Open SDK) for  
-  x86_64 and for i386, and takes the exported (not "private external") names of both builds.  A name that mentions a type of another width  
+- i386 (macOS 10.9 to 10.13) and arm64_32 (watchOS): LLVM has `*.abilist` files for x86_64 and arm64 Apple targets,  
+  none for these two.  
+  `helpers/cxx_derived_syms.py` derives each list from a reference, x86_64 for i386 and arm64 for arm64_32: it compiles  
+  `libcxx/src` (as the  
+  dylib is built: hidden visibility, the headers of the Open SDK; `-std=c++23` for LLVM with `expected.cpp`,  
+  else `-std=c++20`) for both  
+  architectures and takes the exported (not "private external") names of the builds.  
+  A name that mentions a type of another width  
   (`ptrdiff_t`: `l` on x86_64, `i` on i386; `streamsize`, `time_t` durations, `basic_streambuf::setbuf(char*, long)`) exists in only one build.  
-  The list of i386 is the x86_64 `*.abilist` without the names that only the x86_64 build defines, plus the names that only the i386 build defines  
-  (except the debug-mode names `__libcpp_db...`, which the lists do not have).  
-  With LLVM 16.0.6, x86_64: 77 of the 80 names that only the x86_64 build defines are in the list, and 79 names only the i386 build defines, so the  
-  derivation is exact for 77 names and adds two debug-mode names that are left out by hand.
+  The derived list is the reference `*.abilist` without the names that only the reference build defines,  
+  plus the names that only the derived  
+  build defines (except the debug-mode names `__libcpp_db...`, which the lists do not have).
+  - i386, with LLVM 16.0.6: 77 of the 80 names that only the x86_64 build defines are in the list,  
+    and 79 names only the i386 build defines, so  
+    the derivation is exact for 77 names and adds two debug-mode names that are left out by hand.
+  - arm64_32: type information is unique there, but not on arm64 (libc++ compares names on 64-bit Apple arm64),  
+    so the arm64 list lacks many  
+    `typeinfo` symbols that the x86_64 list has. A `typeinfo` or type name symbol that only the arm64_32 build  
+    defines is taken only if the  
+    x86_64 list has it. This leaves out 12 names that the builds define and no list has:  
+    the `__ZTS` names of `time_get`, `time_put`,  
+    `money_get` and `money_put` (`char`, `wchar_t`),  
+    `num_get_base`, `num_put_base`, `time_get_storage` and `time_get_c_storage`.
+  - Chosen by the generator: the derivation itself. No public list of the symbols of Apple's libc++  
+    for arm64_32 exists.
 - Four typed `operator new`/`operator delete` (with `std::__type_descriptor_t`): `shims.cpp`  
   (LLVM 19 and later; the file does not exist in LLVM 18 and earlier). The file has ten. Checked on macOS 27.3:  
   the six with `std::nothrow_t` or a size for `delete` are not there, so the Open SDK leaves them out.  
@@ -632,7 +673,7 @@ use it with `-stdlib=libstdc++` (OSXCross takes it for deployment targets before
 (`<iostream>`, `<string>`, ...) and the link stubs `libstdc++.6.0.9.tbd` with the links `libstdc++.6.tbd` and `libstdc++.tbd`.
 - The headers are `include/c++/4.2.1/` of the project (550 files); the two tags differ in two files that matter for arm64 only, so
   the tag of the release is used (libstdcxx-60 for macOS 10.9, libstdcxx-104.1 after). `cxxabi.h` and `__cxxabi_config.h` of libc++abi (LLVM 16.0.6) are in `usr/include`,
-  as libstdc++'s `<stdexcept>` includes `<cxxabi.h>`.
+  as libstdc++'s `<stdexcept>` includes `<cxxabi.h>`. The SDK of iOS 4.2 has libstdcxx-53.4 instead ([there](#iphoneos-42-sdk-armv6-and-armv7)).
 - The symbols: the Xcode project links the dylib with `EXPORTED_SYMBOLS_FILE = exports/libstdcxx-<arch>.exp`: mangled names, one per line;
   the Open SDK takes the lines without comments, sorted and unique (3267 names for each of x86_64 and i386).
 - `weak-symbols`: the eight `operator new` and `operator delete` of the export lists, which `src/new_op*.cc` and `src/del_op*.cc` define with  
@@ -713,10 +754,10 @@ The SDK has the objects that Apple's open source project Csu builds, in `usr/lib
   - executable: `crt1.o` below 10.5, `crt1.10.5.o` for 10.5, `crt1.10.6.o` for 10.6 and 10.7, none from 10.8
   - `-dynamiclib`: `dylib1.o` below 10.5, `dylib1.10.5.o` for 10.5
   - `-bundle`: `bundle1.o` below 10.6
-  - `-pg`: `gcrt1.o` below 10.9 (Csu-79 and Csu-85 have it, Csu-88 no longer)
+  - `-pg`: `gcrt1.o` below 10.9 (the Makefiles of Csu-79 and Csu-85 build it, that of Csu-88 does not, though its `crt.c` still describes it)
 - An SDK has the objects that a deployment target from its lowest one (`--min-deployment-target`, `SDKSettings.json`) up to its release needs;  
   none if that is 10.9 or later. So the rule is a function of the lowest target (`helpers/write_csu_objects.py`, `needed`); no SDK of Apple's was looked at.
-  - The SDKs of macOS 10.9 to 10.15 have a lowest target of 10.6 by default: `crt1.10.6.o`, and `gcrt1.o` (10.9 to 10.14: the Csu of 10.15 has none).
+  - The SDKs of macOS 10.9 to 10.15 have a lowest target of 10.6 by default: `crt1.10.6.o`, and `gcrt1.o` (10.9 to 10.14: the Makefile of the Csu of 10.15 does not build it).
   - The other SDKs have none by default; a lower minimum is accepted only for the releases whose manifest has Csu (10.9 to 10.15).
 - The objects are made as the `Makefile` of Csu makes them (the rules `crt1.v3.o` for `crt1.10.6.o`, `crt1.v2.o` for `crt1.10.5.o`, `crt1.v1.o` for `crt1.o`,  
   `dylib1.v2.o`, `dylib1.v1.o`, `bundle1.v1.o`, `gcrt1.o`): its sources, `-Os`, its `-mmacosx-version-min` and `-D` flags, for i386 and x86_64  
@@ -815,8 +856,11 @@ The full SDKs of macOS 11.3 to 13.3:
 - none, own work
 - [AvailabilityVersions-138.7](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-138.7): `templates/AvailabilityInternalLegacy.h`
 - [Security-58286.270.3.0.1](https://github.com/apple-oss-distributions/Security/tree/Security-58286.270.3.0.1) (macOS 10.14): `CMSDecoder.h`
-- [GCC](https://github.com/gcc-mirror/gcc/tree/releases/gcc-16.1.0) 16.1.0: [`gcc/coretypes.h`](https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.1.0/gcc/coretypes.h) (`enum flt_eval_method`),
-  [`gcc/config/aarch64/aarch64.cc`](https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.1.0/gcc/config/aarch64/aarch64.cc) (`aarch64_excess_precision`)
+- [GCC](https://github.com/gcc-mirror/gcc/tree/releases/gcc-16.1.0) 16.1.0:  
+  [`gcc/coretypes.h`](https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.1.0/gcc/coretypes.h)  
+  (`enum flt_eval_method`),  
+  [`gcc/config/aarch64/aarch64.cc`](https://github.com/gcc-mirror/gcc/blob/releases/gcc-16.1.0/gcc/config/aarch64/aarch64.cc)  
+  (`aarch64_excess_precision`)
 
 **Details:**
 
@@ -881,6 +925,8 @@ The published Libm lacks these declarations and macros:
   two for 32-bit ARM. No source says that libSystem has any of them on arm64. The Open SDK uses `__builtin_fpclassify` instead,  
   with the `FP_*` macros in the order that libc++'s `math.h` uses. The compiler then generates the code itself. The declarations  
   are removed there, so the stub of libSystem does not list the functions for arm64.
+- The Intel `math.h` of the simulators is changed in the same way. `isnan`, `isinf`, `isfinite`, `isnormal` and `signbit` are inline  
+  functions there with `-ffast-math` too, as in the ARM `math.h`.
 
 **Not in the Open SDK:** the functions for `_Float16` (`__sqrtf16`, ...): no source for their declarations was found.
 
@@ -890,7 +936,8 @@ The published Libm lacks these declarations and macros:
 
 **Files:**
 
-- `data/headers/usr/include/TargetConditionals.h`
+- `data/headers/usr/include/TargetConditionals.h` (macOS SDKs)
+- `data/headers-embedded/usr/include/TargetConditionals.h` (the SDKs of the other platforms)
 
 **Sources:**
 
@@ -906,7 +953,15 @@ without the macros of the current systems, and the one of CF is for Linux.
 - The names: `CarbonHeaders/TargetConditionals.h` (`TARGET_CPU_*`, `TARGET_RT_*`, `TARGET_OS_MAC`, ...) and the macros that  
   open source projects use (`TARGET_OS_OSX`, `TARGET_OS_IOS`, `TARGET_OS_SIMULATOR`, `TARGET_OS_MACCATALYST`, `TARGET_OS_XR`,  
   `TARGET_OS_DRIVERKIT`, `TARGET_OS_LINUX` in the projects above).
-- The values: the compiler's predefined macros (the CPU from `__x86_64__`, `__arm64__`, ...; the header describes macOS only).
+- The values: the compiler's predefined macros (the CPU from `__x86_64__`, `__arm64__`, ...;  
+  the header of the macOS SDKs describes macOS only).
+
+- The values of the `TARGET_OS_*` macros on the other platforms: Clang's  
+  [`TargetOSMacros.def`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/include/clang/Basic/TargetOSMacros.def#L33-L54)  
+  (`TARGET_OS_IPHONE` 1 and `TARGET_OS_IOS` 0 on tvOS, watchOS and visionOS, `TARGET_OS_VISION` 1 on visionOS,  
+  `TARGET_OS_EMBEDDED` 1 on devices and 0 on simulators).
+
+**Chosen by the generator:** `TARGET_OS_XR` 1 on visionOS: that file does not have the macro.
 
 **Not in the Open SDK:** a macro that no open source file names.
 
@@ -1909,6 +1964,470 @@ Files that tell Clang and OSXCross the version of the Open SDK and what it suppo
 
 ---
 
+### iPhoneOS and iPhoneSimulator SDKs (experimental)
+
+**Files:**
+
+- `make-open-sdk.sh` (`--platform`), `lib/common.sh` (`set_platform`), `lib/meta.sh` (`meta_ios_settings`)
+- `helpers/write_tbd.py` (`--os`), `helpers/clang_scan.py` (`configure`), `helpers/xnu_headers.py` (`--platform`)
+- `data/headers-embedded/usr/include/TargetConditionals.h`
+- `tests/platform-check.sh`
+
+**Sources:**
+
+- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6):  
+  `makedefs/MakeInc.def` (the platform names), `bsd/sys/cdefs.h`  
+  (`XNU_PLATFORM_iPhoneOS`, `XNU_PLATFORM_iPhoneSimulator`), the `Makefile`s that list the installed headers
+- [apple-oss Libc](https://github.com/apple-oss-distributions/Libc/tree/Libc-1752.120.2):  
+  `xcodescripts/headers.sh` (`PLATFORM_NAME`)
+- [apple-oss Libinfo](https://github.com/apple-oss-distributions/Libinfo/tree/Libinfo-600):  
+  `xcodescripts/install_files.sh` (`PLATFORM_NAME`)
+- [AvailabilityVersions](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-157.2):  
+  the iOS versions up to 17.3 (the DSL ends with macOS 14.3)
+- `data/availability-extra.dsl`: the iOS version of macOS 26.5 (26.5). Its sources are AvailabilityVersions-138.7, Apple's release  
+  notes and public version lists, LLVM 21.1.8 `Triple.cpp` and others, named in the file
+- Apple's [Xcode system requirements](https://developer.apple.com/xcode/system-requirements): Xcode 26.5 has the SDKs of iOS, tvOS,  
+  watchOS, visionOS and macOS 26.5
+- [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8): the triples  
+  `arm64-apple-ios13.0`, `-ios13.0-simulator`, `clang/lib/Basic/Targets/OSTargets.cpp`  
+  (`__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__`), `clang/lib/Frontend/InitPreprocessor.cpp`  
+  (`__APPLE_EMBEDDED_SIMULATOR__`), `clang/lib/Basic/DarwinSDKInfo.cpp`
+- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): `EXTERNAL_HEADERS/mach-o/loader.h`  
+  (the platform numbers 2 of iOS and 7 of the iOS simulator, used in the tests)
+
+**Details:**
+
+An iOS SDK is made from the same projects as the macOS SDK; the headers carry the availability of  
+every platform themselves  
+(`system` has `__IOS_PROHIBITED`, which makes it an error for an iOS target).  
+What differs per platform is selected by the scripts of the projects with `PLATFORM_NAME`/`PLATFORM`,  
+which the generator passes:
+- xnu installs its headers per platform (`sys/cdefs.h` of an iOS SDK has `__DARWIN_ONLY_64_BIT_INO_T`, the header  
+  lists of the Makefiles leave out `.defs` files, `kern/`, `bsm/`, ...); `mach/mach_vm.h` is installed as  
+  xnu's own `#error`.
+- The Makefiles of xnu also ask the lists `SUPPORTED_EMBEDDED_PLATFORMS` and `SUPPORTED_SIMULATOR_PLATFORMS` of  
+  [`makedefs/MakeInc.cmd`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/makedefs/MakeInc.cmd#L303-L304).  
+  `helpers/xnu_headers.py` sets the same lists for a Makefile that does not include that file.
+- Libc installs `ar.h` and `OSThermalNotification.h` only for macOS (its script).
+- The symbols of `libSystem.B.tbd` come from the same scan as for macOS, with an iOS target (`--os`),  
+  and the libraries  
+  keep the install names of macOS (`/usr/lib/libSystem.B.dylib`, `/usr/lib/libc++.1.dylib`, ...);  
+  the targets of the `.tbd`  
+  are `arm64-ios`, `arm64e-ios` (device) and `x86_64-ios-simulator`, `arm64-ios-simulator`.
+- `TargetConditionals.h` takes `TARGET_OS_IOS` and `TARGET_OS_SIMULATOR` from the macros that Clang defines  
+  for the target.
+- `libproc.h` is left out (it needs `sys/proc_info.h`, which xnu does not install for iOS).
+- Functions that iOS prohibits (`system`) are errors in the headers but stay in `libSystem.B.tbd`.
+- The architectures are the standard ones of swift-build:  
+  [`iOSDevice.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/iOSDevice.xcspec#L23-L24) (`arm64`; `arm64e`, which is in the Open SDK's iPhoneOS stub, is in  
+  the same file) and [`iOSSimulator.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/iOSSimulator.xcspec#L23-L24) (`arm64`, `x86_64`).
+- The key `LLVMTargetTripleEnvironment` (`simulator`) of `SDKSettings.json`: Clang's  
+  [`DarwinSDKInfo.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/Basic/DarwinSDKInfo.cpp#L197-L211) reads it, and  
+  [`Triple.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/llvm/lib/TargetParser/Triple.cpp#L367) has the spelling.
+
+**Chosen by the generator:**
+
+- The release: an iOS SDK has the version of the macOS release (26.x, where `data/availability-extra.dsl` has the same  
+  number for both); the manifests of the macOS release are used.  
+  [distribution-iOS](https://github.com/apple-oss-distributions/distribution-iOS) names only a few projects per iOS release.
+- The lowest deployment target: 13.0 (Clang raises arm64 simulator targets to 14.0 by itself). That is lower than  
+  the 15.0 that [Xcode 26.5 supports](https://developer.apple.com/support/xcode/) for iOS and tvOS; for watchOS  
+  it is 8.0 there and 7.0 here, for visionOS 1.0 in both.
+- The scan target of the symbol lists: iOS 17.0 (the iOS version of macOS 14.0, as for macOS).
+- `ProductName` `iOS` of `SystemVersion.plist`.
+- Every library of the core SDK is taken as present on iOS with the symbols of the macOS scan; no public source lists  
+  what `libSystem` of iOS lacks.
+
+**Not in the Open SDK:** frameworks and the libraries of the full SDK (no iOS install names and symbol lists  
+have a public source here), the platform directory (`iPhoneOS.platform/Developer/SDKs/`), UIKit.
+
+---
+
+### WatchOS, WatchSimulator, XROS and XRSimulator SDKs (experimental)
+
+**Files:**
+
+- `make-open-sdk.sh` (`--platform watchos|watchsimulator|xros|xrsimulator`),  
+  `lib/common.sh` (`set_platform`, `plat_target`),  
+  `lib/meta.sh` (`meta_ios_settings`), `lib/headers.sh`, `lib/stubs.sh`
+- `helpers/write_tbd.py` (`--os`), `helpers/clang_scan.py` (`PLATFORMS`), `helpers/xnu_headers.py` (`--platform`),  
+  `helpers/syscall_syms.py` and `helpers/libsystem_syms.py` (`--map-platform`),  
+  `helpers/cxx_syms.py`, `helpers/avail_dsl.py` (`--platform-map`)
+- `data/headers-embedded/usr/include/TargetConditionals.h`
+- `tests/platform-check.sh`, `tests/programs/ios_c.c`, `ios_cxx.cpp`,  
+  `ios_features.cpp`, `objc.m`, `ios_prohibited.c`, `ios_ilp32.c`
+
+**Sources:**
+
+- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6):  
+  `bsd/sys/cdefs.h` (`XNU_PLATFORM_WatchOS`, `XNU_PLATFORM_WatchSimulator`,  
+  `XNU_PLATFORM_XROS`, `XNU_PLATFORM_XRSimulator`), `makedefs/MakeInc.def`,  
+  `libsyscall/Libsyscall.xcodeproj/project.pbxproj` (`MAP_PLATFORM_watchos = iPhoneOS`),  
+  `libsyscall/xcodescripts/create-syscalls.pl` (`arm64*` is the directory `arm64`), `osfmk/mach/arm/sdt_isa.h` (a  
+  comment that names `arm64_32`)
+- [apple-oss Libc](https://github.com/apple-oss-distributions/Libc/tree/Libc-1752.120.2): `Platforms/` (`watchos`,  
+  `iphoneos`, `appletvos`; no `xros`),  
+  `xcodescripts/generate_features.pl` (a simulator uses the directory of its device platform),  
+  the availability macros of its headers  
+  (`__WATCHOS_PROHIBITED` on `system`)
+- [AvailabilityVersions](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-157.2):  
+  `availability.dsl`  
+  (watchOS and visionOS versions; `data/availability-extra.dsl` for 26.x)
+- [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8): the triples  
+  `arm64_32-apple-watchos`, `arm64-apple-watchos-simulator`,  
+  `arm64-apple-xros`, `-xros-simulator`,  
+  `clang/lib/Basic/Targets/OSTargets.cpp` (`__ENVIRONMENT_WATCH_OS_VERSION_MIN_REQUIRED__`,  
+  `__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__` only for xrOS),  
+  `clang/lib/Basic/DarwinSDKInfo.cpp` (`VersionMap.iOS_<os>`)
+- [Clang 23.1.6](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/clang/lib/Sema/SemaDeclAttr.cpp):  
+  `clang/lib/Sema/SemaDeclAttr.cpp` (`shouldInferAvailabilityAttribute`: visionOS availability inferred from iOS through that map;  
+  Clang 21.1.8 does this for watchOS and tvOS only)
+- [swift-build](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/xrOSSimulator.xcspec):  
+  `Sources/SWBApplePlatform/Specs/xrOSSimulator.xcspec` (`release/6.3`)
+- [LLVM TextAPI](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8):  
+  `llvm/include/llvm/TextAPI/Architecture.def`, `llvm/include/llvm/BinaryFormat/MachO.def` and `llvm/lib/TextAPI/Target.cpp`  
+  (the `.tbd` targets `arm64_32-watchos`, `arm64-xros-simulator`)
+- [mach-o/loader.h](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6) of xnu:  
+  the platform numbers 4, 9, 11 and 12 in the tests
+
+**Details:**
+
+The watchOS and xrOS SDKs are made like the iOS SDKs ([above](#iphoneos-and-iphonesimulator-sdks-experimental)):  
+the same projects, the  
+header scripts get the platform, the symbol scans use a target of the platform, the `.tbd` files get its targets.  
+Differences from iOS:
+- watchOS: `arm64_32` (the 64-bit CPU with 32-bit pointers, `long` and `size_t`; Clang defines  
+  `__ILP32__`) and `arm64`  
+  (from watchOS 26.0; LLVM's `Triple::getMinimumSupportedOSVersion` in `llvm/lib/TargetParser/Triple.cpp`)  
+  for the device,  
+  `arm64` and `x86_64` for the simulator. xnu's scripts treat `arm64_32` as `arm64` (`create-syscalls.pl`;  
+  the headers of  
+  `mach/arm`). `tests/programs/ios_ilp32.c` checks that the types in the headers have the ILP32 sizes.
+- `__WATCHOS_PROHIBITED` is a macro of the Availability headers (`system`, `exec*` use it).  
+  visionOS has no such macro; what is not  
+  available there is written `__API_UNAVAILABLE(..., visionos)`  
+  (for example `pthread_jit_write_freeze_callbacks_np` in `pthread.h`).
+- Headers that name `ios(14.0)` but not visionOS (`sys/_types/_fd_def.h` of xnu)  
+  are unavailable on xrOS unless the SDK has the map  
+  `VersionMap.iOS_xrOS` in `SDKSettings.json`; the map has the pairs of iOS and visionOS versions of the groups of  
+  the DSL of AvailabilityVersions  
+  (`17.0` to `1.0`, `17.4` to `1.1`, ... `26.5` to `26.5`).
+- `TargetConditionals.h`: `TARGET_OS_WATCH` (watchOS) and `TARGET_OS_VISION`, `TARGET_OS_XR` (xrOS,  
+  recognised by the compiler defining only  
+  `__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__`) are 1 there, `TARGET_OS_IPHONE` 1 for  
+  all three; `TARGET_RT_64_BIT` is 0 for `arm64_32`  
+  (some of these values are chosen, see [`TargetConditionals.h`](#targetconditionalsh)).
+- The symbol directory of xnu's system call maps (`libsyscall/Platforms/<name>`) is `iPhoneOS` for the  
+  devices (watchOS: Libsyscall's  
+  `MAP_PLATFORM`; visionOS: chosen), `MacOSX` for the simulators (they run on macOS; chosen, `MAP_PLATFORM` has no entry  
+  for them). The iOS device SDK uses it too now (three  
+  more aliases, `___fstatx64_np`, `___lstatx64_np`,  
+  `___statx64_np`).
+- Functions that watchOS prohibits (`system`, `fork`,  
+  `exec*`) or visionOS lacks (`pthread_jit_write_freeze_callbacks_np`) are errors in the headers but  
+  stay in `libSystem.B.tbd`.
+- The libc++ symbols of `arm64_32` are derived from the `arm64` list of LLVM ("Symbols of libc++ and libc++abi").
+
+The architectures are the standard ones of swift-build: [`watchOSDevice.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/watchOSDevice.xcspec#L41-L50)  
+(`arm64`, `armv7k`, `arm64_32`), [`watchOSSimulator.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/watchOSSimulator.xcspec#L31-L32) (`arm64`, `x86_64`),  
+[`xrOSDevice.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/xrOSDevice.xcspec#L23-L24) (`arm64`) and  
+[`xrOSSimulator.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/xrOSSimulator.xcspec#L23-L24) (`arm64`, `x86_64`).
+
+**Chosen by the generator:**
+
+- The release: the macOS manifests and the version number of macOS (26.5), as for iOS;  
+  the watchOS and visionOS versions of `data/availability-extra.dsl` for 26.5 are 26.5 as well.
+- The lowest deployment targets: watchOS 7.0 (Clang, built 23.1.6, raises an `arm64` watchOS simulator target below  
+  7.0 to 7.0 by itself  
+  and accepts `arm64_32` from 5.0 on; the lowest of the SDK is the one that is valid for every architecture),  
+  visionOS 1.0 (the first release in the DSL).
+- The scan target of the symbol lists: watchOS 10.0 and visionOS 1.0 (the versions of the DSL group of macOS 14.0).
+- xrOS uses Libc's `Platforms/iphoneos` (Libc has no `xros` directory) and xnu's `iPhoneOS` syscall maps.
+- `ProductName` `watchOS` and `visionOS`; SDK directories  
+  `WatchOS26.5.sdk`, `WatchSimulator26.5.sdk`, `XROS26.5.sdk`, `XRSimulator26.5.sdk`.
+- The libraries of the core SDK are taken as present on these platforms with the symbols of the macOS scan (the same  
+  limit as iOS).
+
+**Not in the Open SDK:** frameworks and the libraries of the full SDK.
+
+**Checks:** `tests/platform-check.sh --platform watchos|watchsimulator|xros|xrsimulator`: C,  
+C++ and Objective-C programs link, the load command  
+`LC_BUILD_VERSION` has the platform 4, 9, 11 or 12, the CPU type is `ARM64_32` for the watch device,  
+a prohibited function is an error.  
+`ld64.lld` of LLVM 23.1.6 crashes on the Objective-C program for `arm64_32`;  
+ld64 of cctools-port links it (`--ld-arm64_32`).
+
+---
+
+### iPhoneOS 10.3 SDK (armv7, armv7s, arm64) and `armv7k`
+
+**Files:**
+
+- `make-open-sdk.sh` (`--ios-version`), `lib/common.sh` (`set_platform`),  
+  `lib/stubs.sh` (`stubs_cut`, `stubs_cut_newer`), `lib/cxx.sh` (`cxx_cut`)
+- `helpers/cut_syms.py`, `helpers/libsystem_syms.py` (`--newer-out`),  
+  `helpers/cxx_syms.py`, `helpers/cxx_derived_syms.py`, `helpers/write_csu_objects.py` (`--ios`), `helpers/write_tbd.py`
+- `data/symbols/compiler-rt-arm.txt`, `data/symbols/libunwind-sjlj.txt`,  
+  `data/symbols/ios-introduced.txt`, `data/symbols/ios-cxx-introduced.txt`, `data/ios-projects.txt`
+
+**Sources:**
+
+- The headers, the projects and the system call maps of macOS 26.5 (`data/manifests/macos-265.txt`), with  
+  [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6)  
+  `libsyscall/Platforms/iPhoneOS/arm/syscall.map`
+- [apple-oss Csu](https://github.com/apple-oss-distributions/Csu/tree/Csu-85):  
+  `start.s`, `crt.c` and the rule `crt1.v4.o` of its Makefile (`crt1.3.1.o`)
+- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8):  
+  `compiler-rt/lib/builtins/apple_versioning.c` and `Darwin-excludes/ios6-armv7.txt`  
+  (compiler-rt of libSystem), `gcc_personality_v0.c`;  
+  `libcxxabi/lib/*.exp` (with `personality-sjlj.exp`); `clang/include/clang/Basic/AlignedAllocation.h`,  
+  `clang/lib/Basic/Targets/OSTargets.h` (`thread_local` of 32-bit iOS from 9.0, `tests/programs/ios_features.cpp`);  
+  `llvm/lib/Object/MachOUniversalWriter.cpp` (ARM slices of a fat file are aligned to 2^14, `helpers/write_csu_objects.py`)
+- [LLVM 4.0.0](https://github.com/llvm/llvm-project/tree/llvmorg-4.0.0): the ABI list of libc++, and `libcxxabi/`, `libcxx/lib/libc++abi*.exp` and  
+  `clang/lib/CodeGen/ItaniumCXXABI.cpp` (the names of libc++abi that are left out, below)
+- [xnu](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/osfmk/mach/machine.h): `osfmk/mach/machine.h` (the CPU numbers in `tests/sdk-check.py`)
+- [libplatform-375.120.2](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-375.120.2/include/setjmp.h): `include/setjmp.h`  
+  (the size of `jmp_buf`, `tests/programs/ios_ilp32.c`)
+- [LLVM 17.0.6](https://github.com/llvm/llvm-project/blob/llvmorg-17.0.6/libcxx/include/__availability):  
+  `libcxx/include/__availability`  
+  (the iOS versions of `bad_optional_access`, `bad_variant_access`, `bad_any_cast`)
+- [LLVM 4.0.0](https://github.com/llvm/llvm-project/blob/llvmorg-4.0.0/libcxx/lib/abi/x86_64-apple-darwin16.0.0.abilist):  
+  the ABI list of macOS 10.12 ("Symbols of libc++ and libc++abi")
+- apple-oss objc4-951.7: `runtime/objc-abi.h`, `objc-internal.h`, `runtime.h` (`OBJC_AVAILABLE`)
+- [libunwind-35.3](https://github.com/apple-oss-distributions/libunwind/tree/libunwind-35.3): `src/Unwind-sjlj.c`
+- [swift-build](https://github.com/swiftlang/swift-build), the build system of Xcode:  
+  `Sources/SWBApplePlatform/Specs/watchOSDevice.xcspec` of the branches  
+  [`release/6.3`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/watchOSDevice.xcspec) (Swift 6.3) and  
+  [`release/6.4.x`](https://github.com/swiftlang/swift-build/blob/18fc2e926f150cbb108e3c6d40e8e81529f7eaba/Sources/SWBApplePlatform/Specs/watchOSDevice.xcspec) (Swift 6.4)
+- Apple's [Xcode system requirements](https://developer.apple.com/xcode/system-requirements): Xcode 26.5 has Swift 6.3, Xcode 27 Swift 6.4
+
+**What it is:** `--platform iphoneos --core --ios-version 10.3` makes `iPhoneOS10.3.sdk` for `armv7`, `armv7s` and `arm64`.  
+Only the symbol  
+lists, the version in the settings and the architectures are those of iOS 10.3:  
+the headers and the sources are those of macOS 26.5.  
+
+**`armv7k` in the watchOS SDK:** `release/6.3` of swift-build has `armv7k` in the standard architectures  
+(`arm64`, `armv7k`, `arm64_32`), for deployment targets below 9 (`DeploymentTargetRange`). `release/6.4.x`  
+marks it with `DeprecatedError = YES`, which is an error in a build. The commit that added this,  
+[b9a86027](https://github.com/swiftlang/swift-build/commit/b9a86027a0db392429180a7f87b35f26aee478aa), has the title "Xcode 27 architecture and  
+deployment target updates." The generator's rule that follows from swift-build: the SDKs of watchOS 26.x have `armv7k`, and  
+one of 27 or later must not have it. No source says which SDKs have libraries for which architecture.
+
+**Symbol lists of 10.3:**
+
+- The scan of the headers uses the targets `armv7-apple-ios10.3` and `arm64-apple-ios10.3`. A function that a header marks as introduced after  
+  10.3 is left out, with its  
+  `$` variants and the system call stubs (`___name`) of the same name (`cut_syms.py`). The functions of `libobjc`  
+  that the runtime headers of objc4  
+  mark as newer are in `data/symbols/ios-introduced.txt`.
+- Other names that came later are in the same file, each with its source: private headers of dyld, libdispatch and  
+  libplatform, Clang's rule for thread-local variables, and names that the list for macOS has only from a later  
+  release on (`_sysdir_*`, `____chkstk_darwin`, `___chkstk_darwin`, `__availability_version_check`; they get the iOS release  
+  of that year, chosen by the generator).  
+  `____chkstk_darwin` is not in the lists for 32-bit ARM: `pthread_asm.s` of libpthread does not define it there.
+- `__dyld_find_unwind_sections` is left out for the architectures with SjLj exceptions (`armv6`, `armv7`, `armv7s`):  
+  [`libdyldGlue.cpp`](https://github.com/apple-oss-distributions/dyld/blob/dyld-1378/libdyld/libdyldGlue.cpp#L497-L503) defines it  
+  only `#if !__USING_SJLJ_EXCEPTIONS__`.
+- **A name without an availability annotation is kept.** Nothing public says when it came.  
+  Some may be newer than iOS 10.3  
+  (`___ulock_wait2`, for example: [`bsd/kern/syscalls.master`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/bsd/kern/syscalls.master#L856)  
+  of xnu-12377.121.6 defines call 544, `sys_ulock_wait2`, with `NO_SYSCALL_STUB`,  
+  [`create-syscalls.pl`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/xcodescripts/create-syscalls.pl) makes `___ulock_wait2` for it, and  
+  [`bsd/sys/ulock.h`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/bsd/sys/ulock.h) has no availability annotation),  
+  so the list can have names that iOS 10.3  
+  lacks; a program that uses one links and then fails to load there.
+- `libc++`: the names of LLVM 21.1.8's lists that the ABI list of macOS 10.12 also has (LLVM 4.0.0, the time of iOS 10),  
+  minus the newer names of `data/symbols/ios-cxx-introduced.txt`; no names of `libcxx-extra.txt`. It is an approximation  
+  of the libc++ of iOS 10.3, not Apple's list. The headers check availability for the features that have annotations  
+  (`std::filesystem`, `to_chars` of floating-point types, atomic waiting, aligned `new` are compile errors). They do not  
+  annotate `std::bad_optional_access`, `bad_any_cast` and `bad_variant_access` (iOS 12): `optional::value()`, `any_cast`  
+  and `std::get` of a `variant` compile and fail to link.
+- `libc++abi` is not filtered by that list: its names come from the export lists of LLVM 21.1.8's libc++abi, minus those of  
+  `ios-cxx-introduced.txt`; no typed `operator new`. `libc++` re-exports them. Of the names that the ABI list of LLVM 4.0.0  
+  does not have, 8 are left out, as `libcxxabi` of `llvmorg-4.0.0` has them neither in its sources nor in its export lists:  
+  `__cxa_call_terminate`, `__cxa_init_primary_exception` and the type information of `char8_t` (`__ZTIDu` and the like;  
+  `EmitFundamentalRTTIDescriptors` of clang 4.0.0 does not have `char8_t`). The other 51 are kept; that iOS 10.3 had them  
+  is an approximation:  
+  `__ZTIDh`, `__ZTIN10__cxxabiv116__enum_type_infoE`, `__ZTIN10__cxxabiv116__shim_type_infoE`,  
+  `__ZTIN10__cxxabiv117__array_type_infoE`, `__ZTIN10__cxxabiv117__class_type_infoE`,  
+  `__ZTIN10__cxxabiv117__pbase_type_infoE`, `__ZTIN10__cxxabiv119__pointer_type_infoE`,  
+  `__ZTIN10__cxxabiv120__function_type_infoE`, `__ZTIN10__cxxabiv120__si_class_type_infoE`,  
+  `__ZTIN10__cxxabiv121__vmi_class_type_infoE`, `__ZTIN10__cxxabiv123__fundamental_type_infoE`,  
+  `__ZTIN10__cxxabiv129__pointer_to_member_type_infoE`, `__ZTIPDh`, `__ZTIPKDh`, `__ZTIPKg`, `__ZTIPKn`, `__ZTIPKo`,  
+  `__ZTIPg`, `__ZTIPn`, `__ZTIPo`, `__ZTIg`, `__ZTIn`, `__ZTIo`, `__ZTSDh`, `__ZTSN10__cxxabiv116__shim_type_infoE`,  
+  `__ZTSPDh`, `__ZTSPKDh`, `__ZTSPKg`, `__ZTSPKn`, `__ZTSPKo`, `__ZTSPg`, `__ZTSPn`, `__ZTSPo`, `__ZTSg`, `__ZTSn`,  
+  `__ZTSo`, `__ZTVN10__cxxabiv116__shim_type_infoE`, `___cxa_allocate_dependent_exception`,  
+  `___cxa_current_primary_exception`, `___cxa_decrement_exception_refcount`, `___cxa_deleted_virtual`,  
+  `___cxa_free_dependent_exception`, `___cxa_increment_exception_refcount`, `___cxa_new_handler`,  
+  `___cxa_rethrow_primary_exception`, `___cxa_terminate_handler`, `___cxa_throw_bad_array_new_length`,  
+  `___cxa_uncaught_exception`, `___cxa_uncaught_exceptions`, `___cxa_unexpected_handler`, `___gxx_personality_sj0`
+- The `_stret` math functions and `__sinpi`,  
+  `__cospi` are in the list from iOS 7 on (`data/symbols/libsystem-extra.txt`); `__tanpi` and the  
+  non-`_stret` `__sincospi`, which `<math.h>` declares, are left out for 32-bit ARM by choice: no public source says which  
+  release has them. (LLVM 23.1.6 would call `__sincospi` there from iOS 7 on and calls that release a guess; 21.1.8 does not call it.)
+- `__int128` helpers are left out. The builtins of compiler-rt are those that `apple_versioning.c` keeps in  
+  libSystem of 32-bit ARM. That `armv7k` of the watch has the same ones is chosen.
+
+**Exceptions:** `armv7` and `armv7s` unwind with setjmp and longjmp: libSystem has the `_Unwind_SjLj_*` functions of  
+`Unwind-sjlj.c` and `___gcc_personality_sj0`, libc++abi `___gxx_personality_sj0`. `armv7k`  
+uses DWARF (`___gxx_personality_v0`).
+
+**`arm64`:** the names are those of the 26.5 SDK, cut at 10.3 like those of `armv7`; for libc++ the ABI list of `arm64`  
+(LLVM 21.1.8), cut with the list of LLVM 4.0.0. LLVM defaults `arm64` to iOS 7.0 (`llvm/lib/TargetParser/Triple.cpp`,  
+[`getiOSVersion`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/llvm/lib/TargetParser/Triple.cpp)). There is no `arm64e`: the same file has it from iOS 14 on (`getMinimumSupportedOSVersion`).  
+`arm64` unwinds with DWARF or compact unwind tables (`___gxx_personality_v0`).
+
+**Startup object:** a 32-bit deployment target below iOS 6.0 needs `crt1.3.1.o` (Clang, `Darwin.cpp`,  
+`addStartObjectFileArgs`), made from Csu-85  
+with `clang -target armv7-apple-ios`. Csu is not in the manifest of macOS 26.5; `data/ios-projects.txt` pins it.
+
+**Chosen by the generator:** the lowest deployment target 5.0; `Version` and `DefaultDeploymentTarget` 10.3 and  
+`MaximumDeploymentTarget` 10.3.99; the display name says that the headers are those of iOS 26.5; that libSystem has  
+`__Unwind_GetDataRelBase` and `__Unwind_GetTextRelBase` with the other 14 `_Unwind_SjLj_*` and `_Unwind_*` functions,  
+although they have no `NOT_HERE_BEFORE_5_0` line; that libSystem has `___gcc_personality_sj0` (`Darwin-excludes/ios6-armv7.txt`  
+leaves it out of compiler-rt without a reason for the single name); the iOS releases of `_sysdir_*`, `____chkstk_darwin`,  
+`___chkstk_darwin` and `__availability_version_check`, taken from the macOS releases of the same year.
+
+**Limits:**
+
+- Headers of 26.5 declare functions and macros that the real 10.3 SDK does not have.  
+  Code that decides by a macro (`UTIME_OMIT` for  
+  `utimensat`) takes the newer path and then fails to link. `-Werror=unguarded-availability` shows calls  
+  of newer functions.
+- `ld64.lld` does not link `armv6`, `armv7`, `armv7s` or `armv7k`: use ld64 of cctools-port. `ld64.lld` of LLVM  
+  23.1.6 also crashes on an  
+  Objective-C program for `arm64_32`.
+
+**Checks:** `tests/platform-check.sh` takes an iPhoneOS 10.3 SDK (`arm64` with the target 7.0) and checks `armv7k` of the watch SDK, with  
+`--ld-armv7 LD` (and the like).
+
+---
+
+### iPhoneOS 4.2 SDK (armv6 and armv7)
+
+`--platform iphoneos --core --ios-version 4.2` makes `iPhoneOS4.2.sdk` for `armv6` and `armv7`,  
+in the way of the 10.3 SDK above.
+
+**Further files and sources:**
+
+- `data/libraries.txt`, `data/symbols/compiler-rt-arm.txt`,  
+  `data/symbols/libunwind-sjlj.txt`, `data/symbols/ios-introduced.txt`
+- [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8):  
+  `clang/lib/Driver/ToolChains/Darwin.cpp` (`-lgcc_s.1` and `crt1.3.1.o`  
+  below iOS 5.0; the comment in `getSupportedSanitizers` on the C++ library before iOS 5)
+- [GCC](https://github.com/gcc-mirror/gcc/blob/releases/gcc-15.2.0/gcc/config/darwin.h):  
+  `gcc/config/darwin.h` (`/usr/lib/libgcc_s.1`)
+- `apple_versioning.c` (LLVM) and `Unwind-sjlj.c` (libunwind-35.3, `NOT_HERE_BEFORE_5_0`):  
+  where the functions were before iOS 4.3 and 5.0
+- apple-oss libstdcxx-104.1, `src/stdexcept.cc` (only for the condition on `_LIBCPPABI_VERSION`, below)
+
+**`libgcc_s.1.tbd`:** the compiler helpers (`___divsi3`, ...), `___gcc_personality_sj0` and the `_Unwind_SjLj_*`  
+functions are in  
+`libgcc_s.1` here, not in libSystem. The  
+[`Makefile`](https://github.com/apple-oss-distributions/libgcc/blob/libgcc-14.2/Makefile#L76-L87) of Apple's libgcc-14.2 links the library  
+for iPhoneOS (`install-iPhoneOS`) with the install name `/usr/lib/libgcc_s.1.dylib`, compatibility version 1 and the list  
+[`reexports.exp`](https://github.com/apple-oss-distributions/libgcc/blob/libgcc-14.2/reexports.exp). The stub has the 132 names of that list.
+
+**`libstdc++` instead of libc++:** iOS had no C++11 library before 5.0 (Clang, `Darwin.cpp`). The SDK has the headers of  
+[libstdcxx-53.4](https://github.com/apple-oss-distributions/libstdcxx/tree/libstdcxx-53.4) (GCC 4.2.1) and the link stub  
+`libstdc++.6.0.9.tbd` with the links `libstdc++.6.tbd` and `libstdc++.tbd`.
+
+- There is no `<cxxabi.h>`: iOS 4.2 has no libc++abi, the project does not have the header, and no header of 53.4  
+  includes it. That of libc++abi defines `_LIBCPPABI_VERSION`, with which  
+  [`src/stdexcept.cc`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-104.1/src/stdexcept.cc) of libstdcxx-104.1  
+  leaves out the destructors and `what()` of `logic_error` and `runtime_error` (that of 53.4 always defines them).
+- The symbols are those of [`exports/libstdcxx-armv6.exp`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-53.4/exports/libstdcxx-armv6.exp) and  
+  [`exports/libstdcxx-armv7.exp`](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-53.4/exports/libstdcxx-armv7.exp), which have the same names: the  
+  [Xcode project](https://github.com/apple-oss-distributions/libstdcxx/blob/libstdcxx-53.4/libstdcxx.xcodeproj/project.pbxproj) takes `exports/libstdcxx-$(CURRENT_ARCH).exp`, and its  
+  Debug configuration lists `armv6` in `ARCHS`. The lists have the C++ ABI functions (`___cxa_throw`, ...) and `___gxx_personality_sj0`.
+- iOS 4.2 had libstdcxx-39: [distribution-iOS](https://github.com/apple-oss-distributions/distribution-iOS/blob/ios-42/release.json),  
+  tag `ios-42`. The install name and the versions of the stub are those of  
+  [libstdcxx-39](https://github.com/apple-oss-distributions/libstdcxx/tree/libstdcxx-39): `/usr/lib/libstdc++.6.dylib` (`Makefile`), current  
+  version 7.9 and compatibility version 7 (`libtool_VERSION=6:9:0` in `configure.ac`, converted by `ltmain.sh`).
+- The headers and the lists are those of 53.4 (chosen), as 39 has no export lists per architecture. 53.4 is the newest tag  
+  with lists of their own for `armv6` and `armv7`: the projects of 56 and later take `libstdcxx-iOS.exp` (`BASE_ARCH_armv6 = iOS`). The list of 104.1  
+  has 7 more destructors (`__ZNSt11range_errorD2Ev`, ...) and 2 fewer `_M_findIc` instantiations. Programs get the destructors  
+  from the headers; `tests/programs/ios_cxx98.cpp` derives from these classes.
+- The eight `operator new` and `delete` are weak (`__attribute__((__weak__))` in `src/new_op*.cc` and `src/del_op*.cc`  
+  of 53.4).
+- `data/ios-projects.txt` pins the project, as the manifest of macOS 26.5 does not have it.
+- More on the project: [libstdc++ (GCC 4.2.1)](#libstdc-gcc-421).
+
+**Symbol lists:** as for 10.3, cut at 4.2. Functions of `libobjc` that the headers of objc4 mark as newer,  
+among them those of ARC  
+(iOS 5.0), are left out. A name without an availability annotation is kept,  
+so the lists have names that iOS 4.2 did not have.  
+ARC and `@autoreleasepool` need `libarclite` and Foundation on this target; the SDK has neither.
+
+**Chosen by the generator:** the lowest and the default deployment target 4.2; `Version` 4.2 and  
+`MaximumDeploymentTarget` 4.2.99; that `libgcc_s.1` of iOS 4.2 has the names of libgcc-14.2 (iOS 4.2 itself is not  
+named there); its current version 1, the lowest possible one.
+
+The `__atomic_*` helpers are left out: `apple_versioning.c` hides them up to iOS 6.1 (`NOT_HERE_IN_10_8_AND_EARLIER`).
+
+**`SDKSettings.json`:** Clang compiles `--target=armv6-apple-ios4.2` for `armv6k`, and Clang 23 warns  
+(`-Wincompatible-sysroot`) when the SDK does not name that architecture. `SupportedTargets` therefore has a  
+second entry, `iphoneos-armv6k`; the SDK has no `armv6k` libraries of its own.  
+Sources: [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) `clang/lib/Driver/ToolChains/Darwin.cpp`  
+(`VerifyTripleForSDK`) and `clang/lib/Basic/DarwinSDKInfo.cpp`. The name of the entry is chosen by the generator.
+
+**Checks:** `tests/platform-check.sh` takes the SDK with `--ld-armv6 LD` and `--ld-armv7 LD`.
+
+---
+
+### AppleTVOS and AppleTVSimulator SDKs (experimental)
+
+**Files:**
+
+- `make-open-sdk.sh` (`--platform appletvos|appletvsimulator`), `lib/common.sh` (`set_platform`, `plat_target`),  
+  `lib/meta.sh` (`meta_ios_settings`), `lib/headers.sh`
+- `helpers/write_tbd.py` (`--os`), `helpers/clang_scan.py` (`PLATFORMS`)
+- `data/headers-embedded/usr/include/TargetConditionals.h`
+
+**Sources:**
+
+- [xnu](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6):  
+  `bsd/sys/cdefs.h` (`XNU_PLATFORM_AppleTVOS`, `XNU_PLATFORM_AppleTVSimulator`),  
+  `makedefs/MakeInc.def`, `libsyscall/Libsyscall.xcodeproj/project.pbxproj` (`MAP_PLATFORM_appletvos = iPhoneOS`)
+- [apple-oss Libc](https://github.com/apple-oss-distributions/Libc/tree/Libc-1752.120.2): `Platforms/appletvos`
+- [AvailabilityVersions](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-157.2):  
+  `availability.dsl` (the tvOS versions up to 17.3), `data/availability-extra.dsl` (26.x, with its sources)
+- Apple's [Xcode system requirements](https://developer.apple.com/xcode/system-requirements): Xcode 26.5 has the tvOS 26.5 SDK
+- [Clang](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8): the triples  
+  `arm64-apple-tvos`, `-tvos-simulator`,  
+  `clang/lib/Basic/Targets/OSTargets.cpp` (`__ENVIRONMENT_TV_OS_VERSION_MIN_REQUIRED__`, not the iPhone macro),  
+  `clang/lib/Basic/DarwinSDKInfo.cpp` (the SDK names `appletvos`, `appletvsimulator`; `VersionMap.iOS_<os>`),  
+  `clang/lib/Sema/SemaDeclAttr.cpp` (tvOS and watchOS availability taken from that of iOS through the map)
+- [LLVM TextAPI](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8):  
+  `llvm/include/llvm/BinaryFormat/MachO.def`, `llvm/include/llvm/TextAPI/Architecture.def` and `llvm/lib/TextAPI/Target.cpp`  
+  (the `.tbd` targets `arm64-tvos`, ...)
+
+**Details:**
+
+The tvOS SDKs are made like the iOS SDKs: the same projects, the header scripts get the platform,  
+the symbol scans use a target of  
+tvOS 17.0, and the `.tbd` files get the targets `arm64-tvos`, `x86_64-tvos-simulator` and `arm64-tvos-simulator`.
+- `TargetConditionals.h`: `TARGET_OS_TV` and `TARGET_OS_IPHONE` are 1, `TARGET_OS_IOS` is 0.  
+  Clang does not define the  
+  iPhone version macro for tvOS, so the header tests `__ENVIRONMENT_TV_OS_VERSION_MIN_REQUIRED__`  
+  (the values are those of Clang's `TargetOSMacros.def`, see [`TargetConditionals.h`](#targetconditionalsh)).
+- `SDKSettings.json` of tvOS and watchOS has `VersionMap.iOS_tvOS` or `VersionMap.iOS_watchOS`,  
+  the pairs of the groups of the DSL.
+- The system call maps of xnu are those of `iPhoneOS` for the device (`MAP_PLATFORM`), of `MacOSX` for the simulator  
+  (chosen, `MAP_PLATFORM` has no entry for it).
+- Functions that tvOS prohibits (`system`, `fork`, `exec*`) are errors in the headers but stay in `libSystem.B.tbd`.
+
+The architectures are the standard ones of swift-build: [`tvOSDevice.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/tvOSDevice.xcspec#L23-L24)  
+(`arm64`) and [`tvOSSimulator.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/tvOSSimulator.xcspec#L23-L24) (`arm64`, `x86_64`).
+
+**Chosen by the generator:**
+
+- The lowest deployment target 13.0, the scan target tvOS 17.0, `ProductName` `tvOS` of `SystemVersion.plist`.
+
+**Not in the Open SDK:** frameworks and the libraries of the full SDK.
+
+---
+
 ### `SystemVersion.plist`, the releases
 
 **Files:**
@@ -1923,6 +2442,15 @@ Files that tell Clang and OSXCross the version of the Open SDK and what it suppo
 **Details:**
 
 - `ProductVersion` is the macOS release of the Open SDK (`--macos`), `ProductName` is `macOS`.
+- The other platforms have the builds of `data/platform-builds.txt`. For 26.5 they come from Apple's release pages:  
+  [iOS](https://developer.apple.com/news/releases/release-20260511a/) `23F77`,  
+  [tvOS](https://developer.apple.com/news/releases/release-20260511d/) `23L471`,  
+  [watchOS](https://developer.apple.com/news/releases/release-20260511f/) `23T570`,  
+  [visionOS](https://developer.apple.com/news/releases/release-20260511e/) `23O471`.  
+  For 26.0 they come from the files of  
+  [AppleDB](https://github.com/littlebyteorg/appledb/tree/5b106bfccb624f8920bef29e57cb53cefdcf5f36/osFiles): `23A341`, `23J353`, `23R352`, `23M336`.
+- `ProductBuildVersion` is empty for the simulators and for iOS 10.3 and 4.2 (chosen: these SDKs are made from the sources  
+  of macOS 26.x).
 - `ProductBuildVersion` is the public build of the release where `data/releases.txt` names one, else empty  
   (`OPEN_SDK_BUILD_VERSION` sets another value). The build is that of AppleDB for the release (x.y, as the manifests are pinned):
   - macOS 10.9, 10.10, 10.11: `13F34` (10.9.5), `14F27` (10.10.5), `15G31` (10.11.6), from the files of  
@@ -2104,7 +2632,8 @@ in the file either.
 **Details:**
 
 The deployment target that Clang uses if neither the command line nor the environment gives one.
-- The value is the version of the Open SDK. In the four test inputs the key equals `Version`.
+- The value is the version of the Open SDK, for every platform. In the four test inputs, which are macOS SDKs,  
+  the key equals `Version`.
 - Clang reads the key since commit 901817e3a9 (August 2026) and ignores the whole file without it, with the warning  
   "SDK settings were ignored as 'SDKSettings.json' could not be parsed". It reads it only at the top level of the file.
 - Before that commit, also in LLVM 23.1.6, Clang used `Version` for this, so the default stays the same.

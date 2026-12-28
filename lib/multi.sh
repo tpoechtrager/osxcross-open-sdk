@@ -11,8 +11,8 @@
 # tarball_name RELEASE VARIANT LABEL: the file name of a tarball (LABEL: generator_label)
 tarball_name() {
   case $2 in
-    full) echo "MacOSX$1-open-sdk-$3.tar.xz";;
-    *)    echo "MacOSX$1-open-core-sdk-$3.tar.xz";;
+    full) echo "${PLAT_SDK_NAME:-MacOSX}$1-open-sdk-$3.tar.xz";;
+    *)    echo "${PLAT_SDK_NAME:-MacOSX}$1-open-core-sdk-$3.tar.xz";;
   esac
 }
 

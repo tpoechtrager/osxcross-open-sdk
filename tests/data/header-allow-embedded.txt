@@ -1,0 +1,5 @@
+# Headers of usr/include that fail on their own only in the SDKs of the other platforms (in addition to header-allow.txt).
+mach/mach_vm.h      # xnu installs it there as its own #error
+sgtty.h             # sys/ioctl.h includes sys/ioctl_compat.h for it, which xnu's bsd/sys/Makefile installs only as a private header there
+sys/buf.h           # includes sys/kernel_types.h, private there as well
+sys/vnode_if.h      # includes sys/kernel_types.h, private there as well

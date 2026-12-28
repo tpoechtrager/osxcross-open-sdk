@@ -29,6 +29,8 @@ PLATFORMS = ("MacOSX DriverKit ExclaveKit ExclaveCore iPhoneSimulator "
              "iPhoneNanoSimulator tvSimulator AppleTVSimulator WatchSimulator "
              "iPhoneOS iPhoneOSNano tvOS AppleTVOS WatchOS BridgeOS").split()
 
+XR_PLATFORMS = ("XROS", "XRSimulator")
+
 XNU_PRIVATE = ["-UMACH_KERNEL_PRIVATE", "-UBSD_KERNEL_PRIVATE", "-UIOKIT_KERNEL_PRIVATE",
                "-ULIBKERN_KERNEL_PRIVATE", "-ULIBSA_KERNEL_PRIVATE",
                "-UPEXPERT_KERNEL_PRIVATE", "-UXNU_KERNEL_PRIVATE"]
@@ -45,10 +47,12 @@ def platform_prefix(src):
     return "XNU_PLATFORM_" if "-DXNU_PLATFORM_" in t else "PLATFORM_"
 
 
-def unifdef_flags(prefix="XNU_PLATFORM_"):
+def unifdef_flags(prefix="XNU_PLATFORM_", platform="MacOSX"):
     f = []
-    for p in PLATFORMS:
-        f.append(("-D%s%s" if p == "MacOSX" else "-U%s%s") % (prefix, p))
+    # XROS and XRSimulator (xnu's sys/cdefs.h) are only named for an xrOS SDK: the other SDKs keep the
+    # #ifdef blocks of the two as they are, as before
+    for p in PLATFORMS + (list(XR_PLATFORMS) if platform in XR_PLATFORMS else []):
+        f.append(("-D%s%s" if p == platform else "-U%s%s") % (prefix, p))
     f += XNU_PRIVATE
     f += ["-UKERNEL_PRIVATE", "-UKERNEL", "-UDRIVERKIT", "-UEXCLAVEKIT", "-UEXCLAVECORE",
           "-USCHED_TEST_HARNESS"]
@@ -69,8 +73,9 @@ def vpaths(src, d):
 
 
 class Evaluator:
-    def __init__(self, src, tmpdir):
+    def __init__(self, src, tmpdir, platform="MacOSX"):
         self.src = src
+        self.platform = platform
         # next to the output, not in /tmp: removed again by close()
         self.stub = tempfile.mkdtemp(prefix="xnu-stub-", dir=tmpdir)
         for n in ("cmd", "def", "rule", "dir"):
@@ -84,10 +89,11 @@ class Evaluator:
         mk = os.path.join(self.src, d, "Makefile")
         wrapper = os.path.join(self.stub, "dump.mk")
         with open(wrapper, "w") as f:
-            f.write("SRCROOT := %s\nPLATFORM := MacOSX\nCURRENT_ARCH_CONFIG := %s\n"
-                    "CURRENT_MACHINE_CONFIG := NONE\n" % (self.src, arch))
-            f.write("SUPPORTED_EMBEDDED_PLATFORMS := iPhoneOS iPhoneOSNano tvOS AppleTVOS WatchOS BridgeOS\n"
-                    "SUPPORTED_SIMULATOR_PLATFORMS := iPhoneSimulator iPhoneNanoSimulator tvSimulator AppleTVSimulator WatchSimulator\n")
+            f.write("SRCROOT := %s\nPLATFORM := %s\nCURRENT_ARCH_CONFIG := %s\n"
+                    "CURRENT_MACHINE_CONFIG := NONE\n" % (self.src, self.platform, arch))
+            # (the lists of xnu's makedefs/MakeInc.cmd; a Makefile that includes it sets them again)
+            f.write("SUPPORTED_EMBEDDED_PLATFORMS := iPhoneOS iPhoneOSNano tvOS AppleTVOS WatchOS XROS BridgeOS\n"
+                    "SUPPORTED_SIMULATOR_PLATFORMS := iPhoneSimulator iPhoneNanoSimulator tvSimulator AppleTVSimulator WatchSimulator XRSimulator\n")
             f.write("include %s\n" % mk)
             f.write("export MakeInc_cmd := %s/MakeInc.cmd\n" % self.stub)
             f.write("dump:\n")
@@ -134,20 +140,23 @@ MIN_FILES = 300
 def main(argv):
     p = argparse.ArgumentParser(prog="xnu_headers.py", description="Install the public xnu headers.")
     p.add_argument("xnu_src")
+    p.add_argument("--platform", default="MacOSX", choices=("MacOSX", "iPhoneOS", "iPhoneSimulator", "AppleTVOS", "AppleTVSimulator",
+                                                     "WatchOS", "WatchSimulator", "XROS", "XRSimulator"),
+                   help="the platform of the headers (XNU_PLATFORM_<name>)")
     p.add_argument("--print-flags", action="store_true",
                    help="only print the unifdef flags for the headers of that xnu")
     p.add_argument("rest", nargs="*", metavar="DESTDIR UNIFDEF DECOMMENT")
     a = p.parse_args(argv[1:])
     if a.print_flags:
-        print(" ".join(unifdef_flags(platform_prefix(a.xnu_src))))
+        print(" ".join(unifdef_flags(platform_prefix(a.xnu_src), a.platform)))
         return 0
     if len(a.rest) != 3:
         p.error("DESTDIR, UNIFDEF and DECOMMENT are needed")
     src = a.xnu_src
     dest, unifdef, decomment = a.rest
-    flags = unifdef_flags(platform_prefix(src))
+    flags = unifdef_flags(platform_prefix(src), a.platform)
     os.makedirs(dest, exist_ok=True)
-    ev = Evaluator(src, os.path.dirname(os.path.abspath(dest)))
+    ev = Evaluator(src, os.path.dirname(os.path.abspath(dest)), a.platform)
     try:
         run(ev, src, dest, unifdef, decomment, flags)
     finally:

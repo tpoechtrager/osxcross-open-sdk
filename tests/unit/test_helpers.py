@@ -238,6 +238,60 @@ class TreeHash(Tmp):
         self.assertNotEqual(run("tree_hash.py", self.path("t1"))[1], base)
 
 
+class CutSyms(Tmp):
+    def test_names_newer_than_the_version(self):
+        syms = self.write("s", "armv7 _a\narmv7 _new\narmv7 _new$NOCANCEL\narmv7 ___new\narmv7 ___new_nocancel\n"
+                               "armv7 _opt\narmv7 _old\narmv7 ___other\n")
+        newer = self.write("n", "_new\n")
+        intro = self.write("i", "# comment\n_opt 13.0  # later\n_old 10.0\n")
+        rc, out, err = run("cut_syms.py", syms, "--version", "10.3", "--newer", newer, "--introduced", intro)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("5 of 8", out)
+        self.assertEqual(read(syms), "armv7 _a\narmv7 _old\narmv7 ___other\n")
+
+
+class PlatformTargets(Tmp):
+    def test_scan_target_of_an_older_platform_version(self):
+        m = load("clang_scan")
+        m.configure("ios")
+        self.assertEqual(m.scan_target("10.3"), "10.3")
+        self.assertEqual(m.scan_target("26.5"), m.PLATFORMS["ios"][3])
+        m.configure("macos")
+        self.assertEqual(m.scan_target("10.13"), "10.13")
+
+    def test_tbd_targets_of_32_bit_arm(self):
+        for os_name, arch in (("ios", "armv6"), ("ios", "armv7"), ("ios", "armv7s"), ("watchos", "armv7k")):
+            syms = self.write("s", arch + " _a\n")
+            out = self.path("o.tbd")
+            rc, _, err = run("write_tbd.py", out, "/usr/lib/libx.dylib", "1", syms, "--compat", "1", "--os", os_name,
+                             "--archs", arch)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("targets:         [ %s-%s ]" % (arch, os_name), read(out))
+
+    def test_personality_of_sjlj_architectures(self):
+        m = load("cxx_syms")
+        for name, text in (("cxxabiv1", ""), ("fundamental-types", ""), ("itanium-base", "_base\n"), ("std-misc", ""),
+                           ("new-delete", ""), ("std-exceptions", ""), ("itanium-exceptions", ""),
+                           ("personality-v0", "___gxx_personality_v0\n"), ("personality-sjlj", "___gxx_personality_sj0\n")):
+            self.write("llvm/libcxxabi/lib/%s.exp" % name, text)
+        fake = type(sys)("cxx_derived_syms")
+        fake.derive = lambda *a: {"_derived"}
+        old = sys.modules.get("cxx_derived_syms")
+        sys.modules["cxx_derived_syms"] = fake
+        try:
+            for arch, want in (("armv6", "___gxx_personality_sj0"), ("armv7", "___gxx_personality_sj0"), ("armv7s", "___gxx_personality_sj0"),
+                               ("armv7k", "___gxx_personality_v0")):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    m.main(["cxx_syms.py", self.path("llvm"), self.tmp, "--archs", arch, "--target-version", "10.3"])
+                names = [l.split()[1] for l in read(self.path("libcxxabi.syms")).splitlines()]
+                self.assertEqual(sorted(names), sorted(["_base", want]), arch)
+        finally:
+            if old is None:
+                del sys.modules["cxx_derived_syms"]
+            else:
+                sys.modules["cxx_derived_syms"] = old
+
+
 class AvailDsl(Tmp):
     DSL = "version macos 13.3\nversion ios 16.4\nversion macos 14.0\nversion ios 17.0\nversion macos 15.0\nversion ios 18.0\n"
 
@@ -383,7 +437,13 @@ class CsuObjects(Tmp):
         self.assertEqual(m.needed("10.6"), ["crt1.10.6.o", "gcrt1.o"])
         self.assertEqual(m.needed("10.5"), ["crt1.10.5.o", "dylib1.10.5.o", "bundle1.o", "crt1.10.6.o", "gcrt1.o"])
         self.assertEqual(sorted(m.needed("10.4")), sorted(n for n, _ in m.NEEDS))
-        self.assertEqual({n for n, _ in m.NEEDS}, set(m.RECIPES))
+        self.assertEqual({n for n, _ in m.NEEDS + m.NEEDS_IOS}, set(m.RECIPES))
+
+    def test_the_objects_of_ios(self):
+        m = load("write_csu_objects")
+        self.assertEqual(m.needed("5.0", ios=True), ["crt1.3.1.o"])
+        self.assertEqual(m.needed("6.0", ios=True), [])
+        self.assertIn("crt1.3.1.o", m.RECIPES)
 
     def test_needed_status(self):
         for target, rc in (("10.6", 0), ("10.8", 0), ("10.9", 1), ("11.0", 1)):
@@ -482,7 +542,17 @@ class MakeLicenses(Tmp):
         self.assertIn("libstdcxx", md)
         self.assertIn("keymgr", md)
 
+    def test_llvm_only_with_libcxx(self):
+        # iOS 4.2 has libstdc++ instead of libc++
+        _, md = self.run_it("core", False)
+        self.assertNotIn("| LLVM ", md)
+        os.makedirs(self.path("sdk/usr/include/c++/v1"))
+        _, md = self.run_it("core", False)
+        self.assertIn("| LLVM libc++ |", md)
+        self.assertIn("| LLVM libc++abi |", md)
+
     def test_core(self):
+        os.makedirs(self.path("sdk/usr/include/c++/v1"))
         out, md = self.run_it("core", False)
         self.assertTrue(md.startswith("# Licenses of the open SDK (core SDK)\n"))
         self.assertIn("| xnu | xnu-1.0 |", md)
@@ -618,17 +688,29 @@ class GenSymbols(Tmp):
             for release in ("13.3", "26.5"):
                 self.assertEqual(m.never_exported(self.path("src"), arch, release), hidden, (arch, release))
         self.assertEqual(m.never_exported(self.path("src"), "arm64", "11.3"), hidden)
+        m.clang_scan.configure("ios-simulator")
+        self.addCleanup(m.clang_scan.configure, "macos")
+        self.assertEqual(m.never_exported(self.path("src"), "x86_64", "12.3"), hidden)
 
-    def kept(self, arch, syms, syscalls=()):
+    def kept(self, os_name, arch, syms, syscalls=()):
         m = load("libsystem_syms")
+        m.clang_scan.configure(os_name)
+        self.addCleanup(m.clang_scan.configure, "macos")
         self.write("src/xnu/libsyscall/Platforms/syscall.map", "_fsync ___fsync\n")
         self.write("src/xnu/libsyscall/Platforms/MacOSX/%s/syscall.map" % arch, "_stat ___stat64\n")
         self.write("src/xnu/libsyscall/custom/custom.s", "")
         self.write("src/Libm/Exports/libm_Intel.a.exp", "_sin\n_drem\n___fpclassifyd\n_cos$fenv_access_off\n")
-        return m.kept_symbols(arch, set(syms), set(), {"drem", "a"}, set(), self.path("src"), set(syscalls), set())
+        self.write("sdk/usr/include/architecture/arm/math.h", "/* drem */\n#define NAN __nan( )\nextern double sin(double);\n")
+        return m.kept_symbols(arch, set(syms), set(), {"drem", "a"}, set(), self.path("src"), set(syscalls), set(),
+                              sdk=self.path("sdk"))
 
     def test_the_target_of_a_syscall_alias_needs_a_stub(self):
-        self.assertEqual(self.kept("arm64", ["_a"], ["___fsync"]), {"_a", "_fsync", "___fsync", "_stat"})
+        self.assertEqual(self.kept("macos", "arm64", ["_a"], ["___fsync"]), {"_a", "_fsync", "___fsync", "_stat"})
+
+    def test_math_functions_of_the_x86_64_simulators(self):
+        base = {"_fsync", "_stat"}
+        self.assertEqual(self.kept("macos", "x86_64", ["_drem"]) - base, {"_sin", "_drem", "___fpclassifyd", "_cos$fenv_access_off"})
+        self.assertEqual(self.kept("ios-simulator", "x86_64", ["_drem"]) - base, {"_sin"})
 
     def test_i386_custom_globals(self):
         # custom.s of xnu: each architecture takes the names of its own part
@@ -1127,7 +1209,7 @@ class DataFiles(unittest.TestCase):
         for (name, rel), (cur, compat, src) in data_files.read_library_versions(
                 os.path.join(DATA, "library-versions.txt")).items():
             self.assertIn(name, libs)
-            self.assertIn(rel, rels)
+            self.assertIn(rel, rels | {"ios10.3", "ios4.2"})
             self.assertTrue(src, name)
         self.assertEqual(data_files.library_values(DATA, "libz.1", "10.15"), ("/usr/lib/libz.1.dylib", "1.2.11", "1"))
         self.assertEqual(data_files.library_values(DATA, "libz.1", "26.5")[1], libs["libz.1"][1])
@@ -1280,6 +1362,18 @@ class Availability(Tmp):
         m = load("clang_scan")
         self.assertEqual(m.macos_introduced(self.TEXT), [None, (11, 0), (11, 0), (10, 4), (11, 0), None])
 
+    def test_unavailable(self):
+        m = load("clang_scan")
+        attr = "| |-AvailabilityAttr 0x5 <col:35, col:69> %s 0 0 0 Unavailable \"\" \"\" 0\n"
+        text = ("|-FunctionDecl 0x4 <a.h:1:1, col:71> col:12 mac 'int (void)' extern\n" + attr % "ios" + attr % "Implicit tvos" +
+                "|-FunctionDecl 0x6 <a.h:2:1, col:71> col:12 fork 'int (void)' extern\n" + attr % "tvos" + attr % "watchos" +
+                "|-FunctionDecl 0x7 <a.h:3:1, col:71> col:12 f 'int (void)' extern\n")
+        self.addCleanup(m.configure, "macos")
+        self.assertEqual(m.unavailable(text), [False] * 3)
+        for os_name, want in (("ios", True), ("tvos", True), ("watchos-simulator", False)):
+            m.configure(os_name)
+            self.assertEqual(m.unavailable(text), [want, False, False], os_name)
+
     def test_release_key(self):
         m = load("clang_scan")
         self.assertEqual(m.release_key("10.15.4"), (10, 15))
@@ -1354,6 +1448,49 @@ class LegacyAvailability(Tmp):
         # again: nothing is added twice
         rc, out, err = run("legacy_availability.py", inc, h)
         self.assertEqual((rc, out), (0, ""), err)
+
+
+class DerivedCxxSymbols(unittest.TestCase):
+    """cxx_derived_syms.derive(), with the compiler, llvm-nm and the ABI lists replaced"""
+
+    def derive(self, abi, ref, own, typeinfo_list=None):
+        m = load("cxx_derived_syms")
+        m.sources = lambda root: ["a.cpp"]
+        m.find_nm = lambda clang: "nm"
+        m.compile_all = lambda clang, root, stage, target, outdir, files, may_fail: {"a.cpp": target}
+        m.defined = lambda nm, objs: set({"ref-t": ref, "own-t": own}[objs[0]])
+        m.abilist = lambda root, arch: set(abi[arch])
+        return m.derive("root", "stage", "clang", "arm64_32", "own-t", "arm64", "ref-t", typeinfo_list=typeinfo_list)
+
+    def test_other_width(self):
+        got = self.derive({"arm64": ["__Zfl", "__Zg", "__Zlisted"]}, ["__Zfl", "__Zg"], ["__Zfx", "__Zg"])
+        self.assertEqual(got, {"__Zfx", "__Zg", "__Zlisted"})
+
+    def test_typeinfo_that_only_the_architecture_has(self):
+        abi = {"arm64": [], "x86_64": ["__ZTI1a"]}
+        got = self.derive(abi, [], ["__ZTI1a", "__ZTS1b", "__Zf"], typeinfo_list="x86_64")
+        self.assertEqual(got, {"__ZTI1a", "__Zf"})
+
+
+class TargetConditionals(unittest.TestCase):
+    """The two TargetConditionals.h (macOS SDKs and the others) give the same values for macOS"""
+
+    def values(self, clang, header, arch):
+        r = subprocess.run([clang, "-target", arch + "-apple-macos11", "-nostdinc", "-E", "-dM", "-x", "c", header],
+                           capture_output=True, text=True, check=True)
+        return {w[1]: w[2:] for w in (l.split() for l in r.stdout.splitlines())
+                if len(w) > 1 and w[1].startswith("TARGET_")}
+
+    def test_same_macos_values(self):
+        clang = shutil.which("clang")
+        if clang is None:
+            self.skipTest("no clang")
+        mac, other = (os.path.join(DATA, d, "usr", "include", "TargetConditionals.h")
+                      for d in ("headers", "headers-embedded"))
+        for arch in ("x86_64", "arm64", "i386"):
+            a, b = self.values(clang, mac, arch), self.values(clang, other, arch)
+            self.assertIn("TARGET_OS_OSX", a)
+            self.assertEqual(a, b, arch)
 
 
 if __name__ == "__main__":

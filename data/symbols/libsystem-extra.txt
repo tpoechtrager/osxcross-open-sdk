@@ -18,7 +18,7 @@ ____chkstk_darwin               i386,x86_64,arm64 !10.9,!10.10,!10.11,!10.12,!10
 __availability_version_check    all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # called by compiler-rt (llvm-project: compiler-rt/lib/builtins/os_version_check.c, behind __builtin_available);
                                      # which declares it weak_import; no source names the library that defines it
 __pthread_mutex_enable_legacy_mode all !10.9,!10.10  # libpthread include/pthread/pthread_spis.h (pthread/pthread_spis.h before): macOS 10.11 and later, not on iOS, tvOS,
-                                     # watchOS and bridgeOS; no source outside of that header names it; dlsym finds it on macOS 27.3.1
+                                     # watchOS and bridgeOS (macos-only.txt); no source outside of that header names it; dlsym finds it on macOS 27.3.1
 ___cxa_atexit                   all  # Libc/stdlib/FreeBSD/atexit.c
 ___cxa_finalize                 all  # Libc/stdlib/FreeBSD/exit.c
 ___cxa_thread_atexit            all  # Libc/stdlib/FreeBSD/atexit.c
@@ -49,18 +49,21 @@ _isinf                          all  # isinf/isnan as functions: Libm/man3/fpcla
 _isnan                          all
 ___exp10                        all  # calls that the compiler makes instead of exp10(f), sincos(f) of the C library: LLVM, llvm/include/llvm/IR/RuntimeLibcalls.td
 ___exp10f                       all  # (__exp10, __exp10f: DarwinExp10) and llvm/lib/Analysis/TargetLibraryInfo.cpp (exp10 is "__exp10" on macOS 10.9 and later, every architecture);
-___sincos_stret                 x86_64,arm64  # __sincos_stret, __sincosf_stret: DarwinSinCosStret, darwinHasSinCosStret in llvm/include/llvm/IR/RuntimeLibcalls.h
-___sincosf_stret                x86_64,arm64  # (macOS 10.9 and later, 64-bit only, so not i386). Libm is not published for the releases before macOS 11, so no export list names them
-___sinpi                        x86_64,arm64  # sin, cos and tan of pi * x: clang/include/clang/Basic/Builtins.td (Sinpi, Cospi, Tanpi) and
-___sinpif                       x86_64,arm64  # clang/test/CodeGen/libcall-declarations.c; macOS 10.9 and later, not i386: hasSinCosPiStret in
-___cospi                        x86_64,arm64  # llvm/lib/Analysis/TargetLibraryInfo.cpp (sinpi, cospi and sincospi_stret).  It does not name tanpi, which
-___cospif                       x86_64,arm64  # gets the same limits by choice: Clang has it since January 2014 (llvm-project 87994450657e), when macOS 10.9 was current,
+# (32-bit ARM: LLVM calls the _stret functions and __sinpi and __cospi from iOS 7 on as well: darwinHasSinCosStret, and
+# hasSinCosPiStret in TargetLibraryInfo.cpp)
+___sincos_stret                 x86_64,arm64,armv7,armv7s,armv7k  # __sincos_stret, __sincosf_stret: DarwinSinCosStret, darwinHasSinCosStret in llvm/include/llvm/IR/RuntimeLibcalls.h
+___sincosf_stret                x86_64,arm64,armv7,armv7s,armv7k  # (macOS 10.9 and later on 64-bit, not i386). Libm is not published for the releases before macOS 11, so no export list names them
+___sinpi                        x86_64,arm64,armv7,armv7s,armv7k  # sin, cos and tan of pi * x: clang/include/clang/Basic/Builtins.td (Sinpi, Cospi, Tanpi) and
+___sinpif                       x86_64,arm64,armv7,armv7s,armv7k  # clang/test/CodeGen/libcall-declarations.c; macOS 10.9 and later, not i386: hasSinCosPiStret in
+___cospi                        x86_64,arm64,armv7,armv7s,armv7k  # llvm/lib/Analysis/TargetLibraryInfo.cpp (sinpi, cospi and sincospi_stret).  It does not name tanpi, which
+___cospif                       x86_64,arm64,armv7,armv7s,armv7k  # gets the same limits by choice: Clang has it since January 2014 (llvm-project 87994450657e), when macOS 10.9 was current,
 ___tanpi                        x86_64,arm64  # and Apple's clang-503.0.38 has it too (src/tools/clang/include/clang/Basic/Builtins.def)
 ___tanpif                       x86_64,arm64
-___sincospi                     x86_64,arm64  # LLVM calls them for llvm.sincospi: llvm/include/llvm/IR/RuntimeLibcalls.td (DarwinSinCosStret: macOS 10.9 and
-___sincospif                    x86_64,arm64  # later, 64-bit only; LLVM notes that the release is a guess), llvm/test/CodeGen/{X86,AArch64}/llvm.sincospi.ll
-___sincospi_stret               x86_64,arm64  # LLVM calls them instead of __sinpi and __cospi of the same value:
-___sincospif_stret              x86_64,arm64  # llvm/lib/Transforms/Utils/SimplifyLibCalls.cpp (insertSinCosCall), TargetLibraryInfo.cpp (hasSinCosPiStret)
+___sincospi                     x86_64,arm64  # LLVM calls them for llvm.sincospi: llvm/include/llvm/IR/RuntimeLibcalls.td (llvmorg-23.1.6, DarwinSinCosStret, which
+___sincospif                    x86_64,arm64  # calls the release a guess; 32-bit ARM from iOS 7.0 is in it too), llvm/test/CodeGen/{X86,AArch64}/llvm.sincospi.ll.
+                                              # 64-bit only by choice: no public source says that libSystem of 32-bit ARM has them
+___sincospi_stret               x86_64,arm64,armv7,armv7s,armv7k  # LLVM calls them instead of __sinpi and __cospi of the same value:
+___sincospif_stret              x86_64,arm64,armv7,armv7s,armv7k  # llvm/lib/Transforms/Utils/SimplifyLibCalls.cpp (insertSinCosCall), TargetLibraryInfo.cpp (hasSinCosPiStret)
 _bootstrap_get_root             all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # launchd-842.92.1: liblaunch/libbootstrap.c defines it, liblaunch/bootstrap_priv.h declares it (private; tmux's compat/daemon-darwin.c and
 _bootstrap_look_up_per_user     all !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # launchd's own launchctl.c call it, which the public headers do not declare)
 __res                           all  # _res of <resolv.h>: libresolv/res_state.c says the main thread's __res_state comes from libSystem, not from libresolv

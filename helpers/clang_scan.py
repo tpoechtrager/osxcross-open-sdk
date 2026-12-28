@@ -22,6 +22,35 @@ import subprocess
 import tempfile
 
 
+# The platform of the scans: macos, ios or ios-simulator (configure).  For iOS the release is the iOS version, which
+# is the macOS version in the releases that the generator makes iOS SDKs for (26.x).
+SCAN_OS = "macos"
+
+# The platforms of the scans: name -> (the OS of the clang triple, the environment suffix, the name of the platform in
+# the availability attributes of the AST dump, the scan target).  The scan targets are the versions of the platform
+# in the DSL of AvailabilityVersions group of macOS 14.0 (iOS 17.0, tvOS 17.0, watchOS 10.0, visionOS 1.0; a choice, like the
+# macOS one: the target selects branches of the headers).
+PLATFORMS = {
+    "ios": ("ios", "", "ios", "17.0"),
+    "ios-simulator": ("ios", "-simulator", "ios", "17.0"),
+    "tvos": ("tvos", "", "tvos", "17.0"),
+    "tvos-simulator": ("tvos", "-simulator", "tvos", "17.0"),
+    "watchos": ("watchos", "", "watchos", "10.0"),
+    "watchos-simulator": ("watchos", "-simulator", "watchos", "10.0"),
+    "xros": ("xros", "", "xros", "1.0"),
+    "xros-simulator": ("xros", "-simulator", "xros", "1.0"),
+}
+OS_CHOICES = ("macos",) + tuple(PLATFORMS)
+
+
+def configure(os_name):
+    """Set the platform of the scans (header_syms.py and libsystem_syms.py --os)."""
+    global SCAN_OS
+    if os_name not in OS_CHOICES:
+        raise SystemExit("clang_scan.py: unknown platform %s" % os_name)
+    SCAN_OS = os_name
+
+
 def scan_target(release):
     """The deployment target of the scans for the SDK of the macOS release RELEASE.  The target selects the
     branches of headers that test it (__MAC_OS_X_VERSION_MIN_REQUIRED: dirent.h declares dirfd as a function
@@ -31,6 +60,10 @@ def scan_target(release):
         were made with.  The lists of 11.3 to 14.3 are the same with the release itself as the target (a
         comparison of the SDKs made both ways); those of 15.5 and later are not (libcurses).
     tests/sdk-check.py compiles the headers with the same target."""
+    if SCAN_OS != "macos":
+        # the platform's scan target, or the SDK's version if that is older (--ios-version)
+        default = PLATFORMS[SCAN_OS][3]
+        return release if release_key(release) < release_key(default) else default
     return "14.0" if release_key(release) >= (11, 0) else release
 
 
@@ -102,6 +135,8 @@ def target_args(clang, arch, release):
     """the arguments of clang for the scans of ARCH in the SDK of the macOS release RELEASE (scan_target)"""
     version = scan_target(release)
     target = arch + "-apple-macosx" + version
+    if SCAN_OS != "macos":
+        target = "%s-apple-%s%s%s" % (arch, PLATFORMS[SCAN_OS][0], version, PLATFORMS[SCAN_OS][1])
     r = subprocess.run([clang, "-target", target, "-dM", "-E", "-x", "c", "/dev/null"],
                        capture_output=True, text=True)
     if r.returncode != 0:
@@ -110,6 +145,8 @@ def target_args(clang, arch, release):
     d = fallback_dir(clang, target)
     if d:
         args += ["-isystem", d]
+    if SCAN_OS != "macos" and "__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__" not in r.stdout:
+        raise SystemExit("clang_scan.py: the scans of an embedded platform need Clang 17 or newer (__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__)")
     if "__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__" not in r.stdout:
         args.append("-D__ENVIRONMENT_OS_VERSION_MIN_REQUIRED__=" + min_required_value(version))
     return args
@@ -143,29 +180,59 @@ def _skip_range(s):
     return ""
 
 
+def _scan_platform():
+    """The names of the platform of the scans in availability attributes"""
+    return ("macos", "macosx") if SCAN_OS == "macos" else (PLATFORMS[SCAN_OS][2],)
+
+
+def _availability_words(text_dump, platforms):
+    """For each top-level node of a text AST dump (clang -Xclang -ast-dump), in the order of the nodes: the
+    availability attributes of PLATFORMS, each as the list of its words from the platform on."""
+    res = []
+    for line in text_dump.splitlines():
+        if _TEXT_TOP.match(line):
+            res.append([])
+            continue
+        m = _TEXT_AVAIL.match(line) if res else None
+        if m:
+            words = _skip_range(line[m.end():]).split()
+            while words and words[0] in ("Inherited", "Implicit"):
+                words.pop(0)
+            if words and words[0] in platforms:
+                res[-1].append(words)
+    return res
+
+
+def unavailable(text_dump):
+    """Is each top-level node of a text AST dump unavailable on the platform of the scans and on iOS (always False
+    for macOS)?  These are the interfaces that only macOS has (NSAddImage, wordexp).  What only tvOS or watchOS
+    prohibits (fork, mach_msg) stays.  Chosen by the generator: a header shows the prohibition, not what
+    libSystem exports there."""
+    if SCAN_OS == "macos":
+        return [False] * len(_availability_words(text_dump, ()))
+    platforms = {"ios", PLATFORMS[SCAN_OS][2]}
+    return [{words[0] for words in attrs if "Unavailable" in words} == platforms
+            for attrs in _availability_words(text_dump, platforms)]
+
+
 def macos_introduced(text_dump):
     """The macOS release that each top-level node of a text AST dump (clang -Xclang -ast-dump) is
     introduced in by its availability attribute, as release_key, in the order of the nodes
     (None: no such attribute).  The JSON dump of Clang before 22 does not have the arguments of an
     attribute; the text dump of the same command line has the same nodes in the same order."""
     res = []
-    for line in text_dump.splitlines():
-        if _TEXT_TOP.match(line):
-            res.append(None)
-        elif res and _TEXT_AVAIL.match(line):
-            words = _skip_range(line[_TEXT_AVAIL.match(line).end():]).split()
-            while words and words[0] in ("Inherited", "Implicit"):
-                words.pop(0)
-            if len(words) >= 2 and words[0] in ("macos", "macosx") and re.match(r"\d+(\.\d+)*$", words[1]) \
-                    and words[1] != "0":
+    for attrs in _availability_words(text_dump, _scan_platform()):
+        res.append(None)
+        for words in attrs:
+            if len(words) >= 2 and re.match(r"\d+(\.\d+)*$", words[1]) and words[1] != "0":
                 res[-1] = release_key(words[1])
     return res
 
 
-def newer_than_release(clang, cmd, nodes, release):
+def not_in_release(clang, cmd, nodes, release):
     """For every top-level node of the JSON dump NODES of clang's command line CMD (without the
-    -ast-dump option): is it introduced in a macOS release after RELEASE (its availability
-    attribute)?  Such a declaration came into a header of an older release from a newer source
+    -ast-dump option): is it unavailable on the platform, or introduced in a macOS release after RELEASE
+    (its availability attribute)?  Such a declaration came into a header of an older release from a newer source
     (a fixed tag, an added patch); the release does not have it."""
     r = subprocess.run([clang] + cmd + ["-fno-color-diagnostics", "-Xclang", "-ast-dump"],
                        capture_output=True, text=True)
@@ -176,7 +243,7 @@ def newer_than_release(clang, cmd, nodes, release):
         raise SystemExit("clang_scan.py: the text AST dump has %d top-level nodes, the JSON dump %d"
                          % (len(intro), len(nodes)))
     rel = release_key(release)
-    return [v is not None and v > rel for v in intro]
+    return [gone or (v is not None and v > rel) for v, gone in zip(intro, unavailable(r.stdout))]
 
 
 def exported_name(n):

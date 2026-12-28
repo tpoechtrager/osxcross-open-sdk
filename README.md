@@ -1,6 +1,7 @@
 # osxcross-open-sdk
 
-A macOS SDK for [OSXCross](https://github.com/tpoechtrager/osxcross) and other toolchains, built from open source only.
+A macOS SDK for [OSXCross](https://github.com/tpoechtrager/osxcross) and other toolchains, built from open source only.  
+There are also experimental core SDKs of iOS, tvOS, watchOS and visionOS.
 
 - [What it is](#what-it-is)
 - [Documentation](#documentation)
@@ -36,6 +37,7 @@ install name and version. A real SDK was used only to test a result, never as a 
 | File | Content |
 |---|---|
 | [docs/FEATURES.md](docs/FEATURES.md) | What works, what does not, known limits |
+| [docs/PLATFORMS.md](docs/PLATFORMS.md) | Every SDK: macOS, and iOS, tvOS, watchOS and visionOS (experimental) |
 | [docs/TESTED.md](docs/TESTED.md) | The projects that were built with the Open SDK |
 | [docs/BUILDING.md](docs/BUILDING.md) | Dependencies, options, tests, reproducible builds, new macOS releases |
 | [docs/SOURCES.md](docs/SOURCES.md) | The public source of every value |
@@ -44,17 +46,16 @@ install name and version. A real SDK was used only to test a result, never as a 
 
 ## Variants
 
-| macOS | Variants | Architectures | Lowest target | Notes |
-|---|---|---|---|---|
-| 26.5 (default), 26.0 | full, core | x86_64, arm64 | 11.0 | |
-| 15.5, 14.3 | full, core | x86_64, arm64 | 10.13 | |
-| 13.3 | full, core | x86_64, arm64 | 10.13 | [what differs](docs/FEATURES.md#macos-113-to-133) |
-| 12.3, 11.3 | full, core | x86_64, arm64 | 10.9 | [what differs](docs/FEATURES.md#macos-113-to-133) |
-| 10.15, 10.14 | full, core | x86_64 | 10.6 | [what differs](docs/FEATURES.md#macos-1014-and-1015-full) |
-| 10.13, 10.12, 10.11, 10.10, 10.9 | core | i386, x86_64 | 10.6 | libstdc++ (GCC 4.2.1); [what differs](docs/FEATURES.md#macos-109-to-1015-core) |
+| Platform | Versions | Variants | Architectures |
+|---|---|---|---|
+| macOS | 10.9 to 26.5 (default) | full (from 10.14), core | x86_64, arm64 (from 11.3), i386 (up to 10.13) |
+| iOS (experimental) | 26.5, 10.3, 4.2 | core | 26.5: arm64, arm64e; 10.3: armv7, armv7s, arm64; 4.2: armv6, armv7 |
+| tvOS (experimental) | 26.5 | core | arm64 |
+| watchOS (experimental) | 26.5 | core | arm64_32, arm64, armv7k |
+| visionOS (experimental) | 26.5 | core | arm64 |
 
-The lowest target is the lowest deployment target, as with Apple's SDK of the release (arm64 starts at 11.0;  
-[sources](docs/SOURCES.md#supportedtargetsmacosxminimumdeploymenttarget)).
+There are also SDKs of the iOS, tvOS, watchOS and visionOS simulators (26.5; x86_64, arm64).  
+Every SDK with its lowest deployment target, and the limits of the experimental ones: [docs/PLATFORMS.md](docs/PLATFORMS.md).
 
 - **full** (the default) has everything listed under [What works](#what-works); 2.7 MB for 26.5.
 - **core** (`--core`) has only C, C++ and POSIX: the headers of the C library and `libc++`, and the stubs of `libSystem`,  

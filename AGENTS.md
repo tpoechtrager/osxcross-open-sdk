@@ -83,7 +83,7 @@ Pages of Apple's online documentation that were read for this project may be cac
 | `data/manifests/` | Tags and commits of every project per macOS release. |
 | `README.md` | Overview, download, short build instructions, licenses, known limits. |
 | `docs/` | `SOURCES.md` (the public source of every value: headers, symbols, install names, versions, `SDKSettings.json` keys), `FEATURES.md` (what works, what does not, known limits), `BUILDING.md` (dependencies, options, tests), `TESTED.md`, `LIBCXX.md`, `DETAILS.md`. |
-| `data/` | The releases (`releases.txt`), own files (`own-files.txt`; the copied ones in `headers/`, by their path in the SDK, 0BSD), symbol lists with their sources (`symbols/`), install names and versions (`libraries.txt`), `libcxx-versions.txt`, `availability-extra.dsl`, `CFCompat.h.in`, license texts (`licenses/`). |
+| `data/` | The releases (`releases.txt`), own files (`own-files.txt`; the copied ones in `headers/`, by their path in the SDK, 0BSD; `headers-embedded/` replaces some of them in the SDKs of iOS, watchOS, ...), symbol lists with their sources (`symbols/`), install names and versions (`libraries.txt`), `libcxx-versions.txt`, `availability-extra.dsl`, `CFCompat.h.in`, license texts (`licenses/`). |
 | `extras/` | Optional tools, e.g. `build-libcxx-static.sh`. |
 | `tests/` | Unit tests (`unit/`), the lint script (`lint.sh`), the header check (`sdk-check.sh` with `sdk-check.py`; its allow lists are `tests/data/header-allow.txt` for every release and `header-allow-<release>.txt` for one release), the test programs (`programs/`, `run.sh`) and the open source projects of `docs/TESTED.md` (`projects.sh`). |
 | `.github/workflows/` | `ci.yml` (tests, all releases, an OSXCross build) and `release.yml` (tarballs of a tag). |

@@ -17,7 +17,7 @@
 #
 # Not taken over: the __unw_* functions marked _LIBUNWIND_HIDDEN (their aliases
 # without the first underscore are declared in libunwind.h) and __unw_save_vfp_as_X (32-bit ARM only).
-___unw_add_dynamic_fde                        all   !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # libunwind.cpp: "IPI: for __register_frame()"
-___unw_remove_dynamic_fde                     all   !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # libunwind.cpp: "IPI: for __deregister_frame()"
+___unw_add_dynamic_fde                        i386,x86_64,arm64,armv7k   !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # libunwind.cpp: "IPI: for __register_frame()"
+___unw_remove_dynamic_fde                     i386,x86_64,arm64,armv7k   !10.9,!10.10,!10.11,!10.12,!10.13,!10.14,!10.15  # libunwind.cpp: "IPI: for __deregister_frame()"
 # alias of __unw_iterate_dwarf_unwind_cache: _LIBUNWIND_WEAK_ALIAS declares it _LIBUNWIND_EXPORT (the SPI is hidden itself)
-_unw_iterate_dwarf_unwind_cache               all   # libunwind.cpp, under _LIBUNWIND_SUPPORT_DWARF_UNWIND
+_unw_iterate_dwarf_unwind_cache               i386,x86_64,arm64,armv7k   # libunwind.cpp, under _LIBUNWIND_SUPPORT_DWARF_UNWIND

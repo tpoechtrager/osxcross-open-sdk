@@ -49,6 +49,8 @@ def main(argv):
     p.add_argument("work")
     p.add_argument("out")
     p.add_argument("--archs", required=True, help="the architectures of the release (split at spaces), for the ARCHS of the script")
+    p.add_argument("--map-platform", default="MacOSX", help="the directory of xnu's libsyscall/Platforms with the "
+                   "syscall.map files of the platform (the MAP_PLATFORM of Libsyscall.xcodeproj: MacOSX, iPhoneOS)")
     a = p.parse_args(argv[1:])
     xnu, work, out = a.xnu, a.work, a.out
     ls = os.path.join(xnu, "libsyscall")
@@ -59,7 +61,7 @@ def main(argv):
     r = subprocess.run(
         ["perl", os.path.join(ls, "xcodescripts", "create-syscalls.pl"),
          os.path.join(xnu, "bsd", "kern", "syscalls.master"),
-         os.path.join(ls, "custom"), os.path.join(ls, "Platforms"), "MacOSX", outdir],
+         os.path.join(ls, "custom"), os.path.join(ls, "Platforms"), a.map_platform, outdir],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     if r.returncode != 0:
         sys.stderr.write("syscall_syms.py: create-syscalls.pl failed:\n%s%s" % (r.stdout[-2000:], r.stderr[-2000:]))

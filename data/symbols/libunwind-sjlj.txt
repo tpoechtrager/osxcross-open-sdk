@@ -1,0 +1,22 @@
+# The unwinder of 32-bit ARM (setjmp/longjmp exceptions; libSystem, in iOS 4.2 libgcc_s): the EXPORT functions of
+# libunwind-35.3, src/Unwind-sjlj.c, which is the only part of libunwind built for ARM.  Its
+# NOT_HERE_BEFORE_5_0 lines: libSystem has them from iOS 5.0 on.  14 of the 16 names have such a line.
+# __Unwind_GetDataRelBase and __Unwind_GetTextRelBase have none (the functions only abort).  reexports.exp of Apple's
+# libgcc-14.2, the list of libgcc_s.1 for iPhoneOS, has all 16; that libSystem has the two as well is chosen.
+# <symbol> <architectures>
+__Unwind_SjLj_Register                   armv6,armv7,armv7s
+__Unwind_SjLj_Unregister                 armv6,armv7,armv7s
+__Unwind_SjLj_RaiseException             armv6,armv7,armv7s
+__Unwind_SjLj_Resume                     armv6,armv7,armv7s
+__Unwind_SjLj_Resume_or_Rethrow          armv6,armv7,armv7s
+__Unwind_GetLanguageSpecificData         armv6,armv7,armv7s
+__Unwind_GetGR                           armv6,armv7,armv7s
+__Unwind_SetGR                           armv6,armv7,armv7s
+__Unwind_GetIP                           armv6,armv7,armv7s
+__Unwind_GetIPInfo                       armv6,armv7,armv7s
+__Unwind_SetIP                           armv6,armv7,armv7s
+__Unwind_GetRegionStart                  armv6,armv7,armv7s
+__Unwind_DeleteException                 armv6,armv7,armv7s
+__Unwind_GetDataRelBase                  armv6,armv7,armv7s
+__Unwind_GetTextRelBase                  armv6,armv7,armv7s
+__Unwind_GetCFA                          armv6,armv7,armv7s

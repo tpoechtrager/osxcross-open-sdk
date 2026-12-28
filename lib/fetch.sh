@@ -47,6 +47,11 @@ load_manifest() {
   SQLITE_URL=$(manifest_sqlite "$m" 2)
   SQLITE_SHA256=$(manifest_sqlite "$m" 3)
   XZ_URL=$(manifest_xz "$m" 2); XZ_TAG=$(manifest_xz "$m" 3); XZ_COMMIT=$(manifest_xz "$m" 4)
+  # --ios-version: the projects that the manifests of 26.x do not have
+  if [ -n "${IOS_VERSION:-}" ]; then
+    PROJECTS=$PROJECTS$'\n'$(data_lines "$DATA/ios-projects.txt" |
+      awk -v v="$IOS_VERSION" 'index("," $5 ",", "," v ",") { print $1, $2, $3 }')
+  fi
   if [ -n "${OPEN_SDK_AV_TAG:-}" ]; then
     # a tag by hand cannot be in the manifest: it is not checked
     PROJECTS=$(echo "$PROJECTS" | awk -v t="$OPEN_SDK_AV_TAG" '$1 == "AvailabilityVersions" { $2 = t; $3 = "-" } { print }')
@@ -135,15 +140,26 @@ EOF2
   [ "$VARIANT" = core ] || { fetch_sqlite; fetch_xz; fetch_opengl_registry; }
 }
 
+# (the parts of libc: the sources of libc++ 21 include libc/shared and what that includes; cxx_derived_syms.py
+# compiles them)
+LLVM_SPARSE="libcxx libcxxabi libc/shared libc/src/__support libc/hdr libc/include"
+llvm_sparse() {
+  [ "$(cat "$SRC/llvm-project/.open-sdk-sparse" 2>/dev/null)" != "$LLVM_SPARSE" ] || return 0
+  # shellcheck disable=SC2086
+  git --git-dir="$SRC/llvm-project/.git" --work-tree="$SRC/llvm-project" sparse-checkout set $LLVM_SPARSE
+  git --git-dir="$SRC/llvm-project/.git" --work-tree="$SRC/llvm-project" checkout -q -f HEAD
+  echo "$LLVM_SPARSE" > "$SRC/llvm-project/.open-sdk-sparse"
+}
+
 fetch_llvm() {
   if clone_is_current "$SRC/llvm-project" "$LLVM_TAG" "$LLVM_COMMIT"; then
+    llvm_sparse
     [ -n "${FETCH_QUIET:-}" ] || fetch_line llvm-project "$LLVM_TAG" present   # (the step cxx calls this too)
     return 0
   fi
   fetch_line llvm-project "$LLVM_TAG" cloning
   git_pinned "$SRC/llvm-project" https://github.com/llvm/llvm-project "$LLVM_TAG" "$LLVM_COMMIT" --filter=blob:none
-  git --git-dir="$SRC/llvm-project/.git" --work-tree="$SRC/llvm-project" sparse-checkout set libcxx libcxxabi
-  git --git-dir="$SRC/llvm-project/.git" --work-tree="$SRC/llvm-project" checkout -q -f HEAD
+  llvm_sparse
   echo "$LLVM_TAG" > "$SRC/llvm-project/.open-sdk-tag"
 }
 

@@ -11,12 +11,12 @@ TARBALL_MTIME="2024-01-01 00:00"
 is_open_sdk_tarball() {
   local list
   list=$(tar -tf "$1" 2>/dev/null || true)   # (|| true: FILE is no tarball)
-  case "$list" in *"MacOSX$SDK_VERSION.sdk/OpenSDK.json"*) return 0;; esac
+  case "$list" in *"$PLAT_SDK_NAME${PLAT_VERSION:-$SDK_VERSION}.sdk/OpenSDK.json"*) return 0;; esac
   return 1
 }
 
 step_tarball() {
-  local V=$SDK_VERSION
+  local V=${PLAT_VERSION:-$SDK_VERSION}
   stage_mark_check min-deployment-target="$MIN_DEPLOYMENT_TARGET" csu-min-target="$MIN_DEPLOYMENT_TARGET"
   rm -rf "$SDK"; mkdir -p "$SDK"
   cp -RPp "$STAGE/usr" "$STAGE/System" "$STAGE/SDKSettings.plist" "$STAGE/SDKSettings.json" \
@@ -36,7 +36,7 @@ step_tarball() {
   if [ -n "$gtar" ] && [ -z "${OPEN_SDK_BSDTAR:-}" ]; then
     # GNU tar
     "$gtar" -C "$PKG" --sort=name --owner=0 --group=0 --numeric-owner --mtime="$mtime_iso" \
-      -cf - "MacOSX$V.sdk" | xz -T0 -6 > "$T.tmp"
+      -cf - "$PLAT_SDK_NAME$V.sdk" | xz -T0 -6 > "$T.tmp"
   else
     # bsdtar (macOS, BSD): no --sort and --mtime; take a sorted file list and
     # set the mtime of the files before.  The bytes differ from GNU tar's
@@ -48,10 +48,10 @@ step_tarball() {
     else
       # old bsdtar: the mtime comes from the files (touch -h is missing on OpenBSD)
       (cd "$PKG" &&
-        find "MacOSX$V.sdk" ! -type l -exec env TZ=UTC touch -t "$mtime_touch" {} + &&
-        { find "MacOSX$V.sdk" -type l -exec env TZ=UTC touch -h -t "$mtime_touch" {} + 2>/dev/null || true; })
+        find "$PLAT_SDK_NAME$V.sdk" ! -type l -exec env TZ=UTC touch -t "$mtime_touch" {} + &&
+        { find "$PLAT_SDK_NAME$V.sdk" -type l -exec env TZ=UTC touch -h -t "$mtime_touch" {} + 2>/dev/null || true; })
     fi
-    (cd "$PKG" && find "MacOSX$V.sdk" | sort > "$WORK/tarlist-$VARIANT" &&
+    (cd "$PKG" && find "$PLAT_SDK_NAME$V.sdk" | sort > "$WORK/tarlist-$VARIANT" &&
       if command -v xz >/dev/null 2>&1; then
         bsdtar -n -T "$WORK/tarlist-$VARIANT" ${mt[@]+"${mt[@]}"} --uid 0 --gid 0 --uname root --gname wheel --numeric-owner -cf - | xz -T0 -6 > "$T.tmp"
       else
@@ -64,6 +64,6 @@ step_tarball() {
     while (b >= 1024 && i < 4) { b /= 1024; i++ }
     if (i == 1) printf "%dB\n", b; else printf "%.1f%s\n", b, u[i] }')"
   if [ "$TREE_HASH" = 1 ]; then
-    echo "tree hash ($VARIANT): $(python3 -I "$HELPERS/tree_hash.py" "$SDK")  MacOSX$V.sdk"
+    echo "tree hash ($VARIANT): $(python3 -I "$HELPERS/tree_hash.py" "$SDK")  $PLAT_SDK_NAME$V.sdk"
   fi
 }
