@@ -87,6 +87,8 @@ def check_versions(sdk, rep):
 # crt1.10.6.o below 10.8, dylib1.o below 10.5, dylib1.10.5.o and bundle1.o below 10.6, gcrt1.o (-pg) below 10.9
 STARTUP_OBJECTS = [("crt1.o", (10, 5)), ("dylib1.o", (10, 5)), ("crt1.10.5.o", (10, 6)), ("dylib1.10.5.o", (10, 6)),
                    ("bundle1.o", (10, 6)), ("crt1.10.6.o", (10, 8)), ("gcrt1.o", (10, 9))]
+# releases whose Csu has no source of an object (Csu-88; docs/SOURCES.md)
+NOT_IN_CSU = {"10.15": ("gcrt1.o",)}
 CPUS = {7: "i386", 0x01000007: "x86_64"}
 MH_OBJECT = 1
 
@@ -143,17 +145,19 @@ def object_archs(path):
 
 def check_startup_objects(sdk, rep):
     """An SDK for a deployment target below 10.9 has the startup objects of Csu that Clang can ask for at the SDK's
-    lowest target (STARTUP_OBJECTS), each a valid Mach-O object of the SDK's i386 / x86_64 architectures, and the
-    license of Csu"""
+    lowest target (STARTUP_OBJECTS, without those of NOT_IN_CSU), each a valid Mach-O object of the SDK's i386 /
+    x86_64 architectures, and the license of Csu"""
     try:
         with open(os.path.join(sdk, "SDKSettings.json")) as f:
-            t = json.load(f)["SupportedTargets"]["macosx"]
+            settings = json.load(f)
+        t = settings["SupportedTargets"]["macosx"]
         low = tuple(int(x) for x in t["MinimumDeploymentTarget"].split(".")[:2])
         archs = sorted(a for a in t["Archs"] if a in ("i386", "x86_64"))
     except (OSError, ValueError, KeyError) as e:
         rep.error("startup objects: %s" % e)
         return
-    want = [name for name, first in STARTUP_OBJECTS if low < first]
+    absent = NOT_IN_CSU.get(settings.get("Version"), ())
+    want = [name for name, first in STARTUP_OBJECTS if low < first and name not in absent]
     if want:
         rep.info("startup objects: %s" % " ".join(want))
     for name in want:
@@ -173,7 +177,8 @@ def check_startup_objects(sdk, rep):
                       "which the startup objects come from")
     for name, _ in STARTUP_OBJECTS:
         if name not in want and os.path.lexists(os.path.join(sdk, "usr", "lib", name)):
-            rep.error("usr/lib/%s is there, but the lowest target %d.%d needs no such object" % ((name,) + low))
+            rep.error("usr/lib/%s is there, but the lowest target %d.%d needs no such object or Csu has none"
+                      % ((name,) + low))
 
 
 def check_files(sdk, rep, core):

@@ -147,8 +147,9 @@ Two builds give the same file tree if they use
 - the same commit of this repository, and
 - the same macOS release and the same options (`--core`, `--libcxx`, `--min-deployment-target`).
 
-The compiler does not matter (tested: Clang 11 to 23; the libc++ names of i386 with Clang 13 to 23). The `.tar.xz` files themselves can still differ,  
-depending on the versions of `tar` and `xz`. `make-open-sdk.sh --tree-hash` prints a hash of the file tree  
+The compiler does not matter (tested: Clang 11 to 23; the libc++ names of i386 with Clang 13 to 23), except for `usr/lib/gcrt1.o`  
+in the SDKs of macOS 10.9 to 10.14: it is compiled, and its code depends on the version of Clang (the same with Clang 20, 22 and 23).  
+The `.tar.xz` files themselves can still differ, depending on the versions of `tar` and `xz`. `make-open-sdk.sh --tree-hash` prints a hash of the file tree  
 instead: two builds that match in the points above print the same hash.
 
 ## Tests

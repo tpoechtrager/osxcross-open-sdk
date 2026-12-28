@@ -1354,7 +1354,7 @@ class SdkCheckStartupObjects(Tmp):
             body += b + b"\0" * (4096 - len(b))
         return head + b"\0" * (4096 - len(head)) + body
 
-    def check(self, low, archs, objects, license=True):
+    def check(self, low, archs, objects, license=True, version="10.14"):
         mod = load("sdk-check", os.path.join(ROOT, "tests"))
         sdk = self.path("MacOSX10.9.sdk")
         shutil.rmtree(sdk, ignore_errors=True)
@@ -1364,7 +1364,8 @@ class SdkCheckStartupObjects(Tmp):
         if license:
             self.write(os.path.join(lic, "LICENSE.txt"), "x")
         with open(os.path.join(sdk, "SDKSettings.json"), "w") as f:
-            json.dump({"SupportedTargets": {"macosx": {"MinimumDeploymentTarget": low, "Archs": archs}}}, f)
+            json.dump({"Version": version,
+                       "SupportedTargets": {"macosx": {"MinimumDeploymentTarget": low, "Archs": archs}}}, f)
         for name, data in objects.items():
             with open(os.path.join(sdk, "usr", "lib", name), "wb") as f:
                 f.write(data)
@@ -1388,6 +1389,14 @@ class SdkCheckStartupObjects(Tmp):
         self.assertEqual(self.check("10.6", ["x86_64", "x86_64h"], {n: x64 for n in all_}), 0)
         self.assertEqual(self.check("10.5", both, all_), 3)                     # crt1.10.5.o, dylib1.10.5.o, bundle1.o
         self.assertEqual(self.check("10.6", both, dict(all_, **{"gcrt1.o": i386})), 1)
+
+    def test_the_csu_of_10_15_has_no_gcrt1(self):
+        x64 = self.thin(0x01000007)
+        crt1 = {"crt1.10.6.o": x64}
+        self.assertEqual(self.check("10.6", ["x86_64"], crt1, version="10.15"), 0)
+        self.assertEqual(self.check("10.6", ["x86_64"], crt1, version="10.14"), 1)
+        self.assertEqual(self.check("10.6", ["x86_64"], {}, version="10.15"), 1)      # crt1.10.6.o missing
+        self.assertEqual(self.check("10.6", ["x86_64"], dict(crt1, **{"gcrt1.o": x64}), version="10.15"), 1)
 
     def test_a_cut_off_object_and_an_empty_license_are_errors(self):
         x64 = self.thin(0x01000007)

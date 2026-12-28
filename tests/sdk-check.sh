@@ -14,4 +14,5 @@ if [ -f "$sdk" ]; then
   tar -C "$tmp" -xf "$sdk" || exit 2
   sdk=$(find "$tmp" -maxdepth 1 -name 'MacOSX*.sdk' | head -n 1)
 fi
-exec python3 -I "$HERE/sdk-check.py" "$sdk" "$@"
+# (no exec: it would drop the trap and leave the unpacked SDK)
+python3 -I "$HERE/sdk-check.py" "$sdk" "$@"
