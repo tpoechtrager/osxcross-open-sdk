@@ -10,7 +10,10 @@ How to build the SDK with `make-open-sdk.sh`. Back to the [README](../README.md)
 ./make-open-sdk.sh --macos 14.3     # SDK of macOS 14.3
 ./make-open-sdk.sh --macos 14.3,26.5  # both, one after the other
 ./make-open-sdk.sh --macos all --core # the core SDK of every release
-./make-open-sdk.sh --release        # every SDK of every macOS release, with SHA256SUMS
+./make-open-sdk.sh --release        # the SDKs of the GitHub releases, with SHA256SUMS
+./make-open-sdk.sh --release-all    # every SDK of every release, with SHA256SUMS
+./make-open-sdk.sh --release-other-platforms  # the SDKs of iOS, tvOS, watchOS and visionOS (experimental)
+./make-open-sdk.sh --release-all-platforms  # the SDKs of --release and --release-other-platforms
 ./make-open-sdk.sh --list-releases  # releases that can be built
 ./make-open-sdk.sh --help           # all options
 ```
@@ -74,7 +77,10 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 |---|---|
 | `--macos VERSION` | another macOS release (`--list-releases`, `data/releases.txt`; default 26.5; full SDK from 10.14, core SDK from 10.9) |
 | `--macos LIST` | several releases, comma-separated (`14.3,26.5`) or `all` (every release of `data/releases.txt`) |
-| `--release` | every macOS release, the full SDK (where there is one) and the core SDK of each |
+| `--release` | the SDKs of the GitHub releases (the `published` column of `data/releases.txt`) |
+| `--release-all` | every release, the full SDK (where there is one) and the core SDK of each |
+| `--release-other-platforms` | the core SDKs of iOS, tvOS, watchOS and visionOS (`data/release-other-platforms.txt`; [experimental](PLATFORMS.md#ios-tvos-watchos-and-visionos-experimental)) |
+| `--release-all-platforms` | the SDKs of `--release` and `--release-other-platforms` in one run |
 | `--min-deployment-target VERSION` | lowest deployment target in `SDKSettings.json` (default: the `min-target` column of `data/releases.txt`: 10.6 for macOS 10.9 to 10.15, 10.9 for 11.3 and 12.3, 10.13 for 13.3 to 15.5, 11.0 for 26.0 and 26.5; below 10.9 the SDK gets the startup objects of Csu) |
 | `--core` | the core SDK (no `libs` and `frameworks` steps) |
 | `--platform NAME` | the SDK of another platform (`iphoneos`, `iphonesimulator`, `appletvos`, `appletvsimulator`, `watchos`, `watchsimulator`, `xros`, `xrsimulator`); needs `--core` and `--macos 26.x` ([experimental](PLATFORMS.md#ios-tvos-watchos-and-visionos-experimental)) |
@@ -86,7 +92,7 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 | `-o`, `--output-dir DIR` | where the tarball goes (default `out/`) |
 | `-s`, `--steps "STEPS"` | run only these steps; they use the staging of an earlier run and stop if it was made for another release, variant, libc++ or deployment target |
 | `--tree-hash` | print a SHA-256 over the file tree (types, names, link targets, executable bits and contents) after the tarball |
-| `--force` | replace an output file that this script did not make; with `--release`, also build from a checkout with changes |
+| `--force` | replace an output file that this script did not make; with `--release` and the other `--release-*` options, also build from a checkout with changes |
 | `-v`, `--verbose` | also show the output that otherwise goes only to logs, and every command that the steps run (lines that start with `+`); it is in `build.log` too |
 | `--clean`, `--clean-all` | delete the build files (keeping `src/`), or the work directory |
 | `--show-config`, `--version` | print what would be built, or the commit of the script |
@@ -110,9 +116,15 @@ in `<work-dir>/<VERSION>` (`<VERSION>-core` with `--core`); a list of one releas
 - `--libcxx` and `OPEN_SDK_BUILD_VERSION` need exactly one release.
 - `--clean`, `--clean-all` and `--show-config` act on every SDK of the list.
 
-`--release` builds every SDK of every macOS release (not with `--macos`, `--core` or `--platform`) into `<output-dir>/release/<commit>/`,  
-with a `SHA256SUMS` file there (sorted by name, the format of `sha256sum` and `shasum -a 256`; only if all were made).  
-It stops if the commit of this repository is `-modified` or `unknown`.  
+`--release` builds the SDKs of the `published` column of `data/releases.txt` into `<output-dir>/release/<commit>/`,  
+`--release-all` every SDK of every release into `<output-dir>/release-all/<commit>/`, and  
+`--release-other-platforms` the SDKs of `data/release-other-platforms.txt` into  
+`<output-dir>/release-other-platforms/<commit>/`, each in the work directory `<work-dir>/<platform>-<version>`.  
+`--release-all-platforms` builds the SDKs of `--release` and `--release-other-platforms` into  
+`<output-dir>/release-all-platforms/<commit>/`.  
+None of them goes with `--macos`, `--core` or `--platform`.  
+Each directory gets a `SHA256SUMS` file (sorted by name, the format of `sha256sum` and `shasum -a 256`; only if all were made).  
+They stop if the commit of this repository is `-modified` or `unknown`.  
 With `--tree-hash`, the tree hashes of all SDKs are printed again at the end.
 
 **Steps:** `fetch host headers stubs cxx libs frameworks meta tarball`. `fetch` checks every clone  

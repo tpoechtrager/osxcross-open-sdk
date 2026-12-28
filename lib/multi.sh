@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Several SDKs in one run: --macos LIST and --release.
+# Several SDKs in one run: --macos LIST, --release, --release-all, --release-other-platforms and
+# --release-all-platforms.
 # Sourced by make-open-sdk.sh; not meant to be run on its own.
 #
 # The script calls itself once for every SDK (run_multi), each with its own
-# work directory <work-dir>/<release>[-core].  The clones in src/ are not
+# work directory <work-dir>/<release>[-core] or <work-dir>/<platform>-<version>.  The clones in src/ are not
 # shared: src/<project> holds one tag, and the releases use different tags, so
 # a shared src/ would be cloned again whenever the release changes.
 
@@ -49,33 +50,54 @@ expand_macos_list() {
   done
 }
 
-# expand_release_list: the SDKs of --release: for every release of
-# data/releases.txt the full SDK (if it has one) and the core SDK, as
-# "RELEASE VARIANT" lines
+# expand_release_list COLUMN: the SDKs of --release (COLUMN 7, published) or
+# --release-all (3, variants), as "RELEASE VARIANT" lines, the full SDK of a
+# release before its core SDK
 expand_release_list() {
-  local v
+  local v var
   for v in $(releases); do
-    if releases full | grep -xF "$v" > /dev/null; then echo "$v full"; fi
-    echo "$v core"
+    for var in full core; do
+      case ,$(release_value "$v" "$1"), in *",$var,"*) echo "$v $var";; esac
+    done
   done
 }
 
+# expand_other_platforms: the SDKs of --release-other-platforms (data/release-other-platforms.txt),
+# as "VERSION core PLATFORM" lines
+expand_other_platforms() { data_lines "$DATA/release-other-platforms.txt" | awk '{ print $2, "core", $1 }'; }
+
+# multi_sdk_name PLATFORM: the prefix of the SDK directory of PLATFORM (iPhoneOS; empty: MacOSX)
+multi_sdk_name() {
+  # (a subshell: set_platform sets the variables of the platform; it accepts only the core SDK)
+  # shellcheck disable=SC2034  # read by set_platform
+  ( IOS_VERSION='' VARIANT=core; set_platform "${1:-macosx}"; echo "$PLAT_SDK_NAME" )
+}
+
 # run_multi RELEASE_MODE OUTDIR LIST: make the SDKs of LIST ("RELEASE VARIANT"
-# lines) one after the other, each by a run of this script in the work
-# directory $WORK/<release>[-core], the tarballs in OUTDIR.  The others are made
+# or "VERSION VARIANT PLATFORM" lines) one after the other, each by a run of this script in the work
+# directory $WORK/<release>[-core] or $WORK/<platform>-<version>, the tarballs in OUTDIR.  The others are made
 # even if one fails; the status is 1 then.  With --clean, --clean-all or
-# --show-config the run only does that for every SDK.  RELEASE_MODE=1 (--release):
-# SHA256SUMS of the tarballs in OUTDIR, if all were made.
+# --show-config the run only does that for every SDK.  RELEASE_MODE=1
+# (--release and the other --release-* options): SHA256SUMS of the tarballs in OUTDIR, if all were
+# made.
 run_multi() {
-  local release=$1 out=$2 list=$3 v var sub args n=0 total failed='' rc tmp label sums name
+  local release=$1 out=$2 list=$3 v var plat sub title args n=0 total failed='' rc tmp label sums name
   total=$(printf '%s\n' "$list" | wc -l | tr -d ' ')
   tmp=$(mktemp "${TMPDIR:-/tmp}/open-sdk-multi.XXXXXX") || die "cannot make a temporary file"
   # shellcheck disable=SC2064  # $tmp now
   trap "rm -f '$tmp'" EXIT
-  while read -r v var; do
+  while read -r v var plat; do
     n=$((n + 1))
-    sub=$v; [ "$var" = full ] || sub=$v-core
-    args=(--macos "$v" -w "$WORK/$sub" -o "$out" --clang "$CLANG")
+    if [ -n "$plat" ]; then
+      sub=$plat-$v title="$(multi_sdk_name "$plat") $v"
+      args=(--platform "$plat")
+      case $v in 26.*) args+=(--macos "$v");; *) args+=(--ios-version "$v");; esac
+    else
+      sub=$v title="macOS $v"
+      [ "$var" = full ] || sub=$v-core
+      args=(--macos "$v")
+    fi
+    args+=(-w "$WORK/$sub" -o "$out" --clang "$CLANG")
     # (the default of each release, data/releases.txt, unless the user named one)
     if [ "$MIN_GIVEN" = 1 ]; then args+=(--min-deployment-target "$MIN_DEPLOYMENT_TARGET"); fi
     if [ "$var" = core ]; then args+=(--core); fi
@@ -89,7 +111,7 @@ run_multi() {
       *) if [ "$SHOW" = 1 ]; then args+=(--show-config); fi;;
     esac
     if [ -z "$CLEAN" ] && [ "$SHOW" = 0 ]; then
-      printf '\n==== SDK %s of %s: macOS %s (%s)\n\n' "$n" "$total" "$v" "$var" >&2
+      printf '\n==== SDK %s of %s: %s (%s)\n\n' "$n" "$total" "$title" "$var" >&2
     elif [ "$n" -gt 1 ]; then echo
     fi
     # (set +e: a failed SDK does not stop the others)
@@ -98,7 +120,7 @@ run_multi() {
     rc=${PIPESTATUS[0]}
     set -e
     if [ "$rc" -ne 0 ]; then failed="$failed
-  macOS $v ($var)"; fi
+  $title ($var)"; fi
   done <<EOF
 $list
 EOF
@@ -125,7 +147,7 @@ EOF
     label=$(generator_label "$(generator_commit)")
     sums=$out/SHA256SUMS
     # the format of sha256sum and shasum -a 256, sorted by file name
-    while read -r v var; do tarball_name "$v" "$var" "$label"; done <<EOF | sort > "$sums.names"
+    while read -r v var plat; do PLAT_SDK_NAME=$(multi_sdk_name "$plat"); tarball_name "$v" "$var" "$label"; done <<EOF | sort > "$sums.names"
 $list
 EOF
     : > "$sums.new"

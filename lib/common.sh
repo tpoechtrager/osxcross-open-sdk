@@ -279,7 +279,7 @@ doc_symbols() { release_symbols "$1" 3; }
 # release that is built without --macos
 release_value() { data_lines "$DATA/releases.txt" | awk -v r="$1" -v c="$2" '$1 == r { print $c }'; }
 releases() { data_lines "$DATA/releases.txt" | awk -v v="${1:-}" 'v == "" || index("," $3 ",", "," v ",") { print $1 }'; }
-default_release() { data_lines "$DATA/releases.txt" | awk '$7 == "default" { print $1 }'; }
+default_release() { data_lines "$DATA/releases.txt" | awk '$8 == "default" { print $1 }'; }
 
 # data/own-files.txt: install_own_files VARIANT copies the files of VARIANT
 # (all or full) that are "copied" from data/headers/<path> to the stage;

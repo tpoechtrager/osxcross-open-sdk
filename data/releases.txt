@@ -1,7 +1,7 @@
 # The macOS releases that the generator builds.  Every release has a
 # manifest (data/manifests/macos-<release without the dot>.txt).
 #
-# <release> <libc++> <variants> <ProductBuildVersion> <min-target> <archs> [default]
+# <release> <libc++> <variants> <ProductBuildVersion> <min-target> <archs> <published> [default]
 #   libc++               the default LLVM release of libc++ (--libcxx takes
 #                        another one of data/libcxx-versions.txt)
 #   variants             full,core: the full and the core SDK; core: only the
@@ -16,6 +16,9 @@
 #                        macOS 10.9 to 10.13 (a choice: the releases before the SDK of Xcode 10,
 #                        whose release notes say that the SDK of 10.14 has no 32-bit support),
 #                        x86_64 for 10.14 and 10.15, x86_64,arm64 from 11.0
+#   published            the variants that --release builds, "-" for none (a choice: the newest
+#                        release, older ones for lower deployment targets, and one with i386);
+#                        --release-all builds all variants
 #   default              the release that make-open-sdk.sh builds without --macos
 #
 # ProductBuildVersion: the public build of the release, from AppleDB
@@ -52,17 +55,17 @@
 # oldest LLVM release with an entry in the table that Clang 16 to 23 can use),
 # 19.1.7 for macOS 15.x and 20.1.8 and 21.1.8 for the macOS releases of 2025 and
 # 2026.  17.0.6 to 22.1.8 are also tested (--libcxx).
-10.9  16.0.6  core       13F34        10.6  i386,x86_64
-10.10 16.0.6  core       14F27        10.6  i386,x86_64
-10.11 16.0.6  core       15G31        10.6  i386,x86_64
-10.12 16.0.6  core       16G29        10.6  i386,x86_64
-10.13 16.0.6  core       17G65        10.6  i386,x86_64
-10.14 16.0.6  full,core  18G84        10.6  x86_64
-10.15 16.0.6  full,core  19G73        10.6  x86_64
-11.3  16.0.6  full,core  20E232       10.9  x86_64,arm64
-12.3  16.0.6  full,core  21E230       10.9  x86_64,arm64
-13.3  16.0.6  full,core  22E252       10.13 x86_64,arm64
-14.3  16.0.6  full,core  23D56        10.13 x86_64,arm64
-15.5  19.1.7  full,core  24F74        10.13 x86_64,arm64
-26.0  20.1.8  full,core  25A354       11.0  x86_64,arm64
-26.5  21.1.8  full,core  25F71        11.0  x86_64,arm64   default
+10.9  16.0.6  core       13F34     10.6  i386,x86_64   -
+10.10 16.0.6  core       14F27     10.6  i386,x86_64   -
+10.11 16.0.6  core       15G31     10.6  i386,x86_64   -
+10.12 16.0.6  core       16G29     10.6  i386,x86_64   -
+10.13 16.0.6  core       17G65     10.6  i386,x86_64   core
+10.14 16.0.6  full,core  18G84     10.6  x86_64        -
+10.15 16.0.6  full,core  19G73     10.6  x86_64        full
+11.3  16.0.6  full,core  20E232    10.9  x86_64,arm64  -
+12.3  16.0.6  full,core  21E230    10.9  x86_64,arm64  full
+13.3  16.0.6  full,core  22E252    10.13 x86_64,arm64  -
+14.3  16.0.6  full,core  23D56     10.13 x86_64,arm64  -
+15.5  19.1.7  full,core  24F74     10.13 x86_64,arm64  -
+26.0  20.1.8  full,core  25A354    11.0  x86_64,arm64  -
+26.5  21.1.8  full,core  25F71     11.0  x86_64,arm64  full,core  default

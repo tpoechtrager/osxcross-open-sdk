@@ -1099,9 +1099,9 @@ class DataFileReaders(Tmp):
         self.assertEqual(rows, [["xnu", "xnu-1", "a" * 40, "release"]])
         self.assertEqual(sq, ("https://x/s.zip", "b" * 64))
         self.assertEqual(data_files.read_manifest_xz(p), ("https://x/xz", "v1", "c" * 40))
-        p = self.write("r.txt", "10.13 16.0.6 core 17G65 10.13 i386,x86_64\n14.3 16.0.6 full,core 23D56 11.0 x86_64,arm64 default\n")
-        self.assertEqual(data_files.read_releases(p), [("10.13", "16.0.6", ["core"], "17G65", "10.13", ["i386", "x86_64"], False),
-                                                       ("14.3", "16.0.6", ["full", "core"], "23D56", "11.0", ["x86_64", "arm64"], True)])
+        p = self.write("r.txt", "10.13 16.0.6 core 17G65 10.13 i386,x86_64 -\n14.3 16.0.6 full,core 23D56 11.0 x86_64,arm64 full default\n")
+        self.assertEqual(data_files.read_releases(p), [("10.13", "16.0.6", ["core"], "17G65", "10.13", ["i386", "x86_64"], False, []),
+                                                       ("14.3", "16.0.6", ["full", "core"], "23D56", "11.0", ["x86_64", "arm64"], True, ["full"])])
 
 
 class DataFiles(unittest.TestCase):
@@ -1192,13 +1192,14 @@ class DataFiles(unittest.TestCase):
         self.assertEqual(sum(1 for r in rel if r[6]), 1, "one default release")
         manifest_versions = {lines[0].split("macOS ")[1] for lines in self.manifests().values()}
         self.assertEqual(set(versions), manifest_versions, "every release has a manifest and every manifest a line")
-        for v, libcxx, variants, build, mintarget, archs, _ in rel:
+        for v, libcxx, variants, build, mintarget, archs, _, published in rel:
             self.assertRegex(mintarget, r"^[0-9]+\.[0-9]+$", v)
             self.assertFalse([a for a in archs if a not in ("i386", "x86_64", "arm64")], v)
             self.assertIn(len(archs), (1, 2), v)
             self.assertIn(libcxx, llvm, v)
             self.assertIn("core", variants, v)
             self.assertTrue(set(variants) <= {"full", "core"}, v)
+            self.assertTrue(set(published) <= set(variants), v)
             self.assertRegex(build, r"^([0-9]{2}[A-Z][0-9]+[a-z]?)?$", v)
         for v, c in llvm.items():
             self.assertRegex(c, r"^[0-9a-f]{40}$")

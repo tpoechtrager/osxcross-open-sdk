@@ -38,9 +38,19 @@
 #                        11.0 for 26.x; VERSION like 10.13 or 11.0, not above
 #                        the SDK's release); a target below 10.9 gives the SDK
 #                        the startup objects of Csu (crt1.10.6.o, ...)
-#   --release            every release, the full and the core SDK of each (the full SDK
-#                        where there is one), into <output-dir>/release/<COMMIT>/ with
+#   --release            the SDKs that are published (the column published of
+#                        data/releases.txt), into <output-dir>/release/<COMMIT>/ with
 #                        SHA256SUMS; only from a clean commit; with --tree-hash their tree hashes
+#   --release-all        like --release, but every release, the full SDK (where there
+#                        is one) and the core SDK of each, into
+#                        <output-dir>/release-all/<COMMIT>/
+#   --release-other-platforms
+#                        like --release, but the core SDKs of the other platforms (iOS, tvOS,
+#                        watchOS, visionOS; data/release-other-platforms.txt), into
+#                        <output-dir>/release-other-platforms/<COMMIT>/
+#   --release-all-platforms
+#                        the SDKs of --release and of --release-other-platforms in one run, into
+#                        <output-dir>/release-all-platforms/<COMMIT>/
 #   --ios-version 10.3   with --platform iphoneos: iPhoneOS10.3.sdk for armv7, armv7s and arm64 (sources of 26.5);
 #                        4.2: iPhoneOS4.2.sdk for armv6 and armv7, with libstdc++ instead of libc++
 #   --platform PLATFORM  macosx (default), iphoneos, iphonesimulator, appletvos, appletvsimulator,
@@ -75,7 +85,8 @@
 #                        headers (default: clang in the PATH)
 #   --force              replace an existing tarball of the same name even if
 #                        it does not look like a tarball of this script; with
-#                        --release, also build from a checkout with changes
+#                        --release and the other --release-* options, also build from a
+#                        checkout with changes
 #   --clean              delete the build files of the work directory, keep
 #                        the downloaded sources (src/), and exit
 #   --clean-all          delete the work directory, sources included, and exit
@@ -195,7 +206,10 @@ while [ $# -gt 0 ]; do
     --core) VARIANT=core; shift;;
     --platform) opt_value "$1" $#; PLATFORM=$2; shift 2;;
     --ios-version) opt_value "$1" $#; IOS_VERSION=$2; shift 2;;
-    --release) RELEASE=1; shift;;
+    --release) RELEASE=1; RELEASE_NAME=release; shift;;
+    --release-all) RELEASE=1; RELEASE_NAME=release-all; shift;;
+    --release-other-platforms) RELEASE=1; RELEASE_NAME=release-other-platforms; shift;;
+    --release-all-platforms) RELEASE=1; RELEASE_NAME=release-all-platforms; shift;;
     --macos) opt_value "$1" $#; SDK_VERSION=$2; shift 2;;
     --libcxx) opt_value "$1" $#; LIBCXX_VERSION=$2; shift 2;;
     --clang) opt_value "$1" $#; CLANG=$2; shift 2;;
@@ -221,16 +235,28 @@ set_platform "$PLATFORM"
 if [ -n "$LIBCXX_VERSION" ] && ! has_libcxx; then
   echo "make-open-sdk.sh: the SDK of iOS $IOS_VERSION has no libc++: not with --libcxx" >&2; exit 2
 fi
-# Several SDKs (--macos with a list or "all", --release): this script runs
-# itself for each one (lib/multi.sh); a list with one SDK is a single run.
+# Several SDKs (--macos with a list or "all", --release, --release-all,
+# --release-other-platforms, --release-all-platforms): this script runs itself for each one (lib/multi.sh);
+# a list with one SDK is a single run.
 MULTI_LIST=
 if [ "$SHOW_VERSION" = 0 ] && [ "$LIST" = 0 ]; then
   if [ "$RELEASE" = 1 ]; then
     # (--platform and --ios-version need --core)
     if [ "$SDK_VERSION" != "$DEFAULT_MACOS" ] || [ "$VARIANT" = core ]; then
-      echo "make-open-sdk.sh: --release makes every SDK of every macOS release: not with --macos, --core or --platform" >&2; exit 2
+      echo "make-open-sdk.sh: --$RELEASE_NAME has a fixed list of SDKs: not with --macos, --core or --platform" >&2; exit 2
     fi
-    MULTI_LIST=$(expand_release_list)
+    case $RELEASE_NAME in
+      *-platforms)
+        if [ "$MIN_GIVEN" = 1 ]; then
+          echo "make-open-sdk.sh: --$RELEASE_NAME builds SDKs of several platforms: not with --min-deployment-target" >&2; exit 2
+        fi;;
+    esac
+    case $RELEASE_NAME in
+      release) MULTI_LIST=$(expand_release_list 7);;
+      release-all) MULTI_LIST=$(expand_release_list 3);;
+      release-other-platforms) MULTI_LIST=$(expand_other_platforms);;
+      release-all-platforms) MULTI_LIST=$(expand_release_list 7 && expand_other_platforms);;
+    esac
   else
     case $SDK_VERSION in
       all|*,*)
@@ -249,10 +275,10 @@ if [ -n "$MULTI_LIST" ]; then
     c=$(generator_commit)
     if [ -z "$CLEAN" ] && [ "$SHOW" = 0 ] && [ "$FORCE" = 0 ]; then
       case $c in
-        unknown|*-modified) die "--release needs a clean commit of this repository (or --force), this one is \"$(generator_label "$c")\"";;
+        unknown|*-modified) die "--$RELEASE_NAME needs a clean commit of this repository (or --force), this one is \"$(generator_label "$c")\"";;
       esac
     fi
-    MULTI_OUT=$OUT_DIR/release/$(generator_label "$c")
+    MULTI_OUT=$OUT_DIR/$RELEASE_NAME/$(generator_label "$c")
   fi
   run_multi "$RELEASE" "$MULTI_OUT" "$MULTI_LIST"
   exit $?

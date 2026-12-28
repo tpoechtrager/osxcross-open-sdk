@@ -1,0 +1,19 @@
+# The SDKs that make-open-sdk.sh --release-other-platforms builds, in this order.
+#
+# <platform> <version>
+#   platform  a platform of --platform, but not macosx (--release and --release-all build the macOS SDKs)
+#   version   26.x: the version of the platform, built from the manifest of the macOS release of that
+#             number; another version is one of --ios-version (only iphoneos)
+#
+# The list is a choice: the newest version of each platform, and iOS 10.3 and 4.2 for the 32-bit
+# architectures (armv7 and armv7s; armv6 and armv7). 10.3 also has arm64.
+iphoneos          26.5
+iphonesimulator   26.5
+appletvos         26.5
+appletvsimulator  26.5
+watchos           26.5
+watchsimulator    26.5
+xros              26.5
+xrsimulator       26.5
+iphoneos          10.3
+iphoneos          4.2

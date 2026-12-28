@@ -66,8 +66,19 @@ Every SDK with its lowest deployment target, and the limits of the experimental 
 
 ### Download
 
-The [GitHub releases](../../releases) of this repository have the tarballs of every macOS release  
+The [GitHub releases](../../releases) of this repository have the tarballs of these Open SDKs  
 (see [Variants](#variants)), with `SHA256SUMS`:
+
+| macOS | Variants | Use |
+|---|---|---|
+| 26.5 | full, core | the default for new builds |
+| 12.3 | full | deployment targets from 10.9 |
+| 10.15 | full | deployment targets from 10.6 (x86_64 only) |
+| 10.13 | core | i386 |
+
+`make-open-sdk.sh --macos` [builds](docs/BUILDING.md) the SDKs of the other releases.
+
+The files are named:
 
 - `MacOSX<VER>-open-sdk-<hash>.tar.xz`: the full Open SDK
 - `MacOSX<VER>-open-core-sdk-<hash>.tar.xz`: the core Open SDK
@@ -87,8 +98,9 @@ The tarball contains `MacOSX26.5.sdk`, as OSXCross expects.
 ### Build it yourself
 
 ```sh
-./make-open-sdk.sh                    # the full Open SDK of macOS 26.5, into out/
-./make-open-sdk.sh --core --macos 14.3  # the core Open SDK of macOS 14.3
+./make-open-sdk.sh                            # the full Open SDK of macOS 26.5, into out/
+./make-open-sdk.sh --core --macos 14.3        # the core Open SDK of macOS 14.3
+./make-open-sdk.sh --release-other-platforms  # the core SDKs of iOS, tvOS, watchOS and visionOS
 ```
 
 Dependencies, options and reproducible builds: [docs/BUILDING.md](docs/BUILDING.md).

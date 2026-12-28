@@ -218,7 +218,7 @@ lib copy_tree "$T/from" "$T/to"
 check "copy_tree copies files" "$([ -f "$T/to/d/file" ] && echo ok || echo no)"
 check "  and keeps links" "$(is "$(readlink "$T/to/link")" d/file)"
 
-check "default_release is the release marked default" "$(is "$(lib default_release)" "$(awk '$7 == "default" { print $1 }' "$ROOT/data/releases.txt")")"
+check "default_release is the release marked default" "$(is "$(lib default_release)" "$(awk '$8 == "default" { print $1 }' "$ROOT/data/releases.txt")")"
 check "releases full starts with 10.14" "$(is "$(lib releases full | head -n 1)" 10.14)"
 check "releases lists the core releases too" "$(is "$(lib releases | head -n 1)" 10.9)"
 check "release_value gives the libc++ of a release" "$(is "$(lib release_value 14.3 2)" 16.0.6)"
@@ -264,9 +264,12 @@ check "an unknown release fails (1)" "$(lib expand_macos_list 14.3,9.9 core >/de
 for bad in "" "," "14.3," ",14.3" 14.3,,26.5 "14.3 26.5" x 14.3,x ALL 14; do
   check "the list '$bad' is refused (2)" "$(lib expand_macos_list "$bad" full >/dev/null 2>&1; [ $? = 2 ] && echo ok || echo no)"
 done
-check "--release: the full and the core SDK, only the core one for the releases without a full SDK" "$(is "$(lib expand_release_list | tr '\n' ' ')" "10.9 core 10.10 core 10.11 core 10.12 core 10.13 core 10.14 full 10.14 core 10.15 full 10.15 core 11.3 full 11.3 core 12.3 full 12.3 core 13.3 full 13.3 core 14.3 full 14.3 core 15.5 full 15.5 core 26.0 full 26.0 core 26.5 full 26.5 core ")"
+check "--release: the published SDKs" "$(is "$(lib expand_release_list 7 | tr '\n' ' ')" "10.13 core 10.15 full 12.3 full 26.5 full 26.5 core ")"
+check "--release-all: the full and the core SDK, only the core one for the releases without a full SDK" "$(is "$(lib expand_release_list 3 | tr '\n' ' ')" "10.9 core 10.10 core 10.11 core 10.12 core 10.13 core 10.14 full 10.14 core 10.15 full 10.15 core 11.3 full 11.3 core 12.3 full 12.3 core 13.3 full 13.3 core 14.3 full 14.3 core 15.5 full 15.5 core 26.0 full 26.0 core 26.5 full 26.5 core ")"
 check "tarball_name of the full SDK" "$(is "$(lib tarball_name 14.3 full abc1234)" MacOSX14.3-open-sdk-abc1234.tar.xz)"
 check "tarball_name of the core SDK" "$(is "$(lib tarball_name 14.3 core abc1234)" MacOSX14.3-open-core-sdk-abc1234.tar.xz)"
+check "multi_sdk_name: the prefix of the SDK directory of a platform" "$(is "$(lib multi_sdk_name xros) $(lib multi_sdk_name watchos) $(lib multi_sdk_name)" "XROS WatchOS MacOSX")"
+check "--release-other-platforms: version, core and platform" "$(is "$(lib expand_other_platforms | tr '\n' ',')" "26.5 core iphoneos,26.5 core iphonesimulator,26.5 core appletvos,26.5 core appletvsimulator,26.5 core watchos,26.5 core watchsimulator,26.5 core xros,26.5 core xrsimulator,10.3 core iphoneos,4.2 core iphoneos,")"
 printf 'abc\n' > "$T/sum.txt"
 check "sha256_of" "$(is "$(lib sha256_of "$T/sum.txt")" edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb)"
 

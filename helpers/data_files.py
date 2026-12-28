@@ -52,10 +52,11 @@ def read_libcxx_versions(path):
 
 def read_releases(path):
     """data/releases.txt: [(release, libc++, [variants], ProductBuildVersion or "", lowest deployment target,
-    [architectures], default?)]."""
+    [architectures], default?, [variants of --release])]."""
     res = []
     for w in lines(path):
-        res.append((w[0], w[1], w[2].split(","), "" if w[3] == "-" else w[3], w[4], w[5].split(","), w[6:] == ["default"]))
+        res.append((w[0], w[1], w[2].split(","), "" if w[3] == "-" else w[3], w[4], w[5].split(","), w[7:] == ["default"],
+                    [] if w[6] == "-" else w[6].split(",")))
     return res
 
 

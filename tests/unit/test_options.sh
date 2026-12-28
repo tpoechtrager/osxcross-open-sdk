@@ -160,7 +160,7 @@ out=$(vt 1 quiet echo count); check "  and shows it with -v" "$( [ "$out" = coun
 out=$(vt 0 show_log "$T/v.log"); check "show_log shows nothing without -v" "$( [ -z "$out" ] && echo ok || echo no)"
 out=$(vt 1 show_log "$T/v.log"); check "  and the file with -v" "$( [ "$out" = err ] && echo ok || echo no)"
 
-# several SDKs: --macos LIST, --release
+# several SDKs: --macos LIST, --release, --release-all, --release-other-platforms
 gen --show-config --macos 14.3,26.5
 check "--macos LIST: the config of every SDK" "$( [ "$(has 'macos 14.3')$(has 'macos 26.5')$(has '/build/14.3')$(has '/build/26.5')" = okokokok ] && echo ok || echo no)"
 gen --show-config --macos all --core -w w
@@ -178,9 +178,35 @@ gen --macos all --libcxx 16.0.6;    check "--libcxx needs one release (rc 2)" "$
 gen --show-config --macos 14.3,26.5 --libcxx 17.0.6 --core; check "  also with a list" "$(isrc 2)"
 gen --release --macos 14.3;         check "--release refuses --macos (rc 2)" "$(isrc 2)"
 gen --release --core;               check "--release refuses --core (rc 2)" "$(isrc 2)"
-gen --release --show-config;        check "--release --show-config works (23 SDKs)" "$( [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^macos ')" = 23 ] && echo ok || echo no)"
+gen --release --show-config;        check "--release --show-config works (5 SDKs)" "$( [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^macos ')" = 5 ] && echo ok || echo no)"
 check "  the output goes to release/<commit>/" "$(has '/out/release/')"
-gen --help;                         check "--help names --release" "$(has '--release')"
+gen --help;                         check "--help names --release" "$(has '--release ')"
+gen --release-all --macos 14.3;     check "--release-all refuses --macos (rc 2)" "$(isrc 2)"
+gen --release-all --core;           check "--release-all refuses --core (rc 2)" "$(isrc 2)"
+gen --release-all --show-config;    check "--release-all --show-config works (23 SDKs)" "$( [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^macos ')" = 23 ] && echo ok || echo no)"
+check "  the output goes to release-all/<commit>/" "$(has '/out/release-all/')"
+gen --help;                         check "--help names --release-all" "$(has '--release-all')"
+check "  and --release-other-platforms" "$(has '--release-other-platforms')"
+gen --release-other-platforms --macos 26.0;             check "--release-other-platforms refuses --macos (rc 2)" "$(isrc 2)"
+gen --release-other-platforms --core;                   check "  --core (rc 2)" "$(isrc 2)"
+gen --release-other-platforms --core --platform watchos; check "  --platform (rc 2)" "$(isrc 2)"
+gen --release-other-platforms --min-deployment-target 13.0; check "  --min-deployment-target (rc 2)" "$(isrc 2)"
+gen --release-other-platforms --show-config -w w
+check "--release-other-platforms --show-config works" "$(isrc 0)"
+check "  every SDK of the list, in its order" "$( [ "$(printf '%s\n' "$out" | awk '$1 == "platform" { print $2, $3 }')" = "$(awk '!/^#/ { print $1, $2 }' "$HERE/../../data/release-other-platforms.txt")" ] && echo ok || echo no)"
+check "  a work directory for each" "$( [ "$(has "work $T/w/iphoneos-26.5")$(has "work $T/w/iphoneos-10.3")" = okok ] && echo ok || echo no)"
+check "  the output goes to release-other-platforms/<commit>/" "$(has '/out/release-other-platforms/')"
+gen --release-all-platforms --macos 26.0;             check "--release-all-platforms refuses --macos (rc 2)" "$(isrc 2)"
+gen --release-all-platforms --core;                   check "  --core (rc 2)" "$(isrc 2)"
+gen --release-all-platforms --min-deployment-target 13.0; check "  --min-deployment-target (rc 2)" "$(isrc 2)"
+sdks() { printf '%s\n' "$out" | awk '$1 == "macos" || $1 == "variant" || $1 == "platform"'; }
+gen --release --show-config;                  want=$(sdks)
+gen --release-other-platforms --show-config;  want="$want
+$(sdks)"
+gen --release-all-platforms --show-config
+check "--release-all-platforms: the SDKs of --release, then those of --release-other-platforms" "$( [ "$rc" = 0 ] && [ "$(sdks)" = "$want" ] && echo ok || echo no)"
+check "  the output goes to release-all-platforms/<commit>/" "$(has '/out/release-all-platforms/')"
+gen --help;                                   check "  --help names it" "$(has '--release-all-platforms')"
 
 gen --show-config --platform iphoneos --core --ios-version 10.3
 check "--ios-version 10.3 is taken" "$( [ "$rc" = 0 ] && [ "$(has 'iphoneos 10.3')" = ok ] && echo ok || echo no)"
