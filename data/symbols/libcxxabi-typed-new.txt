@@ -1,23 +1,21 @@
 # The typed allocation operators (operator new/delete with a trailing
-# std::__type_descriptor_t) that the system libc++abi on Apple platforms
-# exports and that libc++.1 re-exports.  Source: libcxxabi/src/vendor/apple/
+# std::__type_descriptor_t).  Chosen by the generator: the stubs list them as
+# exports of libc++abi that libc++.1 re-exports, like the operators of
+# libcxxabi/lib/new-delete.exp; no re-export list of libcxxabi/lib names
+# them.  Source: libcxxabi/src/vendor/apple/
 # shims.cpp of LLVM 19 and later (identical in 19.1.7 to 22.1.8; the file
 # does not exist in LLVM 18 and earlier), whose header comment says the shims
 # implement "symbols that are present in the system libc++ on Apple
 # platforms".  The file declares `enum class std::__type_descriptor_t`
 # itself (the libc++ headers do not declare it); the mangled names are what
-# Clang makes of its ten operators (-target x86_64-apple-darwin and
-# arm64-apple-darwin give the same names).  The aligned variants are not
+# Clang makes of its operators (-target x86_64-apple-darwin and
+# arm64-apple-darwin give the same names).  The file has ten; checked on macOS
+# 27.3 (x86_64 and arm64): libc++abi and libc++.1 have these four, not the six
+# with std::nothrow_t or a size for delete.  The aligned variants are not
 # in the file and not listed.  The file does not define them as weak, unlike
 # the other operators, so the stubs do not list them as weak-symbols.
 # One mangled name per line, the same for all architectures.
 __ZnwmSt19__type_descriptor_t
-__ZnwmRKSt9nothrow_tSt19__type_descriptor_t
 __ZnamSt19__type_descriptor_t
-__ZnamRKSt9nothrow_tSt19__type_descriptor_t
 __ZdlPvSt19__type_descriptor_t
-__ZdlPvRKSt9nothrow_tSt19__type_descriptor_t
 __ZdaPvSt19__type_descriptor_t
-__ZdaPvRKSt9nothrow_tSt19__type_descriptor_t
-__ZdlPvmSt19__type_descriptor_t
-__ZdaPvmSt19__type_descriptor_t

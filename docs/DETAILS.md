@@ -21,7 +21,7 @@ At run time macOS loads its own libraries.
 
   Extra and excluded symbols are in `data/symbols/`, each with its source.
 - **`libc++.1.tbd`, `libc++abi.tbd`**: LLVM's ABI lists of the release (macOS 10.12 to 10.14: only the names of LLVM 4.0.0's list; i386: derived from `libcxx/src`).  
-  `operator new` and `operator delete` (except the ten typed ones) are `weak-symbols`, so a program can replace them ([SOURCES.md](SOURCES.md#symbols-of-libc-and-libcabi)).
+  `operator new` and `operator delete` (except the four typed ones) are `weak-symbols`, so a program can replace them ([SOURCES.md](SOURCES.md#symbols-of-libc-and-libcabi)).
 - **`libstdc++.6.0.9.tbd`** (macOS 10.9 to 10.13): the export lists of the project libstdcxx ([SOURCES.md](SOURCES.md#libstdc-gcc-421)).
 - **The other libraries and frameworks**: the declarations in their headers and the export lists  
   of their projects.

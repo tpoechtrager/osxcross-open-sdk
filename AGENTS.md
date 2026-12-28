@@ -20,9 +20,15 @@ project, a standard, or public documentation, and its source is named
 Reading public documentation is fine; copying code or header text from
 Apple's SDKs is not. Real SDKs or a real macOS may be used to test a result
 (works / does not work) and to find a bug, but no name, value or list read
-from them goes into the repository, and no value is found by trying on a
-real macOS. If there is no public source for a value, choose the
+from them goes into the repository, and no value is found by trying numbers
+until one fits. If there is no public source for a value, choose the
 conservative value and say so in `docs/SOURCES.md`.
+
+If a public source has the name or the value and the only open question is
+whether it holds for a system or an architecture, a test program of our own on
+a real system may decide that (for example: does `dlsym` find the function on
+arm64?). `docs/SOURCES.md` then names the source and says "checked on macOS
+27.3", with the version of the system that ran the test.
 
 Not a source, because it is made from Apple's SDKs or binaries (the license of the project does not change that):
 - The `objc2-*` crates and other generated bindings (`bindgen`-made `*-sys` crates, `carbon-bindgen`, `global-hotkey`,

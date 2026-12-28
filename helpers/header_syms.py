@@ -5,8 +5,8 @@
 usage: header_syms.py SDKROOT CLANG OUT [--flags "CLANG-FLAGS"] [--keep "PATH..."] [--archs "ARCH..."]
                       [--macos RELEASE] HEADER...
 Declarations with hidden visibility are left out, and with --macos those that an availability
-attribute introduces in a later macOS release (clang_scan.newer_than_release).  Only declarations whose
-file name (basename) matches one of the HEADERs are kept, and those of the
+attribute introduces in a later macOS release (clang_scan.newer_than_release).  Only declarations of the
+HEADERs (compared by directory and name) are kept, and those of the
 files that end in one of the --keep paths (headers that HEADER includes and
 that cannot be included on their own, as lzma/*.h).  An error of clang in a header stops the script, because declarations
 after it may be missing.
@@ -15,6 +15,7 @@ Output: lines "ARCH symbol" (ARCH: i386, x86_64 or arm64).
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -56,8 +57,26 @@ def is_hidden(n):
     return any(i.get("kind") == "VisibilityAttr" and i.get("visibility") == "hidden" for i in n.get("inner", []))
 
 
+def include_name(path):
+    """The directory and the name of a header as #include writes them (objc/message.h).  A header of a
+    framework (X.framework/Headers/a.h) is X/a.h."""
+    path = re.sub(r"/([^/]+)\.framework/(?:Versions/[^/]+/)?Headers/", r"/\1/", "/" + path)
+    return "/".join(path.split("/")[-2:])
+
+
+def is_class_definition(n):
+    """An @interface with a superclass, protocols or members.  The dump shows a declaration
+    "@class NSString;" with the same kind of node, but it says nothing about the library."""
+    if n.get("kind") != "ObjCInterfaceDecl" or n.get("isImplicit") or not n.get("name"):
+        return False
+    return bool(int(n.get("super", {}).get("id", "0x0"), 16) or n.get("protocols") or
+                any(not i.get("kind", "").endswith("Attr") for i in n.get("inner", [])))
+
+
 def scan(sdk, clang, flags, hdrs, arch, src, release, keep=()):
-    base = {os.path.basename(h) for h in hdrs}
+    # (a header without a directory, such as lzma.h, is compared by its name only)
+    names_only = {h for h in hdrs if "/" not in h}
+    with_dir = {include_name(h) for h in hdrs if "/" in h}
     tails = tuple("/" + k for k in keep)
     cmd = target_args(clang, arch, release) + ["-isysroot", sdk, "-fsyntax-only", "-D_DARWIN_C_SOURCE"] + shlex.split(flags) + [src]
     r = subprocess.run([clang] + cmd + ["-Xclang", "-ast-dump=json"], capture_output=True, text=True)
@@ -68,14 +87,14 @@ def scan(sdk, clang, flags, hdrs, arch, src, release, keep=()):
     newer = newer_than_release(clang, cmd, nodes, release)
     names = set()
     for (n, nfile), late in zip(file_of_nodes(nodes), newer):
-        if os.path.basename(nfile) not in base and not (tails and nfile.endswith(tails)):
+        if os.path.basename(nfile) not in names_only and include_name(nfile) not in with_dir and not (tails and nfile.endswith(tails)):
             continue
         if is_hidden(n) or late:
             continue
         name = exported_name(n)
         if name:
             names.add(name)
-        elif n.get("kind") == "ObjCInterfaceDecl" and not n.get("isImplicit") and n.get("name"):
+        elif is_class_definition(n):
             names.add("_OBJC_CLASS_$_" + n["name"])
     return names
 

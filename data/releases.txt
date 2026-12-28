@@ -14,7 +14,7 @@
 #                        an arm64 target to it)
 #   archs                the architectures of the SDK, comma-separated: i386,x86_64 for
 #                        macOS 10.9 to 10.13 (a choice: the releases before the SDK of Xcode 10,
-#                        which dropped building 32-bit macOS apps, Wikipedia "Xcode"),
+#                        whose release notes say that the SDK of 10.14 has no 32-bit support),
 #                        x86_64 for 10.14 and 10.15, x86_64,arm64 from 11.0
 #   default              the release that make-open-sdk.sh builds without --macos
 #
@@ -22,7 +22,8 @@
 # (https://appledb.dev/firmware/macOS/<build>.html, the entry "macOS <release> (<build>)").
 # Every build is that of the release that data/manifests/ is pinned to (for macOS
 # 10.12 to 10.15 its last point release: 10.12.6 16G29, 10.13.6 17G65, 10.14.6 18G84,
-# 10.15.6 19G73, see docs/SOURCES.md); 14.3 (23D56) was released on 2024-01-22.
+# 10.15.6 19G73, see docs/SOURCES.md; 10.9.5 13F34, 10.10.5 14F27 and 10.11.6 15G31 from the files of
+# github.com/littlebyteorg/appledb at 5b106bfccb62, osFiles/macOS); 14.3 (23D56) was released on 2024-01-22.
 #
 # min-target: the lowest deployment target of the Xcode versions that first shipped the SDK of the release, from the
 # column Deployment Targets of "Xcode Support" (developer.apple.com/support/xcode; its rows before Xcode 14 only in
@@ -51,9 +52,9 @@
 # oldest LLVM release with an entry in the table that Clang 16 to 23 can use),
 # 19.1.7 for macOS 15.x and 20.1.8 and 21.1.8 for the macOS releases of 2025 and
 # 2026.  17.0.6 to 22.1.8 are also tested (--libcxx).
-10.9  16.0.6  core       -            10.6  i386,x86_64
-10.10 16.0.6  core       -            10.6  i386,x86_64
-10.11 16.0.6  core       -            10.6  i386,x86_64
+10.9  16.0.6  core       13F34        10.6  i386,x86_64
+10.10 16.0.6  core       14F27        10.6  i386,x86_64
+10.11 16.0.6  core       15G31        10.6  i386,x86_64
 10.12 16.0.6  core       16G29        10.6  i386,x86_64
 10.13 16.0.6  core       17G65        10.6  i386,x86_64
 10.14 16.0.6  full,core  18G84        10.6  x86_64

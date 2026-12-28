@@ -78,18 +78,21 @@ check "doc_symbols refuses a short line" "$(lib doc_symbols "$T/baddoc.txt" >/de
 printf '_a func x.1 p/a\n' > "$T/baddoc.txt"
 check "doc_symbols refuses a bad release" "$(lib doc_symbols "$T/baddoc.txt" >/dev/null 2>&1 && echo no || echo ok)"
 crt=$(lib syms_by_arch "$ROOT/data/symbols/compiler-rt.txt")
-check "compiler-rt.txt: 132 symbols for x86_64 and 119 for arm64" "$(is "$(echo "$crt" | grep -c '^x86_64 ') $(echo "$crt" | grep -c '^arm64 ')" "132 119")"
+check "compiler-rt.txt: 132 symbols for x86_64 and 60 for arm64" "$(is "$(echo "$crt" | grep -c '^x86_64 ') $(echo "$crt" | grep -c '^arm64 ')" "132 60")"
 check "  ___udivti3 for both, the x87 and arm64-less ones only for x86_64" "$(is "$(echo "$crt" | grep -E ' (___udivti3|___divxc3|___enable_execute_stack)$' | tr '\n' ',')" "x86_64 ___divxc3,x86_64 ___enable_execute_stack,x86_64 ___udivti3,arm64 ___udivti3,")"
 crt13=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/compiler-rt.txt")
 check "  98 for i386 (macOS 10.13), without the 128-bit builtins, with the x87 ones" "$(is "$(echo "$crt13" | grep -c '^i386 ') $(echo "$crt13" | grep -cE '^i386 .*ti[0-9a-z]*$') $(echo "$crt13" | grep -c '^i386 ___divxc3$')" "98 0 1")"
+check "  the arm64 ones that LLVM's ios7-arm64.txt lists, not ___divdc3" "$(is "$(echo "$crt" | grep -E '^arm64 ___(divdc3|divti3|muldc3|popcountdi2)$' | tr '\n' ',')" "arm64 ___divti3,arm64 ___muldc3,")"
 check "  no tf variants" "$(echo "$crt" | grep -qE '(tf|tc3)' && echo no || echo ok)"
 check "  and no duplicates" "$(is "$(echo "$crt" | sort | uniq -d | wc -l | tr -d ' ')" 0)"
 ex265=$(lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 ex1012=$(TBD_ARCHS=x86_64 SDK_VERSION=10.12 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
-check "libsystem-extra.txt: 61 symbols for each architecture of 26.5" "$(is "$(echo "$ex265" | grep -c '^x86_64 ') $(echo "$ex265" | grep -c '^arm64 ')" "61 61")"
-check "  58 for x86_64 of macOS 10.12, with _os_log_create, ___exp10 and ___sincos_stret, without _os_log_impl (no os/log.h)" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$') $(echo "$ex1012" | grep -c ' ___sincos_stret$') $(echo "$ex1012" | grep -c ' __os_log_impl$')" "58 1 1 1 0")"
+check "libsystem-extra.txt: 62 symbols for each architecture of 26.5" "$(is "$(echo "$ex265" | grep -c '^x86_64 ') $(echo "$ex265" | grep -c '^arm64 ')" "62 62")"
+check "  59 for x86_64 of macOS 10.12, with _os_log_create, ___exp10 and ___sincos_stret, without _os_log_impl (no os/log.h)" "$(is "$(echo "$ex1012" | wc -l | tr -d ' ') $(echo "$ex1012" | grep -c ' _os_log_create$') $(echo "$ex1012" | grep -c ' ___exp10$') $(echo "$ex1012" | grep -c ' ___sincos_stret$') $(echo "$ex1012" | grep -c ' __os_log_impl$')" "59 1 1 1 0")"
 ex1011=$(TBD_ARCHS=x86_64 SDK_VERSION=10.11 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 check "  the two functions of sysdir.h from macOS 10.12 on" "$(is "$(echo "$ex1012" | grep -c ' _sysdir_') $(echo "$ex1011" | grep -c ' _sysdir_')" "2 0")"
+ex1010=$(TBD_ARCHS=x86_64 SDK_VERSION=10.10 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
+check "  __pthread_mutex_enable_legacy_mode from macOS 10.11 on" "$(is "$(echo "$ex1011" | grep -c ' __pthread_mutex_enable_legacy_mode$') $(echo "$ex1010" | grep -c ' __pthread_mutex_enable_legacy_mode$')" "1 0")"
 ex1013=$(TBD_ARCHS="i386 x86_64" SDK_VERSION=10.13 lib syms_by_arch "$ROOT/data/symbols/libsystem-extra.txt")
 check "  macOS 10.13: ___exp10f for i386 and x86_64, ___sincosf_stret only for x86_64" "$(is "$(echo "$ex1013" | grep -E ' ___(exp10f|sincosf_stret)$' | tr '\n' ',')" "i386 ___exp10f,x86_64 ___exp10f,x86_64 ___sincosf_stret,")"
 check "  the ten sinpi, cospi, tanpi and sincospi names for x86_64, none for i386" "$(is "$(echo "$ex1013" | grep -cE '^x86_64 ___(sin|cos|tan|sincos)pif?(_stret)?$') $(echo "$ex1013" | grep -cE '^i386 .*pif?(_stret)?$')" "10 0")"

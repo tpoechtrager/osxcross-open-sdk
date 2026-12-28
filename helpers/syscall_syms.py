@@ -11,7 +11,11 @@ script writes one assembler file per stub; the name of the file is the
 symbol.  The files that custom.s defines on x86_64 are added (the only
 architecture-specific global of custom.s that is not a stub file).
 
-Writes one symbol per line (Mach-O names, the same for x86_64 and arm64).
+A stub file does not always define the symbol of its name.  If a line of a syscall.map takes over the plain name of an
+architecture (i386: _close is ___close_nocancel), the script writes the stub of that architecture as "__" and the
+name (___close) in the #else branch of the file.
+
+Writes "ARCH symbol" lines (Mach-O names) for the architectures of --archs.
 """
 import argparse
 import os
@@ -19,6 +23,24 @@ import re
 import shutil
 import subprocess
 import sys
+
+
+def arch_macro(arch):
+    """The machine macro that create-syscalls.pl writes for ARCH: __arm__ for armv*, __arm64__ for arm64*."""
+    return "arm64" if arch.startswith("arm64") else "arm" if arch.startswith("armv") else arch
+
+
+def renamed_stubs(text, archs):
+    """{arch: names} of the #else branches of the stub file TEXT: the stubs that the architectures of ARCHS that the
+    #if before does not name get under another name."""
+    res = {a: set() for a in archs}
+    for m in re.finditer(r"^#if (defined\(__\w+__\)(?: \|\| defined\(__\w+__\))*)\s*\n__SYSCALL2\([^\n]*\n"
+                         r"#else\s*\n__SYSCALL2\(([^,\s]+),", text, re.M):
+        named = set(re.findall(r"defined\(__(\w+?)__\)", m.group(1)))
+        for a in archs:
+            if arch_macro(a) not in named:
+                res[a].add(m.group(2))
+    return res
 
 
 def main(argv):
@@ -42,10 +64,15 @@ def main(argv):
     if r.returncode != 0:
         sys.stderr.write("syscall_syms.py: create-syscalls.pl failed:\n%s%s" % (r.stdout[-2000:], r.stderr[-2000:]))
         return 1
+    archs = a.archs.split()
     names = set()
+    renamed = {arch: set() for arch in archs}
     for fn in os.listdir(outdir):
         if fn.endswith(".s") and fn != "custom.s":
             names.add(fn[:-2])
+            with open(os.path.join(outdir, fn), errors="replace") as f:
+                for arch, more in renamed_stubs(f.read(), archs).items():
+                    renamed[arch] |= more
     # globals of custom.s (the i386 ones are not for macOS on x86_64 or arm64)
     with open(os.path.join(ls, "custom", "custom.s"), errors="replace") as f:
         for line in f:
@@ -56,8 +83,9 @@ def main(argv):
         sys.stderr.write("syscall_syms.py: only %d stubs, something went wrong\n" % len(names))
         return 1
     with open(out, "w") as f:
-        for n in sorted(names):
-            f.write(n + "\n")
+        for arch in archs:
+            for n in sorted(names | renamed[arch]):
+                f.write("%s %s\n" % (arch, n))
     return 0
 
 

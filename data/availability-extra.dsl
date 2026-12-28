@@ -14,16 +14,19 @@
 #    AvailabilityVersions-138.7/availability.dsl (the macOS 14.3 release)
 #    that sit behind its "#ifndef __OPENSOURCE__".
 #  * The pairing of a macOS release with the iOS, tvOS, watchOS and visionOS
-#    releases that shipped with it: Apple's release notes and the public
-#    version lists of the operating systems (iOS 18.n and macOS 15.n,
-#    watchOS 11.n, tvOS 18.n, visionOS 2.n; the number 26 for all platforms
-#    from 2025 on, visionOS 26 included).
-#  * DriverKit 23.n/24.n/25.n: the Darwin version of the release (as in the
-#    DSL for 14.0 ... 14.3: DriverKit 23.3 with macOS 14.3 and Darwin 23.3).
-#  * bridgeOS: no lines.  No public source states bridgeOS numbers for the
-#    releases after macOS 14.3, so the bridgeOS versions stay at the ones of
-#    the public DSL (up to 8.3); the SDK headers depend on them only through
-#    the __BRIDGEOS_* macros.
+#    releases that shipped with it: the column SDK of "Xcode Support"
+#    (https://developer.apple.com/support/xcode/, Xcode 15.4, 16 to 16.4 and
+#    26 to 26.5); for macOS 14.6, 14.7, 15.3, 15.6, 15.7 and 26.3, whose SDK
+#    no Xcode has, Apple's security releases (https://support.apple.com/100100).
+#  * DriverKit: the same column of "Xcode Support".  It names none for the
+#    releases without an SDK, and 25.1 for the SDK of macOS 26.2.  The values
+#    of macOS 14.6 (23.6), 15.3 (24.3), 15.6 (24.6), 26.2 (25.2) and 26.3
+#    (25.3) are chosen: the Darwin version of the release, as in Apple's DSL
+#    up to macOS 14.3.  macOS 14.7 and 15.7 have no driverkit line.
+#  * bridgeOS: no lines (a choice).  The DSL has 8.4 and 9.0 behind its
+#    "#ifndef __OPENSOURCE__" (macOS 14.4 and 15.0) and no source has the later
+#    ones, so the versions stay at those of the public part (up to 8.3); the
+#    SDK headers depend on them only through the __BRIDGEOS_* macros.
 #  * Darwin versions: the release manifests of distribution-macOS (xnu tags)
 #    and the table in OSXCross' build.sh.
 #  * macOS 16.0, iOS and tvOS 19.0, watchOS 12.0, visionOS 3.0: the numbers
@@ -33,8 +36,8 @@
 #    Triple::getiOSVersion: "macOS 16 is canonicalized to macOS 26", "tvOS 19
 #    corresponds to ios26", "visionOS 3 corresponds to ios 26+", "watchOS 12
 #    corresponds to ios 26".
-# A "set" line (the dyld version sets of Apple's DSL) is not written: the
-# numbers are not public, and only private dyld headers use them.
+# A "set" line (the dyld version sets of Apple's DSL) is not written: the DSL
+# has only those up to fall_2024, and only private dyld headers use them.
 # Every release is one group: the macOS line, then the other platforms.
 
 version     macos               14.4

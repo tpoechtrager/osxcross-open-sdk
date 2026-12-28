@@ -117,7 +117,7 @@ In addition to the limits of the core SDKs (above):
   constants such as `CFRunLoopMode`, nullability, ...). Newer functions that Apple documents but no open header declares
   (`CFStringTokenizer`, `CFURLEnumerator`, `CFFileDescriptor`, ...) can be linked, but you have to declare them yourself.
 - **Version numbers of the stubs.** Where no public source names the version of a library or framework (`sqlite3`,
-  `liblzma`, Foundation, AppKit, Metal, ...), its stub has the lowest compatibility version. This only matters for
+  Foundation, AppKit, Metal, ...), its stub has the lowest compatibility version. This only matters for
   tools that check those numbers.
 - **arm64e and x86_64h** use the symbols of arm64 and x86_64.
 - **`__DARWIN_NON_CANCELABLE=1`:** a program built with it does not link if it calls a function that Libc builds

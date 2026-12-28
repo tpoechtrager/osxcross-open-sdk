@@ -12,8 +12,15 @@
 # (NOT_HERE_IN_10_8_AND_EARLIER: __atomic_*); every release of the SDK is
 # macOS 10.9 or later.  Not taken over: the sections for PowerPC (#if __powerpc__)
 # and for 32-bit ARM (#if __arm__ && __DYNAMIC__).
-# 99 + 40 names remain; 132 are for x86_64, 119 for arm64 and 98 for i386 (macOS 10.9 to 10.13), because an
-# architecture only gets a builtin that compiler-rt builds for it:
+# 99 + 40 names remain; 132 are for x86_64, 60 for arm64 and 98 for i386 (macOS 10.9 to 10.13), because an
+# architecture only gets a builtin that compiler-rt builds for it and that its libSystem has:
+#  - arm64: apple_versioning.c does not say for which architecture a name holds.  LLVM has a list of what
+#    compiler-rt leaves out for arm64, lib/builtins/Darwin-excludes/ios7-arm64.txt (16 names).  Its README.TXT
+#    gives two reasons for such a list (not supported on Darwin, or contained in the OS) and not which one holds
+#    for a name.  Chosen by the generator: arm64 gets these 16 and the 40 __atomic_* functions.  LLVM issue 105997
+#    reports a link error for __divdc3 on arm64.  __muldc3, __mulsc3, __fixunssfti and __clear_cache are not in the
+#    list, but apple_versioning.c has them and they are there for arm64 (checked on macOS 27.3).  Without __muldc3
+#    and __mulsc3, C code that multiplies complex numbers would need compiler-rt.
 #  - the tf variants (__fixtfdi, __fixunstfdi, __floatditf, __floatunditf,
 #    __powitf2, __divtc3, __multc3) are left out for both architectures.  They need
 #    a 128-bit floating-point type (CRT_HAS_TF_MODE in lib/builtins/int_types.h:
@@ -34,97 +41,97 @@
 
 # Builtins of compiler-rt that libSystem has since macOS 10.6 (apple_versioning.c: NOT_HERE_BEFORE_10_6, "Symbols in
 # libSystem.dylib in 10.6 and later"), without the sections for PowerPC and 32-bit ARM, without the tf variants.
-___absvdi2                all
-___absvsi2                all
-___absvti2                x86_64,arm64
-___addvdi3                all
-___addvsi3                all
-___addvti3                x86_64,arm64
-___ashldi3                all
-___ashlti3                x86_64,arm64
-___ashrdi3                all
-___ashrti3                x86_64,arm64
+___absvdi2                x86_64,i386
+___absvsi2                x86_64,i386
+___absvti2                x86_64
+___addvdi3                x86_64,i386
+___addvsi3                x86_64,i386
+___addvti3                x86_64
+___ashldi3                x86_64,i386
+___ashlti3                x86_64
+___ashrdi3                x86_64,i386
+___ashrti3                x86_64
 ___clear_cache            all
-___clzdi2                 all
-___clzsi2                 all
+___clzdi2                 x86_64,i386
+___clzsi2                 x86_64,i386
 ___clzti2                 x86_64,arm64
-___cmpdi2                 all
-___cmpti2                 x86_64,arm64
-___ctzdi2                 all
-___ctzsi2                 all
-___ctzti2                 x86_64,arm64
-___divdc3                 all
-___divdi3                 all
-___divsc3                 all
+___cmpdi2                 x86_64,i386
+___cmpti2                 x86_64
+___ctzdi2                 x86_64,i386
+___ctzsi2                 x86_64,i386
+___ctzti2                 x86_64
+___divdc3                 x86_64,i386
+___divdi3                 x86_64,i386
+___divsc3                 x86_64,i386
 ___divti3                 x86_64,arm64
 ___divxc3                 x86_64,i386
 ___enable_execute_stack   x86_64,i386
-___ffsdi2                 all
-___ffsti2                 x86_64,arm64
-___fixdfdi                all
+___ffsdi2                 x86_64,i386
+___ffsti2                 x86_64
+___fixdfdi                x86_64,i386
 ___fixdfti                x86_64,arm64
-___fixsfdi                all
+___fixsfdi                x86_64,i386
 ___fixsfti                x86_64,arm64
-___fixunsdfdi             all
-___fixunsdfsi             all
+___fixunsdfdi             x86_64,i386
+___fixunsdfsi             x86_64,i386
 ___fixunsdfti             x86_64,arm64
-___fixunssfdi             all
-___fixunssfsi             all
+___fixunssfdi             x86_64,i386
+___fixunssfsi             x86_64,i386
 ___fixunssfti             x86_64,arm64
 ___fixunsxfdi             x86_64,i386
 ___fixunsxfsi             x86_64,i386
 ___fixunsxfti             x86_64
 ___fixxfdi                x86_64,i386
 ___fixxfti                x86_64
-___floatdidf              all
-___floatdisf              all
+___floatdidf              x86_64,i386
+___floatdisf              x86_64,i386
 ___floatdixf              x86_64,i386
 ___floattidf              x86_64,arm64
 ___floattisf              x86_64,arm64
 ___floattixf              x86_64
-___floatundidf            all
-___floatundisf            all
+___floatundidf            x86_64,i386
+___floatundisf            x86_64,i386
 ___floatundixf            x86_64,i386
 ___floatuntidf            x86_64,arm64
 ___floatuntisf            x86_64,arm64
 ___floatuntixf            x86_64
 ___gcc_personality_v0     all
-___lshrdi3                all
-___lshrti3                x86_64,arm64
-___moddi3                 all
+___lshrdi3                x86_64,i386
+___lshrti3                x86_64
+___moddi3                 x86_64,i386
 ___modti3                 x86_64,arm64
 ___muldc3                 all
-___muldi3                 all
+___muldi3                 x86_64,i386
 ___mulsc3                 all
-___multi3                 x86_64,arm64
-___mulvdi3                all
-___mulvsi3                all
-___mulvti3                x86_64,arm64
+___multi3                 x86_64
+___mulvdi3                x86_64,i386
+___mulvsi3                x86_64,i386
+___mulvti3                x86_64
 ___mulxc3                 x86_64,i386
-___negdi2                 all
-___negti2                 x86_64,arm64
-___negvdi2                all
-___negvsi2                all
-___negvti2                x86_64,arm64
-___paritydi2              all
-___paritysi2              all
-___parityti2              x86_64,arm64
-___popcountdi2            all
-___popcountsi2            all
-___popcountti2            x86_64,arm64
+___negdi2                 x86_64,i386
+___negti2                 x86_64
+___negvdi2                x86_64,i386
+___negvsi2                x86_64,i386
+___negvti2                x86_64
+___paritydi2              x86_64,i386
+___paritysi2              x86_64,i386
+___parityti2              x86_64
+___popcountdi2            x86_64,i386
+___popcountsi2            x86_64,i386
+___popcountti2            x86_64
 ___powidf2                all
 ___powisf2                all
 ___powixf2                x86_64,i386
-___subvdi3                all
-___subvsi3                all
-___subvti3                x86_64,arm64
-___ucmpdi2                all
-___ucmpti2                x86_64,arm64
-___udivdi3                all
-___udivmoddi4             all
+___subvdi3                x86_64,i386
+___subvsi3                x86_64,i386
+___subvti3                x86_64
+___ucmpdi2                x86_64,i386
+___ucmpti2                x86_64
+___udivdi3                x86_64,i386
+___udivmoddi4             x86_64,i386
 ___udivmodti4             x86_64,arm64
 ___udivti3                x86_64,arm64
-___umoddi3                all
+___umoddi3                x86_64,i386
 ___umodti3                x86_64,arm64
 
 # The atomic builtins that libSystem has since macOS 10.9 (apple_versioning.c: NOT_HERE_IN_10_8_AND_EARLIER).

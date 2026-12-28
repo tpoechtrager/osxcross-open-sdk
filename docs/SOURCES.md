@@ -6,6 +6,9 @@ Apple or from a binary of Apple's.
 Every table, list and number below has a public source. "Tested against" a  
 real SDK or a real macOS is a test result (it works or it does not), never a source.
 
+"Checked on macOS 27.3" means: a public source has the name or the value, but does not say whether it holds for  
+the system or the architecture. A test program on that macOS decided this.
+
 Where no public source gives a value, the generator chooses a cautious one (for example the lowest possible version).  
 Such values are listed under "Chosen by the generator"; none of them is read from an SDK or a binary of Apple's.
 
@@ -147,14 +150,32 @@ An older release whose project sets other versions has a line in `data/library-v
   So a candidate is kept only if the source code of a project that libSystem is built from names it  
   (the projects and xnu directories above: `USERLAND` in `helpers/libsystem_syms.py`).
 
+A declaration alone is not enough:
+
+- The name must also occur in the sources outside of the public headers. `gtty`, for example, is only declared.  
+  Two exceptions:
+  - `mach/syscall_sw.h` counts as a source: `libsyscall/mach/mach_traps.s` of xnu includes it to make the system call stubs  
+    of Mach.
+  - ctype, wctype and byte order functions, inline in the headers, are kept by their name: `locale/isctype.c` and  
+    `locale/iswctype.c` of apple-oss Libc ask the headers for extern versions of the inline functions, and `net/byteorder.3`  
+    names `htonl`, `htons`, `ntohl` and `ntohs`. The pattern of names (`HELPER` in `helpers/libsystem_syms.py`) is a heuristic  
+    chosen by the generator: not every name that matches has a definition that these sources show.
+- The `__register_frame_info`, `__register_frame_table` and `__deregister_frame_info` functions of GCC are only in  
+  the macOS SDKs up to 12.3, for `i386` and `x86_64` (the limit 12.3 is chosen). The macro `NEVER_HERE` of  
+  `Unwind_AppleExtras.cpp` names them: despite its name it hides them only for the targets macOS 10.4 to 10.6,  
+  and it is empty for ARM. They are left out for `arm64` and later releases of macOS (chosen).
+
 Then names are added that the headers do not give:
 
 - Second names under which a library exports a function (aliases): the alias lists of Libc (`xcodescripts/alias.list`),  
   libpthread (`xcodescripts/pthread.aliases`), libplatform (`xcodeconfig/libplatform.aliases`) and libdispatch  
   (`xcodeconfig/libdispatch.aliases`), and the maps of system call names of xnu (`libsyscall/Platforms/syscall.map`,  
-  also per architecture).
+  also per architecture). The second name of a line (`___stat64`) only counts if `create-syscalls.pl` makes a stub  
+  of that name for the architecture.
 - The raw system call stubs (`___open`, `___ulock_wait`, ...): what xnu's  
-  `libsyscall/xcodescripts/create-syscalls.pl` makes (`helpers/syscall_syms.py`).
+  `libsyscall/xcodescripts/create-syscalls.pl` makes (`helpers/syscall_syms.py`). Where a map line takes over the plain  
+  name (`_close` is `___close_nocancel` on `i386`, `_stat` is `___stat64` on `arm64`), the script makes the stub of that  
+  architecture as `___close` (`___stat`).
 - The math functions of x86_64 that `math.h` does not declare: the export list of Libm for Intel (`Exports/libm_Intel.a.exp`).
 - The functions of CommonCrypto (`CC_SHA256`, ...): libSystem re-exports libcommonCrypto (`Libsystem/requiredlibs`);  
   the public headers of CommonCrypto, as far as its `exports.exp-in` exports them.
@@ -185,6 +206,8 @@ Then names are added that the headers do not give:
     (chosen by the generator). Clang has it since January 2014  
     ([8799445](https://github.com/llvm/llvm-project/commit/87994450657e)), when macOS 10.9 was the current release, and Apple's  
     [clang-503.0.38](https://github.com/apple-oss-distributions/clang/blob/clang-503.0.38/src/tools/clang/include/clang/Basic/Builtins.def) has it too.
+  - `__pthread_mutex_enable_legacy_mode` (macOS 10.11 and later): `pthread/pthread_spis.h` of apple-oss  
+    libpthread declares it and no other source names it. `dlsym` finds it on macOS 27.3.1 (`arm64`, `x86_64`).
   - `__os_log_impl` and `_os_log_type_enabled`, which the macros of `os/log.h` call ([below](#oslogh)).
   - `_sysdir_start_search_path_enumeration` and `_sysdir_get_next_search_path_enumeration` of `sysdir.h` ([below](#sysdirh)).  
   The files that the list names are those of macOS 11 and later, so a release before it (macOS 10.9 to 10.15) gets a name of  
@@ -192,7 +215,9 @@ Then names are added that the headers do not give:
   it is there; the list names the releases whose sources do not (the third column): `__availability_version_check`,  
   `___chkstk_darwin` and the `_bootstrap_*` names are not in any of them, `__os_log_default` and `_os_log_create` not in those  
   of 10.9 to 10.11, `__os_log_impl` and `_os_log_type_enabled` not in those of 10.9 to 10.13. The `_sysdir_*` names are there  
-  from macOS 10.12 on.
+  from macOS 10.12 on.  
+  Some of the sources name a function without its architecture or library. Every name of the list for macOS 26.5 is there for  
+  `arm64` and `x86_64` (checked on macOS 27.3), except `dyld_stub_binder`, which `dlsym` cannot look up.
 
 More symbols, each in a section of its own:
 - The builtins of compiler-rt: [below](#compiler-rt-builtins-in-libsystembtbd).
@@ -200,6 +225,13 @@ More symbols, each in a section of its own:
 - The private symbols that the sanitizers of compiler-rt need, and those of the blocks runtime: [below](#private-symbols-of-libsystem).
 - Public functions that the scan of the headers does not find: [below](#other-symbols-of-libsystembtbd-without-a-header).
 - The symbols of libxpc (full Open SDK): [below](#xpcxpch-and-its-symbols).
+
+**Chosen by the generator:**
+
+- macOS 12.3 as the last release whose SDK has the names of `NEVER_HERE` (`__register_frame_info`, ...), and that  
+  they are left out for `arm64` and later releases.
+
+**Checks:** `dlsym` finds `__pthread_mutex_enable_legacy_mode` on macOS 27.3.1 (`arm64`, `x86_64`).
 
 ---
 
@@ -213,7 +245,9 @@ More symbols, each in a section of its own:
 **Sources:**
 
 - [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`compiler-rt/lib/builtins/apple_versioning.c`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/apple_versioning.c) (the same file in LLVM 16 to 23),  
-  [`compiler-rt/lib/builtins/CMakeLists.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/CMakeLists.txt), [`int_types.h`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/int_types.h), [`Darwin-excludes/osx.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/Darwin-excludes/osx.txt)
+  [`compiler-rt/lib/builtins/CMakeLists.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/CMakeLists.txt), [`int_types.h`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/int_types.h), [`Darwin-excludes/osx.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/Darwin-excludes/osx.txt),  
+  [`Darwin-excludes/ios7-arm64.txt`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/Darwin-excludes/ios7-arm64.txt), [`Darwin-excludes/README.TXT`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.6/compiler-rt/lib/builtins/Darwin-excludes/README.TXT)
+- LLVM issue [105997](https://github.com/llvm/llvm-project/issues/105997): `__divdc3` is undefined on arm64
 - [Libsystem](https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1356): [`requiredlibs`](https://github.com/apple-oss-distributions/Libsystem/blob/Libsystem-1356/requiredlibs)
 
 **Details:**
@@ -226,8 +260,15 @@ libSystem contains them: `Libsystem/requiredlibs` of the open source release nam
   `NOT_HERE_IN_10_8_AND_EARLIER` (the `__atomic_*` functions).  Not taken over are the sections  
   `#if __powerpc__` and `#if __arm__ && __DYNAMIC__`.  That leaves 99 + 40 names.
 - Which of them each architecture has: what compiler-rt builds for it (`CMakeLists.txt`):  
-  132 names for x86_64, 119 for arm64, 98 for i386 (macOS 10.9 to 10.13).  The file has the architectures per name  
+  132 names for x86_64, 60 for arm64, 98 for i386 (macOS 10.9 to 10.13).  The file has the architectures per name  
   (`all`, or a list such as `x86_64,arm64`).
+  - arm64: `apple_versioning.c` does not say for which architectures a name holds. `ios7-arm64.txt` lists 16 builtins that  
+    compiler-rt leaves out for arm64. `README.TXT` gives two reasons for such a list (not supported on Darwin, or contained in  
+    the OS), not which one holds for a name. arm64 gets these 16 and the 40 `__atomic_*` functions (chosen).  
+    `__muldc3`, `__mulsc3`, `__fixunssfti` and `__clear_cache` are not in that list, but `apple_versioning.c` has them, and they  
+    are there for `arm64` (checked on macOS 27.3). Without `__muldc3` and `__mulsc3`, C code that multiplies complex numbers  
+    would need compiler-rt.  
+    C code that divides complex numbers for arm64 needs compiler-rt (`__divdc3`, `__divsc3`).
   - The 128-bit integer builtins (30 names with `ti`: `__divti3`, `__fixdfti`, ...) are only built for the 64-bit architectures:
     their sources are empty unless `CRT_HAS_128BIT` is defined, which `int_types.h` does under `__SIZEOF_INT128__`;  
     i386 has no `__int128`.
@@ -240,8 +281,13 @@ libSystem contains them: `Libsystem/requiredlibs` of the open source release nam
 in `int_types.h`); `long double` is the x87 type on x86_64 and `double` on arm64, and Clang has no `__float128` for these targets  
 (tested with Clang 23). `Darwin-excludes/osx.txt` also lists five tf builtins.
 
+**Chosen by the generator:**
+
+- that libSystem has for `arm64` the 16 builtins of `ios7-arm64.txt` and the 40 `__atomic_*` functions.
+
 **Checks:** a check of the result, not a source of names: `libclang_rt.osx.a` of an open source build of LLVM 23.1.6  
-defines the 92 (x86_64) and 79 (arm64) names of the first section and none of the names that are not in the Open SDK.
+defines the 92 (x86_64) and 79 (arm64) names of the first section (for arm64 more than the list takes) and none of the  
+tf variants.
 
 ---
 
@@ -492,12 +538,12 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
 - That macOS has the library: `libarchive.xcodeproj` links `liblzma.tbd`.
 - The symbols: the functions that `lzma.h` and `lzma/*.h` of `src/liblzma/api` declare (clang AST);  
   they are the `XZ_5.0` node of the map of xz 5.2.13.
-- The install name `/usr/lib/liblzma.5.dylib` and current version 6.8: libtool's names  
-  for `-version-info 5:8:0` (`src/liblzma/Makefile.am`).
+- The install name `/usr/lib/liblzma.5.dylib`, current version 6.8 and compatibility version 6: libtool's values  
+  for `-version-info 5:8:0` (`src/liblzma/Makefile.am`). The `otool -L` output in  
+  [openai/codex issue 28402](https://github.com/openai/codex/issues/28402) also has compatibility version 6.0.0  
+  (and current version 6.3.0).
 
 **Not in the Open SDK:** `lzma.h`: the Open SDK has no header of liblzma; a program uses the one of its own xz.
-
-**Chosen by the generator:** the compatibility version is the lowest possible one (1): Apple's build settings of liblzma are not public.
 
 ---
 
@@ -542,20 +588,23 @@ The library of xz, only in the full Open SDK (step `libs`); liblzma is in the pu
   (except the debug-mode names `__libcpp_db...`, which the lists do not have).  
   With LLVM 16.0.6, x86_64: 77 of the 80 names that only the x86_64 build defines are in the list, and 79 names only the i386 build defines, so the  
   derivation is exact for 77 names and adds two debug-mode names that are left out by hand.
-- The ten typed `operator new`/`operator delete` (with `std::__type_descriptor_t`): `shims.cpp`  
-  (LLVM 19 and later; the file does not exist in LLVM 18 and earlier).  
-  The libc++ headers do not declare them; they are in `libc++abi.tbd` and re-exported by `libc++.tbd`.
+- Four typed `operator new`/`operator delete` (with `std::__type_descriptor_t`): `shims.cpp`  
+  (LLVM 19 and later; the file does not exist in LLVM 18 and earlier). The file has ten. Checked on macOS 27.3:  
+  the six with `std::nothrow_t` or a size for `delete` are not there, so the Open SDK leaves them out.  
+  The libc++ headers do not declare them. They are in `libc++abi.tbd` and re-exported by `libc++.tbd` (chosen by the  
+  generator: `shims.cpp` speaks of the system libc++, and no re-export list of `libcxxabi/lib` names them).
 - `weak-symbols`: the 20 names of `libcxxabi/lib/new-delete.exp`. `stdlib_new_delete.cpp` defines these operators as weak, so that a  
   program can replace them. With `weak-symbols` in the stub, the linker records that the program overrides them, and the dylibs call the  
   program's operators too.
-  - The ten typed operators are normal symbols: `shims.cpp` does not define them as weak.
+  - The four typed operators are normal symbols: `shims.cpp` does not define them as weak.
   - Chosen by the generator: the 16 names of type information in `libcxx/lib/weak.exp` are normal symbols, although  
     `libcxx/src/CMakeLists.txt` passes that list to the linker of libc++ with `-force_symbols_weak_list`.
 
 **Chosen by the generator:**
 
 - the libc++ of macOS 10.12 to 10.14 is of the time of LLVM 4.0, so its stub has only the names of the list of `llvmorg-4.0.0`;
-- the list of `x86_64-apple-darwin16` (macOS 10.12) is used for 10.14 too.
+- the list of `x86_64-apple-darwin16` (macOS 10.12) is used for 10.14 too;
+- the four typed operators are exports of libc++abi that `libc++.1` re-exports.
 
 ---
 
@@ -1876,7 +1925,8 @@ Files that tell Clang and OSXCross the version of the Open SDK and what it suppo
 - `ProductVersion` is the macOS release of the Open SDK (`--macos`), `ProductName` is `macOS`.
 - `ProductBuildVersion` is the public build of the release where `data/releases.txt` names one, else empty  
   (`OPEN_SDK_BUILD_VERSION` sets another value). The build is that of AppleDB for the release (x.y, as the manifests are pinned):
-  - macOS 10.9, 10.10, 10.11: none (empty): AppleDB has no page of these builds
+  - macOS 10.9, 10.10, 10.11: `13F34` (10.9.5), `14F27` (10.10.5), `15G31` (10.11.6), from the files of  
+    [AppleDB](https://github.com/littlebyteorg/appledb/tree/5b106bfccb624f8920bef29e57cb53cefdcf5f36/osFiles/macOS)
   - macOS 10.12: `16G29` (AppleDB, "macOS 10.12.6 (16G29)": the release of the tag `macos-10126`)
   - macOS 10.13: `17G65` (AppleDB, "macOS 10.13.6 (17G65)": the release of the tag `macos-10136`)
   - macOS 10.14: `18G84` (AppleDB, "macOS 10.14.6 (18G84)")
@@ -1891,7 +1941,8 @@ Files that tell Clang and OSXCross the version of the Open SDK and what it suppo
 
 **Chosen by the generator:** the releases, their default libc++, the variants (full and core, or core only), the lowest deployment target  
 (`min-target`, [details](#supportedtargetsmacosxminimumdeploymenttarget)) and the architectures per release (`i386,x86_64` for macOS 10.9 to 10.13,  
-the releases before the SDK of Xcode 10 (macOS 10.14), which dropped building 32-bit macOS apps ([Xcode](https://en.wikipedia.org/wiki/Xcode), Wikipedia);  
+as "the macOS 10.14 SDK no longer contains support for compiling 32-bit applications",  
+[Xcode 10 release notes](https://developer.apple.com/documentation/xcode-release-notes/xcode-10-release-notes);  
 x86_64 for 10.14 and 10.15; `x86_64,arm64` from macOS 11.0) are choices of the generator.
 
 ---
@@ -1905,9 +1956,9 @@ x86_64 for 10.14 and 10.15; `x86_64,arm64` from macOS 11.0) are choices of the g
 **Sources:**
 
 - [AvailabilityVersions-138.7](https://github.com/apple-oss-distributions/AvailabilityVersions/tree/AvailabilityVersions-138.7): [`availability.dsl`](https://github.com/apple-oss-distributions/AvailabilityVersions/blob/AvailabilityVersions-138.7/availability.dsl)
-- Apple's release notes and the public version lists
-- the xnu tags of the manifests
-- [OSXCross](https://github.com/tpoechtrager/osxcross/tree/8d457942c0237df988eb191c1c88546ad09e2696) 8d45794: [`build.sh`](https://github.com/tpoechtrager/osxcross/blob/8d457942c0237df988eb191c1c88546ad09e2696/build.sh)
+- [Xcode Support](https://developer.apple.com/support/xcode/): the SDK versions of Xcode 15.4, 16 to 16.4 and 26 to 26.5
+- Apple's [security releases](https://support.apple.com/en-us/100100): the releases whose SDK no Xcode has  
+  (macOS 14.6, 14.7, 15.3, 15.6, 15.7 and 26.3)
 - [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8) 21.1.8: [`llvm/lib/TargetParser/Triple.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.8/llvm/lib/TargetParser/Triple.cpp)
 
 **Details:**
@@ -1915,12 +1966,19 @@ x86_64 for 10.14 and 10.15; `x86_64,arm64` from macOS 11.0) are choices of the g
 The macOS releases after 14.3, the last one that the public tags of AvailabilityVersions list, in the syntax of its DSL;  
 only version numbers. They give the macros of `Availability.h` for the newer releases (`__MAC_15_0`, ...).
 - macOS 14.4 to 15.0 and visionOS 1.1 and 2.0: the lines of `availability.dsl` behind `#ifndef __OPENSOURCE__`.
-- Which iOS, tvOS, watchOS and visionOS release came with a macOS release: the release notes and the version lists.
-- DriverKit: the Darwin version of the release; the Darwin versions: the xnu tags and OSXCross' `build.sh`.
+- Which iOS, tvOS, watchOS and visionOS release came with a macOS release: Xcode Support and the security releases.
+- DriverKit: Xcode Support. It names none for the releases without an SDK, and 25.1 for the SDK of macOS 26.2.
 - macOS 16.0, iOS and tvOS 19.0, watchOS 12.0, visionOS 3.0 (the numbers before the year-based 26):  
   `Triple.cpp` (`getCanonicalVersionForOS`, `getiOSVersion`).
 
-**Not in the Open SDK:** bridgeOS lines after 14.3 and the `set` lines (dyld version sets): no public source has their numbers.
+**Not in the Open SDK:** bridgeOS lines after 14.3 and the `set` lines (dyld version sets). `availability.dsl` has them  
+behind `#ifndef __OPENSOURCE__` for macOS 14.4 and 15.0 (bridgeOS 8.4 and 9.0), but no public source has the later ones.
+
+**Chosen by the generator:**
+
+- DriverKit of macOS 14.6, 15.3, 15.6, 26.2 and 26.3: 23.6, 24.3, 24.6, 25.2 and 25.3, the Darwin version of the release,  
+  as in Apple's DSL up to macOS 14.3. "Xcode Support" does not name them (for the SDK of macOS 26.2 it gives 25.1).
+- macOS 14.7 and 15.7 have no DriverKit line.
 
 ---
 

@@ -42,8 +42,8 @@ step_cxx() {
   if [ "${LIBCXX_VERSION%%.*}" -ge 20 ]; then
     syms_for_archs "$DATA/symbols/libcxx-extra.txt" >> "$STAGE_WORK/libcxx.syms"
   fi
-  # the typed operator new/delete (LLVM 19 and later, see the file): exported
-  # by libc++abi like the other operators of new-delete.exp, so re-exported
+  # the typed operator new/delete (LLVM 19 and later, see the file): treated
+  # like the operators of new-delete.exp, which libc++ re-exports (chosen)
   if [ "${LIBCXX_VERSION%%.*}" -ge 19 ]; then
     syms_for_archs "$DATA/symbols/libcxxabi-typed-new.txt" | tee -a "$STAGE_WORK/libcxxabi-reexported.syms" >> "$STAGE_WORK/libcxxabi.syms"
   fi

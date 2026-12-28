@@ -595,6 +595,41 @@ class GenSymbols(Tmp):
             self.write(os.path.join("src", fn), "# comment\n_a _b\n_c _d # x\nbad line here\n")
         self.assertEqual(m.alias_pairs(self.path("src")), [("_a", "_b"), ("_c", "_d")] * len(m.ALIAS_FILES))
 
+    def test_a_public_header_is_no_evidence(self):
+        m = load("libsystem_syms")
+        self.write("src/Libc/include/sgtty.h", "int gtty(int);\n")
+        self.write("src/Libc/include/private/sgtty_np.h", "int spi(int);\n")
+        self.write("src/Libc/gen/x.c", "int real(void)\n{\n}\n")
+        self.write("src/xnu/osfmk/mach/syscall_sw.h", "kernel_trap(trap,-1,1)\n")
+        corpus, _ = m.corpus_of(self.path("src"), {"sgtty.h", "mach/syscall_sw.h"})
+        self.assertEqual([m.has_evidence("_" + n, corpus) for n in ("gtty", "spi", "real", "trap")],
+                         [False, True, True, True])
+
+    def test_never_exported(self):
+        m = load("libsystem_syms")
+        self.write("src/libunwind/src/Unwind_AppleExtras.cpp", "  #define NEVER_HERE(sym)\nNEVER_HERE(__register_frame_info)\n"
+                   "NOT_HERE_BEFORE_10_6(_Unwind_Resume)\n")
+        hidden = {"___register_frame_info"}
+        self.assertEqual(m.never_exported(self.path("src")), hidden)
+        # x86 SDKs of macOS up to 12.3 have them
+        for arch in ("i386", "x86_64"):
+            for release in ("10.9", "10.15", "11.3", "12.3"):
+                self.assertEqual(m.never_exported(self.path("src"), arch, release), set(), (arch, release))
+            for release in ("13.3", "26.5"):
+                self.assertEqual(m.never_exported(self.path("src"), arch, release), hidden, (arch, release))
+        self.assertEqual(m.never_exported(self.path("src"), "arm64", "11.3"), hidden)
+
+    def kept(self, arch, syms, syscalls=()):
+        m = load("libsystem_syms")
+        self.write("src/xnu/libsyscall/Platforms/syscall.map", "_fsync ___fsync\n")
+        self.write("src/xnu/libsyscall/Platforms/MacOSX/%s/syscall.map" % arch, "_stat ___stat64\n")
+        self.write("src/xnu/libsyscall/custom/custom.s", "")
+        self.write("src/Libm/Exports/libm_Intel.a.exp", "_sin\n_drem\n___fpclassifyd\n_cos$fenv_access_off\n")
+        return m.kept_symbols(arch, set(syms), set(), {"drem", "a"}, set(), self.path("src"), set(syscalls), set())
+
+    def test_the_target_of_a_syscall_alias_needs_a_stub(self):
+        self.assertEqual(self.kept("arm64", ["_a"], ["___fsync"]), {"_a", "_fsync", "___fsync", "_stat"})
+
     def test_i386_custom_globals(self):
         # custom.s of xnu: each architecture takes the names of its own part
         m = load("libsystem_syms")
@@ -611,6 +646,23 @@ class GenSymbols(Tmp):
             self.write("sdk/usr/include/" + h, "\n")
         self.write("sdk/work/headers.list", "stdio.h\nkern/x.h\nsys/ubc.h\nfoo_private.h\n")
         self.assertEqual(m.header_list(self.path("sdk")), ["stdio.h"])
+
+
+class SyscallSyms(Tmp):
+    # as create-syscalls.pl writes a stub file for a call that a syscall.map line takes over on i386
+    CLOSE = ('#define __SYSCALL_32BIT_ARG_BYTES 4\n#include "SYS.h"\n\n'
+             '#if defined(__x86_64__) || defined(__arm64__)\n__SYSCALL2(_close, close, 1, cerror)\n'
+             '#else\n__SYSCALL2(___close, close, 1, cerror)\n#endif\n\n')
+
+    def test_the_name_of_the_else_branch(self):
+        m = load("syscall_syms")
+        self.assertEqual(m.renamed_stubs(self.CLOSE, ["i386", "x86_64", "arm64e", "armv7"]),
+                         {"i386": {"___close"}, "x86_64": set(), "arm64e": set(), "armv7": {"___close"}})
+
+    def test_no_name_without_an_else_branch(self):
+        m = load("syscall_syms")
+        text = '#include "SYS.h"\n\n#if defined(__i386__)\n__SYSCALL2(___stat64, stat64, 2, cerror)\n#endif\n'
+        self.assertEqual(m.renamed_stubs(text, ["i386", "x86_64"]), {"i386": set(), "x86_64": set()})
 
 
 class CxxSymbols(Tmp):
@@ -1246,6 +1298,19 @@ class Availability(Tmp):
         m = load("clang_scan")
         self.assertEqual([m.min_required_value(v) for v in ("10.9", "10.9.5", "10.10", "10.15.4", "14.0")],
                          ["1090", "1095", "101000", "101504", "140000"])
+
+    def test_header_scan_of_objective_c(self):
+        clang = shutil.which("clang")
+        if not clang:
+            self.skipTest("no clang")
+        self.write("sdk/usr/include/mach/message.h", "int mach_f(void);\n")
+        self.write("sdk/usr/include/objc/message.h", "#include <mach/message.h>\n@class NSString;\nint objc_f(void);\n"
+                   "@interface Root\n- (void)m;\n@end\n@interface Sub : Root\n@end\n")
+        out = self.path("out")
+        rc, _, err = run("header_syms.py", self.path("sdk"), clang, out, "--flags=-x objective-c", "--archs", "arm64", "--macos",
+                         "14.3", "objc/message.h")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(read(out).split("\n")[:-1], ["arm64 _OBJC_CLASS_$_Root", "arm64 _OBJC_CLASS_$_Sub", "arm64 _objc_f"])
 
     def test_header_scan_leaves_out_later_declarations(self):
         clang = shutil.which("clang")
