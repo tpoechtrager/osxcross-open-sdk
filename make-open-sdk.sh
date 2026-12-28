@@ -105,7 +105,8 @@
 # OPEN_SDK_CLANG, OPEN_SDK_YACC (yacc or bison -y; by default the first one
 # that works), OPEN_SDK_BUILD_VERSION (ProductBuildVersion of SystemVersion.plist;
 # default: the one of data/releases.txt),
-# OPEN_SDK_SWIFT_PKG, OPEN_SDK_AV_TAG (AvailabilityVersions tag),
+# OPEN_SDK_CPUS (the processes that a build runs at a time; default: the CPUs that
+# it may use), OPEN_SDK_SWIFT_PKG, OPEN_SDK_AV_TAG (AvailabilityVersions tag),
 # OPEN_SDK_MIN_DEPLOYMENT_TARGET (--min-deployment-target),
 # OPEN_SDK_BSDTAR (use bsdtar even if GNU tar exists).  No other variable is read:
 # SDK_VERSION, TARBALL_DIR, WORK, CLANG ... of OSXCross do not matter.

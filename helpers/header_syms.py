@@ -23,6 +23,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
 import clang_scan  # noqa: E402
+import parallel  # noqa: E402
 from clang_scan import exported_name, not_in_release, target_args  # noqa: E402
 
 
@@ -121,9 +122,15 @@ def main(argv):
         src = os.path.join(td, "a" + ext)
         with open(src, "w") as f:
             f.write("".join("#include <%s>\n" % h for h in a.headers))
+        archs = a.archs.split()
+        # (the directory with the headers that clang lacks is made once, by this process, which also removes it)
+        for arch in archs:
+            target_args(a.clang, arch, a.macos)
+        results = parallel.fork_map(
+            lambda arch: scan(a.sdk, a.clang, a.flags, a.headers, arch, src, a.macos, a.keep.split()), archs)
         with open(a.out, "w") as f:
-            for arch in a.archs.split():
-                for m in sorted(scan(a.sdk, a.clang, a.flags, a.headers, arch, src, a.macos, a.keep.split())):
+            for arch, names in zip(archs, results):
+                for m in sorted(names):
                     f.write("%s %s\n" % (arch, m))
     return 0
 

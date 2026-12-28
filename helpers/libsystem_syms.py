@@ -23,6 +23,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
 import clang_scan  # noqa: E402
+import parallel  # noqa: E402
 from clang_scan import exported_name, target_args  # noqa: E402
 from data_files import lines, read_symbols  # noqa: E402
 
@@ -110,24 +111,38 @@ def header_list(sdk):
     return hdrs
 
 
-def symbols(sdk, clang, hdrs, arch, release, errfile, newer=None):
-    """(exported names, names of static or inline functions) of all modes, without the names that a header makes
-    unavailable on the platform"""
+def modes(arch):
+    """the modes in which the headers are read for ARCH"""
+    return MODES + ([LEGACY_MODE] if arch in ("x86_64", "i386") else []) + ([I386_MODE] if arch == "i386" else [])
+
+
+def symbols(sdk, clang, hdrs, archs, release, errfile, newer=None):
+    """{arch: (exported names, names of static or inline functions)} of all modes of every architecture of ARCHS,
+    without the names that a header makes unavailable on the platform.  The scans run at the same time (parallel.py);
+    the errors of clang and NEWER are added in the order of the architectures and modes."""
+    # (the directory with the headers that clang lacks is made once, by this process, which also removes it)
+    for arch in archs:
+        clang_scan.target_args(clang, arch, release)
+    scans = [(arch, mode) for arch in archs for mode in modes(arch)]
+    results = parallel.fork_map(
+        lambda scan: symbols_mode(sdk, clang, hdrs, scan[0], release, scan[1], newer is not None and not scan[1]), scans)
+    res = {arch: (set(), set(), set()) for arch in archs}
+    for (arch, _), (syms, inl, absent, later, errors) in zip(scans, results):
+        for have, more in zip(res[arch], (syms, inl, absent)):
+            have |= more
+        if newer is not None:
+            newer |= later
+        errfile.write(errors)
+    return {arch: (syms - absent, inl) for arch, (syms, inl, absent) in res.items()}
+
+
+def symbols_mode(sdk, clang, hdrs, arch, release, mode, want_newer):
+    """(exported names, static or inline names, unavailable names, names newer than RELEASE if WANT_NEWER, errors
+    of clang) of one scan"""
     syms = set()
     inl = set()
     absent = set()
-    for mode in MODES + ([LEGACY_MODE] if arch in ("x86_64", "i386") else []) + ([I386_MODE] if arch == "i386" else []):
-        a, b, c = symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile, None if mode else newer)
-        syms |= a
-        inl |= b
-        absent |= c
-    return syms - absent, inl
-
-
-def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile, newer=None):
-    syms = set()
-    inl = set()
-    absent = set()
+    later = set()
     with tempfile.TemporaryDirectory() as td:
         src = os.path.join(td, "all.c")
         with open(src, "w") as f:
@@ -139,24 +154,22 @@ def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile, newer=None):
         cmd = [clang] + target_args(clang, arch, release) + ["-isysroot", sdk, "-fsyntax-only"] + mode + [
             "-fno-color-diagnostics", "-ferror-limit=0"]
         r = subprocess.run(cmd + ["-Xclang", "-ast-dump=json", src], capture_output=True, text=True)
-        for l in r.stderr.splitlines():
-            if "error:" in l:
-                errfile.write(l[:300] + "\n")
+        errors = "".join(l[:300] + "\n" for l in r.stderr.splitlines() if "error:" in l)
         try:
             d = json.loads(r.stdout)
         except ValueError:
             sys.exit("libsystem_syms.py: clang gave no AST for %s" % arch)
-        if newer is not None or clang_scan.SCAN_OS != "macos":
+        if want_newer or clang_scan.SCAN_OS != "macos":
             t = subprocess.run(cmd + ["-Xclang", "-ast-dump", src], capture_output=True, text=True)
             intro = clang_scan.macos_introduced(t.stdout)
             if len(intro) != len(d["inner"]):
                 sys.exit("libsystem_syms.py: the text AST dump has %d top-level nodes, the JSON dump %d"
                          % (len(intro), len(d["inner"])))
             absent.update(exported_name(n) for n, u in zip(d["inner"], clang_scan.unavailable(t.stdout)) if u and exported_name(n))
-        if newer is not None:
+        if want_newer:
             # the names that an availability attribute introduces after the release (cut_syms.py takes them out)
             rel = clang_scan.release_key(release)
-            newer.update(exported_name(n) for n, v in zip(d["inner"], intro) if v is not None and v > rel and exported_name(n))
+            later.update(exported_name(n) for n, v in zip(d["inner"], intro) if v is not None and v > rel and exported_name(n))
     for n in d["inner"]:
         m = exported_name(n)
         if m:
@@ -164,7 +177,7 @@ def symbols_mode(sdk, clang, hdrs, arch, release, mode, errfile, newer=None):
         elif n.get("kind") == "FunctionDecl" and not n.get("isImplicit") and n.get("name") \
                 and (n.get("storageClass") == "static" or n.get("inline")):
             inl.add(n["name"])
-    return syms, inl, absent
+    return syms, inl, absent, later, errors
 
 
 def is_public_header(path, public):
@@ -357,9 +370,10 @@ def main(argv):
             syscalls.setdefault(w[0], set()).add(w[1])
         excluded = set(read_symbols(a.exclude))
         newer = set() if a.newer_out else None
+        scans = symbols(a.sdk, a.clang, hdrs, a.archs.split(), a.macos, errfile, newer)
         with open(a.out, "w") as f:
             for arch in a.archs.split():
-                syms, inl = symbols(a.sdk, a.clang, hdrs, arch, a.macos, errfile, newer)
+                syms, inl = scans[arch]
                 for s in sorted(kept_symbols(arch, syms, inl, corpus, defs0, a.srcdir, syscalls.get(arch, set()), excluded, a.map_platform, a.sdk, a.macos)):
                     f.write("%s %s\n" % (arch, s))
         if newer is not None:

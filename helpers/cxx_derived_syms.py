@@ -31,6 +31,12 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
+import parallel  # noqa: E402
+
+# the last line of Clang after compile errors
+ERROR_COUNT = re.compile(r"^(?:\d+ warnings? and )?\d+ errors? generated\.$", re.M)
+
 
 def cxx_standard(root):
     """c++23 for the sources of a libc++ with std::expected (libc++ 17 and later), else c++20"""
@@ -51,7 +57,8 @@ def sources(root):
 
 def compile_all(clang, root, stage, target, outdir, files, may_fail):
     """Compile FILES for TARGET; {source: object}.  A file that fails is an error, unless MAY_FAIL(source) says
-    that it may fail (then it has no object)."""
+    that it may fail and it has compile errors (then it has no object).  A crash or a kill of the compiler is
+    always an error."""
     src = os.path.join(root, "libcxx", "src")
 
     def one(f):
@@ -65,12 +72,12 @@ def compile_all(clang, root, stage, target, outdir, files, may_fail):
                             "-faligned-allocation", "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-O1", "-w",
                             "-c", f, "-o", o], capture_output=True, text=True)
         if r.returncode != 0:
-            if may_fail(f):
+            # (some releases of Clang return 1 for a crash too, but then they print no count of errors)
+            if r.returncode == 1 and ERROR_COUNT.search(r.stderr) and may_fail(f):
                 return f, None
-            sys.exit("cxx_derived_syms.py: %s for %s: %s" % (f, target, r.stderr[-1000:]))
+            sys.exit("cxx_derived_syms.py: %s for %s (status %d): %s" % (f, target, r.returncode, r.stderr[-1000:]))
         return f, o
-    # (at most 6: two builds at a time then stay at 12 compile jobs)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 4)) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=parallel.cpus()) as ex:
         return {f: o for f, o in ex.map(one, files) if o}
 
 

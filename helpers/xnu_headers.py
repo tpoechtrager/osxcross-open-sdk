@@ -11,12 +11,16 @@ usage: xnu_headers.py XNU_SRC DESTDIR UNIFDEF DECOMMENT
        xnu_headers.py XNU_SRC --print-flags
 """
 import argparse
+import concurrent.futures
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I leaves it out
+import parallel  # noqa: E402
 
 ARCHES = ["X86_64", "ARM64"]
 VARS = ["INSTALL_MI_LIST", "INSTALL_MI_DIR", "INSTALL_MD_LIST", "INSTALL_MD_DIR",
@@ -76,6 +80,7 @@ class Evaluator:
     def __init__(self, src, tmpdir, platform="MacOSX"):
         self.src = src
         self.platform = platform
+        self.done = {}   # (directory, arch): the result of run_make
         # next to the output, not in /tmp: removed again by close()
         self.stub = tempfile.mkdtemp(prefix="xnu-stub-", dir=tmpdir)
         for n in ("cmd", "def", "rule", "dir"):
@@ -86,8 +91,20 @@ class Evaluator:
         shutil.rmtree(self.stub, ignore_errors=True)
 
     def eval(self, d, arch):
+        """the VARS of the Makefile of the directory D for ARCH; a failed make ends the run: its headers would be
+        missing (prefetch() runs make for directories at the same time and keeps the results)"""
+        key = (d, arch)
+        if key not in self.done:
+            self.done[key] = self.run_make(d, arch)
+        out, error = self.done[key]
+        if error:
+            sys.exit(error.rstrip("\n"))
+        return out
+
+    def run_make(self, d, arch):
+        """(VARS or None, message of a failed make or None) of the directory D for ARCH; safe to run in threads"""
         mk = os.path.join(self.src, d, "Makefile")
-        wrapper = os.path.join(self.stub, "dump.mk")
+        wrapper = os.path.join(self.stub, "dump-%s-%s.mk" % (d.replace(os.sep, "_"), arch))
         with open(wrapper, "w") as f:
             f.write("SRCROOT := %s\nPLATFORM := %s\nCURRENT_ARCH_CONFIG := %s\n"
                     "CURRENT_MACHINE_CONFIG := NONE\n" % (self.src, self.platform, arch))
@@ -111,14 +128,28 @@ class Evaluator:
         r = subprocess.run([os.environ.get("MAKE", "make"), "-s", "-r"] + extra + ["-f", wrapper, "dump"], cwd=os.path.join(self.src, d),
                            env=env, capture_output=True, text=True)
         if r.returncode:
-            sys.stderr.write("xnu_headers.py: make failed in %s: %s\n" % (d, r.stderr[-500:]))
-            return None
+            return None, "xnu_headers.py: make failed in %s: %s\n" % (d, r.stderr[-500:])
         out = {}
         for line in r.stdout.splitlines():
             if line.startswith("@@"):
                 k, _, v = line[2:].partition("=")
                 out[k] = v.split()
-        return out
+        return out, None
+
+    def prefetch(self, tops, pool):
+        """run make for every directory that walk() will ask for, level by level, up to the size of POOL at the
+        same time"""
+        level = [(top, arch) for arch in ARCHES for top in tops]
+        while level:
+            level = [k for k in dict.fromkeys(level)
+                     if k not in self.done and os.path.exists(os.path.join(self.src, k[0], "Makefile"))]
+            after = []
+            for (d, arch), res in zip(level, pool.map(lambda k: self.run_make(*k), level)):
+                self.done[(d, arch)] = res
+                vals = res[0] or {}
+                after += [(os.path.normpath(os.path.join(d, sd)), arch)
+                          for sd in vals.get("INSTINC_SUBDIRS", []) + vals.get("INSTINC_SUBDIRS_" + arch, [])]
+            level = after
 
 
 def walk(ev, d, arch, seen, result):
@@ -127,8 +158,6 @@ def walk(ev, d, arch, seen, result):
         return
     seen.add(key)
     vals = ev.eval(d, arch)
-    if vals is None:
-        return
     result.append((d, vals))
     for sd in vals.get("INSTINC_SUBDIRS", []) + vals.get("INSTINC_SUBDIRS_" + arch, []):
         walk(ev, os.path.normpath(os.path.join(d, sd)), arch, seen, result)
@@ -165,13 +194,35 @@ def main(argv):
 
 
 def run(ev, src, dest, unifdef, decomment, flags):
+    # make, unifdef and decomment run at the same time (parallel.cpus()); the results are used in the order of
+    # the lists, whatever the order in which the processes end
+    with concurrent.futures.ThreadPoolExecutor(max_workers=parallel.cpus()) as pool:
+        install(ev, src, dest, unifdef, decomment, flags, pool)
+
+
+def strip(unifdef, decomment, flags, srcf):
+    """(the header SRCF after unifdef, is it empty without comments?), or the name of the tool that fails"""
+    r = subprocess.run([unifdef] + flags + [srcf], capture_output=True)
+    # (0: unchanged, 1: changed; else it failed or was killed, and its output can be cut off)
+    if r.returncode not in (0, 1):
+        return "unifdef"
+    p = subprocess.run([decomment, "/dev/stdin", "r"], input=r.stdout, capture_output=True)
+    if p.returncode:
+        return "decomment"
+    return r.stdout, not p.stdout.strip()
+
+
+def install(ev, src, dest, unifdef, decomment, flags, pool):
+    tops = ("security", "bsd", "osfmk", "pexpert", "libkern", "libsa", "san", "EXTERNAL_HEADERS")
+    ev.prefetch(tops, pool)
     installed = {}
     missing = []
     failed = 0
+    stripped = {}   # source file: future of strip()
+    wanted = []     # (source file, installed file), in the order of the lists
     for arch in ARCHES:
         result = []
         seen = set()
-        tops = ("security", "bsd", "osfmk", "pexpert", "libkern", "libsa", "san", "EXTERNAL_HEADERS")
         for top in tops:
             walk(ev, top, arch, seen, result)
         for d, vals in result:
@@ -196,19 +247,22 @@ def run(ev, src, dest, unifdef, decomment, flags):
                         missing.append((arch, srcf))
                         continue
                     dst = os.path.normpath(os.path.join(dest, "usr/include", dd, fn))
-                    r = subprocess.run([unifdef] + flags + [srcf], capture_output=True)
-                    if r.returncode == 2:
-                        sys.stderr.write("xnu_headers.py: unifdef failed: %s\n" % srcf)
-                        failed += 1
-                        continue
-                    content = r.stdout
-                    # xnu drops files that are empty after comment removal
-                    p = subprocess.run([decomment, "/dev/stdin", "r"], input=content, capture_output=True)
-                    if not p.stdout.strip():
-                        continue
-                    if dst in installed and installed[dst] != content:
-                        sys.stderr.write("xnu_headers.py: note: %s differs between archs\n" % dst)
-                    installed[dst] = content
+                    if srcf not in stripped:
+                        stripped[srcf] = pool.submit(strip, unifdef, decomment, flags, srcf)
+                    wanted.append((srcf, dst))
+    for srcf, dst in wanted:
+        res = stripped[srcf].result()
+        if isinstance(res, str):
+            sys.stderr.write("xnu_headers.py: %s failed: %s\n" % (res, srcf))
+            failed += 1
+            continue
+        content, empty = res
+        # xnu drops files that are empty after comment removal
+        if empty:
+            continue
+        if dst in installed and installed[dst] != content:
+            sys.stderr.write("xnu_headers.py: note: %s differs between archs\n" % dst)
+        installed[dst] = content
     for dst, content in installed.items():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if os.path.lexists(dst):

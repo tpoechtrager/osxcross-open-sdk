@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -747,6 +748,43 @@ class SyscallSyms(Tmp):
         self.assertEqual(m.renamed_stubs(text, ["i386", "x86_64"]), {"i386": set(), "x86_64": set()})
 
 
+class Parallel(Tmp):
+    def test_results_in_the_order_of_the_items(self):
+        m = load("parallel")
+        # (the first item ends last)
+        def work(i):
+            time.sleep(0.2 if i == 0 else 0)
+            return i * 10
+        for workers in (1, 2, 8):
+            self.assertEqual(m.fork_map(work, range(5), workers), [0, 10, 20, 30, 40])
+
+    def test_the_first_failed_item_names_the_error(self):
+        m = load("parallel")
+
+        def work(i):
+            if i:
+                time.sleep(0.2 if i == 1 else 0)
+                sys.exit("item %d failed" % i)
+            return i
+        with self.assertRaises(SystemExit) as e:
+            m.fork_map(work, range(3), 3)
+        self.assertEqual(e.exception.code, "item 1 failed")
+
+    def test_cpus(self):
+        m = load("parallel")
+        old = os.environ.pop("OPEN_SDK_CPUS", None)
+        try:
+            self.assertGreaterEqual(m.cpus(), 1)
+            os.environ["OPEN_SDK_CPUS"] = "3"
+            self.assertEqual(m.cpus(), 3)
+            os.environ["OPEN_SDK_CPUS"] = "0"
+            self.assertRaises(SystemExit, m.cpus)
+        finally:
+            os.environ.pop("OPEN_SDK_CPUS", None)
+            if old is not None:
+                os.environ["OPEN_SDK_CPUS"] = old
+
+
 class CxxSymbols(Tmp):
     def test_not_reexported_by_libcxx(self):
         for arch in ("x86_64", "arm64"):
@@ -763,6 +801,73 @@ class CxxSymbols(Tmp):
         self.assertEqual(read(self.path("out/libcxx.syms")), "x86_64 __Zcxx\narm64 __Zcxx\n")
         self.assertEqual(read(self.path("out/libcxxabi.syms")), "x86_64 __Zabi\nx86_64 __Znre\narm64 __Zabi\narm64 __Znre\n")
         self.assertEqual(read(self.path("out/libcxxabi-reexported.syms")), "x86_64 __Zabi\narm64 __Zabi\n")
+
+
+@unittest.skipUnless(shutil.which(os.environ.get("MAKE", "make")), "no make")
+class XnuHeaders(Tmp):
+    """helpers/xnu_headers.py with a made-up xnu tree and stubs of unifdef and decomment"""
+
+    def install(self, unifdef="", decomment="", security=None):
+        names = ["h%d.h" % i for i in range(303)]
+        self.write("xnu/bsd/Makefile", "INSTALL_MI_LIST = %s\n" % " ".join(names))
+        for n in names:
+            self.write("xnu/bsd/" + n, "int x;\n")
+        if security is not None:
+            self.write("xnu/security/Makefile", security)
+        # ($last: the header; the stub of decomment reads /dev/stdin)
+        self.script("unifdef", 'for last; do :; done\n%s\ncat "$last"\n' % unifdef)
+        self.script("decomment", 'in=$(cat)\n%s\nprintf "%%s\\n" "$in"\n' % decomment)
+        return run("xnu_headers.py", self.path("xnu"), self.path("dest"), self.path("unifdef"), self.path("decomment"))
+
+    def script(self, name, body):
+        os.chmod(self.write(name, "#!/bin/sh\n" + body), 0o755)
+
+    def test_unifdef_statuses(self):
+        # (1: unifdef changed the file)
+        rc, _, err = self.install(unifdef='case $last in */h7.h) echo "int y;"; exit 1;; esac')
+        self.assertEqual(rc, 0, err)
+
+    def test_killed_unifdef(self):
+        rc, _, err = self.install(unifdef='case $last in */h7.h) echo "int"; kill -9 $$;; esac')
+        self.assertEqual(rc, 1, err)
+        self.assertIn("unifdef failed", err)
+
+    def test_killed_decomment(self):
+        self.write("mark", "")
+        rc, _, err = self.install(unifdef='case $last in */h7.h) echo "int mark;"; exit 1;; esac',
+                                  decomment='case $in in *mark*) kill -9 $$;; esac')
+        self.assertEqual(rc, 1, err)
+        self.assertIn("decomment failed", err)
+
+    def test_failed_make(self):
+        rc, out, err = self.install(security="$(error stub)\n")
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn("make failed in security", err)
+
+
+class CxxCompile(Tmp):
+    """cxx_derived_syms.compile_all() with a stub of clang"""
+
+    def compile(self, body, may_fail=True):
+        clang = self.write("clang", "#!/bin/sh\n" + body + "\n")
+        os.chmod(clang, 0o755)
+        m = load("cxx_derived_syms")
+        src = self.path("libcxx/src/a.cpp")
+        return m.compile_all(clang, self.tmp, self.tmp, "t", self.tmp, [src], lambda f: may_fail)
+
+    def test_compile_error(self):
+        for text in ("1 error generated.", "20 errors generated.", "1 warning and 2 errors generated."):
+            self.assertEqual(self.compile('echo "%s" >&2; exit 1' % text), {}, text)
+        self.assertRaises(SystemExit, self.compile, 'echo "1 error generated." >&2; exit 1', False)
+
+    def test_crash_or_kill(self):
+        for body in ("kill -9 $$",
+                     'echo "1 error generated." >&2; exit 254',
+                     # (what Clang 16 prints for a crash of cc1, with status 1)
+                     'echo "PLEASE ATTACH THE FOLLOWING FILES TO THE BUG REPORT:" >&2; exit 1',
+                     "exit 70"):
+            with self.assertRaises(SystemExit, msg=body):
+                self.compile(body)
 
 
 class SpiSymbols(Tmp):

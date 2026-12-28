@@ -99,7 +99,8 @@ the symbol scans then bring their own (see [SOURCES.md](SOURCES.md#c-headers-of-
 
 Relative paths are taken from the current directory. The script reads only its options and the variables  
 `OPEN_SDK_WORK_DIR`, `OPEN_SDK_OUTPUT_DIR`, `OPEN_SDK_CLANG`, `OPEN_SDK_YACC`, `OPEN_SDK_BUILD_VERSION`,  
-`OPEN_SDK_MIN_DEPLOYMENT_TARGET`, `OPEN_SDK_SWIFT_PKG`, `OPEN_SDK_AV_TAG` and `OPEN_SDK_BSDTAR`.  
+`OPEN_SDK_MIN_DEPLOYMENT_TARGET`, `OPEN_SDK_SWIFT_PKG`, `OPEN_SDK_AV_TAG`, `OPEN_SDK_BSDTAR` and  
+`OPEN_SDK_CPUS=<num>` (the processes that a build runs at a time; default: the CPUs that it may use).  
 The variables of OSXCross (`SDK_VERSION`, `TARBALL_DIR`, ...) have no effect.
 
 **Output:** `out/MacOSX<VER>-open-sdk-<hash>.tar.xz`, or `MacOSX<VER>-open-core-sdk-<hash>.tar.xz` with `--core`.  
