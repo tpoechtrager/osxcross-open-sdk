@@ -88,6 +88,8 @@ osxcross_check_tapi() {
   darwin=$(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_TARGET="\(.*\)"$/\1/p')
   arch=$(printf '%s\n' "$conf" | sed -n 's/^export OSXCROSS_DEFAULT_ARCH="\(.*\)"$/\1/p')
   # cctools ld64 prints this line only if it is built with libtapi
+  # ld64 is in the cctools directory, or in bin (newer OSXCross)
+  [ -x "$dir/$arch-apple-$darwin-ld" ] || dir=$1/bin
   "$dir/$arch-apple-$darwin-ld" -v 2>&1 | grep -q '^TAPI support using' && return 0
   echo "the ld64 of the OSXCross in $1 (flavor ${flavor:-unknown}) has no libtapi and cannot read the .tbd stubs of the Open SDK; rebuild OSXCross with libtapi" >&2
   return 1

@@ -2,13 +2,19 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Build the open source projects of docs/TESTED.md with OSXCross against an SDK of make-open-sdk.sh,
-# for x86_64 and arm64, and run the x86_64 programs on a Mac. One file: the sources (URL, SHA-256),
-# the recipes (with the reason of every workaround) and the tests are all in this script.
+# for x86_64 and arm64, and run the x86_64 programs on a Mac. With an SDK of iOS, tvOS, watchOS or
+# visionOS only some of the C and C++ libraries are built, and nothing is run. One file: the sources
+# (URL, SHA-256), the recipes (with the reason of every workaround) and the tests are all in this script.
 #
 #   tests/projects.sh --sdk SDK_TARBALL [--osxcross DIR] [options]
 #       SDK_TARBALL (MacOSX<VER>-open-sdk-<hash>.tar.xz, or -open-core-sdk-: then the projects that need
 #       frameworks are skipped) is always the SDK that is tested: it is unpacked into the work directory
-#       and selected with SDKROOT, so one target builds with every SDK.
+#       and selected with SDKROOT, so one target builds with every SDK. Platform, version, architectures and
+#       lowest deployment target come from its SDKSettings.json.
+#       An SDK of iOS, tvOS, watchOS or visionOS (device or simulator) needs an OSXCross with the tool names
+#       of that platform, such as arm64-apple-ios-clang (OSXCross makes them for the platform SDKs that are
+#       installed in it). The projects without a mark for these platforms are shown as "macOS only", the C++
+#       ones as "no libc++" if the SDK has none.
 #       Without --osxcross, OSXCross is cloned (OSXCROSS_GIT, OSXCROSS_REF: github.com/tpoechtrager/osxcross,
 #       master) and built; the target is kept in build/osxcross of this repository for the next run.
 #       With --osxcross, DIR is an OSXCross target, or a checkout of OSXCross (e.g. ~/dev/osxcross) whose
@@ -19,10 +25,12 @@
 #   --llvm DIR        bin directory of the clang that the wrappers of OSXCross run, also to build OSXCross
 #                     (default: the one of the PATH)
 #   --target VERSION  deployment target (default: 11.0, for an SDK before macOS 11.0 its release; the lowest
-#                     one of the SDK is MinimumDeploymentTarget)
+#                     one of the SDK is MinimumDeploymentTarget). Other platforms: the lowest one of the SDK
 #   --arch "A B"      architectures: x86_64, arm64 and i386 (default: those of the SDK that OSXCross lists; arm64 is built, never run;
 #                     i386 needs an SDK of macOS 10.9 to 10.13 and an OSXCross that lists i386, the flavor
 #                     stable or latest, and runs on a Mac that runs the i386 test program)
+#                     Other platforms: architectures of the SDK (default: those that OSXCross has a compiler
+#                     for, without arm64e; armv6, armv7, armv7s and armv7k need the flavor stable or latest)
 #   --only "A B"      only these projects (and what they need); --list shows the names
 #   --group NAME      main (default), compilers (llvm, compiler-rt, cctools-port: very large), games
 #                     (Cube 2: Sauerbraten; needs 7z) or all
@@ -30,7 +38,8 @@
 #   --work DIR        the downloads (kept as a cache) and one directory per run (default: build/projects
 #                     of this repository)
 #   --ssh HOST        copy the x86_64 (and i386) programs and tests to the Mac HOST (a directory of its own below
-#                     ~/oc-projects.noindex), run them and delete it; nothing is installed there
+#                     ~/oc-projects.noindex), run them and delete it; nothing is installed there. Only with a
+#                     macOS SDK
 #   --keep            keep the directory of the run (WORK/run.PID.XXXXXX); without it, it is deleted
 #                     at the end and after Ctrl-C unless something failed (then it is kept, also from
 #                     later runs, and the user deletes it)
@@ -56,6 +65,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 
 
 OSX=; SDKTAR=; FLAVOR=; LLVMBIN=; TARGET=; ARCHS=; ONLY=; SEL=main
+PLATFORM=macosx # until verify_sdk has read the SDK
 JOBS=; WORK=; SSH=; KEEP=0; VERBOSE=0
 
 die() { echo "projects.sh: $*" >&2; exit 2; }
@@ -74,115 +84,128 @@ capture() {
 # Projects, in the order they are built: name; group (main: the default, compilers: very large, games: needs
 # 7z for the disk images of SDL); source (- for the name, else the source of another project); what it needs
 # (comma-separated; built before it and installed in one prefix per architecture); what only the full SDK has
-# (with a core SDK the project is skipped; - for nothing)
+# (with a core SDK the project is skipped; - for nothing); the SDKs of iOS, tvOS, watchOS and visionOS (- not
+# built for them, yes: built, c++: built, needs libc++; a project name: built, and it needs that one there)
 projects() {
   cat <<'TABLE'
-zlib           main       -        -                       -
-bzip2          main       -        -                       -
-xz             main       -        -                       -
-zstd           main       -        -                       -
-lz4            main       -        -                       -
-brotli         main       -        -                       -
-libarchive     main       -        -                       CommonCrypto
-expat          main       -        -                       -
-libxml2        main       -        -                       -
-libyaml        main       -        -                       -
-jansson        main       -        -                       -
-cjson          main       -        -                       -
-json-c         main       -        -                       -
-jq             main       -        -                       -
-sqlite         main       -        -                       -
-pcre2          main       -        -                       -
-oniguruma      main       -        -                       -
-nlohmann-json  main       -        -                       -
-libevent       main       -        -                       -
-gmp            main       -        -                       -
-mpfr           main       -        gmp                     -
-mbedtls        main       -        -                       -
-nghttp2        main       -        -                       -
-c-ares         main       -        -                       SystemConfiguration
-libssh2        main       -        mbedtls                 -
-curl           main       -        mbedtls,nghttp2,c-ares  SystemConfiguration
-curl-st        main       curl     nghttp2,c-ares          Security
-libressl       main       -        -                       -
-libffi         main       -        -                       -
-lua            main       -        -                       libedit
-libedit        main       -        -                       ncurses
-readline       main       -        -                       -
-ncurses        main       -        -                       -
-tmux           main       -        libevent,ncurses        -
-fmt            main       -        -                       -
-spdlog         main       -        -                       -
-googletest     main       -        -                       -
-ninja          main       -        -                       -
-cmake          main       -        -                       zlib
-libpng         main       -        -                       zlib
-libjpeg-turbo  main       -        -                       -
-libtiff        main       -        -                       -
-pkgconf        main       -        -                       -
-libiconv       main       -        -                       -
-gettext        main       -        -                       -
-libsodium      main       -        -                       -
-file           main       -        -                       -
-gnumake        main       -        -                       -
-bash           main       -        -                       ncurses
-nano           main       -        ncurses                 -
-less           main       -        -                       -
-htop           main       -        ncurses                 IOKit
-coreutils      main       -        gmp                     -
-grep           main       -        -                       -
-sed            main       -        -                       -
-gawk           main       -        -                       -
-findutils      main       -        -                       -
-rsync          main       -        -                       -
-openssh        main       -        -                       zlib
-git            main       -        -                       CoreServices
-libgit2        main       -        -                       -
-libgit2-st     main       libgit2  -                       Security
-redis          main       -        -                       -
-freetype       main       -        -                       -
-xxhash         main       -        -                       -
-lmdb           main       -        -                       -
-fswatch        main       -        -                       CoreServices
-hidapi         main       -        -                       IOKit
-libusb         main       -        -                       IOKit
-libuv          main       -        -                       -
-libzip         main       -        -                       zlib,CommonCrypto
-openvpn        main       -        mbedtls,lz4             -
-sudo           main       -        -                       OpenPAM
-glew           main       -        -                       OpenGL
-dfu-util       main       -        libusb                  IOKit
-osx-cpu-temp   main       -        -                       IOKit
-efsw           main       -        -                       CoreServices
-aria2          main       -        -                       zlib,Security
-libcbor        main       -        -                       -
-libfido2       main       -        libcbor,libressl        zlib,IOKit
-vim            main       -        ncurses                 -
-tcpdump        main       -        -                       libpcap
-libserialport  main       -        -                       IOKit
-llvm           compilers  -        -                       -
-compiler-rt    compilers  llvm     -                       -
-cctools-port   compilers  -        -                       -
-sauerbraten    games      -        -                       OpenGL
+zlib           main       -        -                       -                    yes
+bzip2          main       -        -                       -                    yes
+xz             main       -        -                       -                    yes
+zstd           main       -        -                       -                    yes
+lz4            main       -        -                       -                    yes
+brotli         main       -        -                       -                    yes
+libarchive     main       -        -                       CommonCrypto         -
+expat          main       -        -                       -                    yes
+libxml2        main       -        -                       -                    -
+libyaml        main       -        -                       -                    -
+jansson        main       -        -                       -                    yes
+cjson          main       -        -                       -                    yes
+json-c         main       -        -                       -                    -
+jq             main       -        -                       -                    -
+sqlite         main       -        -                       -                    -
+pcre2          main       -        -                       -                    yes
+oniguruma      main       -        -                       -                    -
+nlohmann-json  main       -        -                       -                    -
+libevent       main       -        -                       -                    -
+gmp            main       -        -                       -                    -
+mpfr           main       -        gmp                     -                    -
+mbedtls        main       -        -                       -                    -
+nghttp2        main       -        -                       -                    -
+c-ares         main       -        -                       SystemConfiguration  -
+libssh2        main       -        mbedtls                 -                    -
+curl           main       -        mbedtls,nghttp2,c-ares  SystemConfiguration  -
+curl-st        main       curl     nghttp2,c-ares          Security             -
+libressl       main       -        -                       -                    -
+libffi         main       -        -                       -                    -
+lua            main       -        -                       libedit              -
+libedit        main       -        -                       ncurses              -
+readline       main       -        -                       -                    -
+ncurses        main       -        -                       -                    -
+tmux           main       -        libevent,ncurses        -                    -
+fmt            main       -        -                       -                    c++
+spdlog         main       -        -                       -                    -
+googletest     main       -        -                       -                    -
+ninja          main       -        -                       -                    -
+cmake          main       -        -                       zlib                 -
+libpng         main       -        -                       zlib                 zlib
+libjpeg-turbo  main       -        -                       -                    -
+libtiff        main       -        -                       -                    -
+pkgconf        main       -        -                       -                    -
+libiconv       main       -        -                       -                    -
+gettext        main       -        -                       -                    -
+libsodium      main       -        -                       -                    -
+file           main       -        -                       -                    -
+gnumake        main       -        -                       -                    -
+bash           main       -        -                       ncurses              -
+nano           main       -        ncurses                 -                    -
+less           main       -        -                       -                    -
+htop           main       -        ncurses                 IOKit                -
+coreutils      main       -        gmp                     -                    -
+grep           main       -        -                       -                    -
+sed            main       -        -                       -                    -
+gawk           main       -        -                       -                    -
+findutils      main       -        -                       -                    -
+rsync          main       -        -                       -                    -
+openssh        main       -        -                       zlib                 -
+git            main       -        -                       CoreServices         -
+libgit2        main       -        -                       -                    -
+libgit2-st     main       libgit2  -                       Security             -
+redis          main       -        -                       -                    -
+freetype       main       -        -                       -                    -
+xxhash         main       -        -                       -                    -
+lmdb           main       -        -                       -                    -
+fswatch        main       -        -                       CoreServices         -
+hidapi         main       -        -                       IOKit                -
+libusb         main       -        -                       IOKit                -
+libuv          main       -        -                       -                    -
+libzip         main       -        -                       zlib,CommonCrypto    -
+openvpn        main       -        mbedtls,lz4             -                    -
+sudo           main       -        -                       OpenPAM              -
+glew           main       -        -                       OpenGL               -
+dfu-util       main       -        libusb                  IOKit                -
+osx-cpu-temp   main       -        -                       IOKit                -
+efsw           main       -        -                       CoreServices         -
+aria2          main       -        -                       zlib,Security        -
+libcbor        main       -        -                       -                    -
+libfido2       main       -        libcbor,libressl        zlib,IOKit           -
+vim            main       -        ncurses                 -                    -
+tcpdump        main       -        -                       libpcap              -
+libserialport  main       -        -                       IOKit                -
+llvm           compilers  -        -                       -                    -
+compiler-rt    compilers  llvm     -                       -                    -
+cctools-port   compilers  -        -                       -                    -
+sauerbraten    games      -        -                       OpenGL               -
 TABLE
 }
 proj_field() { projects | awk -v n="$1" -v f="$2" '$1 == n { print $f }'; }
 # group_projects GROUP: the projects of GROUP (all: every project), in build order
 group_projects() { projects | awk -v g="$1" 'g == "all" || $2 == g { printf "%s ", $1 }'; }
-deps_of() { local d; d=$(proj_field "$1" 4); [ "$d" = - ] || echo "$d" | tr , ' '; }
+# dep_col: the column with what a project needs on the platform of the SDK
+dep_col() { if [ "$PLATFORM" = macosx ]; then echo 4; else echo 6; fi; }
+deps_of() { local d; d=$(proj_field "$1" "$(dep_col)"); case $d in -|yes|c++) ;; *) echo "$d" | tr , ' ';; esac; }
 # is_dep NAME: another project needs it (it is installed in the prefix of the architecture)
-is_dep() { projects | awk -v n="$1" 'index("," $4 ",", "," n ",") { f = 1 } END { exit !f }'; }
+is_dep() { projects | awk -v n="$1" -v c="$(dep_col)" 'index("," $c ",", "," n ",") { f = 1 } END { exit !f }'; }
 # full_only NAME: prints what of the full SDK the project needs; fails if the core SDK is enough
 full_only() { local f; f=$(proj_field "$1" 5); [ -n "$f" ] && [ "$f" != - ] && echo "$f"; }
-# missing_tool NAME: prints a tool of the build host that the project needs and that is missing
+# platform_skip NAME: with the SDK of another platform than macOS, prints "macos" or "nocxx" if the project
+# is not built for it
+platform_skip() {
+  [ "$PLATFORM" != macosx ] || return 0
+  case $(proj_field "$1" 6) in
+    -) echo macos;;
+    c++) [ -d "$SDK/usr/include/c++/v1" ] || echo nocxx;;
+  esac
+}
+# missing_tool NAME ARCH: prints a tool of the build host that the project needs and that is missing; call it
+# in the environment of the project (proj_env)
 missing_tool() {
   case $1 in
     sauerbraten) command -v 7zz >/dev/null 2>&1 || command -v 7z >/dev/null 2>&1 || echo 7z;;
     # redis calls __builtin_cpu_supports on x86_64: __cpu_model is in the compiler-rt of the toolchain (libclang_rt.osx.a),
     # which a clang built without the Darwin part of compiler-rt lacks (arm64 needs nothing of it)
-    redis) [ "$arch" = x86_64 ] && ! printf 'int main(void) { return __builtin_cpu_supports("popcnt"); }\n' |
-             "$CC" -x c - -o "$RUN/rtprobe.$arch" >/dev/null 2>&1 && echo "compiler-rt (libclang_rt.osx.a) for $arch"
-           rm -f "$RUN/rtprobe.$arch";;
+    redis) [ "$2" = x86_64 ] && ! printf 'int main(void) { return __builtin_cpu_supports("popcnt"); }\n' |
+             "$CC" -x c - -o "$RUN/rtprobe.$2" >/dev/null 2>&1 && echo "compiler-rt (libclang_rt.osx.a) for $2"
+           rm -f "$RUN/rtprobe.$2";;
   esac
 }
 # extra_sources NAME: the sources that the recipe of NAME fetches besides its own
@@ -214,7 +237,7 @@ done
 [ -f "$SDKTAR" ] || die "--sdk SDK_TARBALL is needed: the SDK to test (see --help)"
 SDKTAR=$(cd "$(dirname "$SDKTAR")" && pwd)/$(basename "$SDKTAR")
 case $FLAVOR in ''|llvm|stable) ;; *) die "--flavor is llvm or stable";; esac
-for a in $ARCHS; do case $a in x86_64|arm64|i386) ;; *) die "unknown architecture $a";; esac; done
+for a in $ARCHS; do case $a in x86_64|arm64|i386|arm64e|armv6|armv7|armv7s|armv7k|arm64_32) ;; *) die "unknown architecture $a";; esac; done
 if [ -z "$LLVMBIN" ]; then
   c=$(command -v clang) && LLVMBIN=$(dirname "$c")
 fi
@@ -325,7 +348,7 @@ libsodium 1.0.20 https://download.libsodium.org/libsodium/releases/libsodium-1.0
 file 5.46 https://astron.com/pub/file/file-5.46.tar.gz c9cc77c7c560c543135edc555af609d5619dbef011997e988ce40a3d75d86088
 gnumake 4.4.1 https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
 bash 5.2.37 https://ftp.gnu.org/gnu/bash/bash-5.2.37.tar.gz 9599b22ecd1d5787ad7d3b7bf0c59f312b3396d1e281175dd1f8a4014da621ff
-nano 8.5 https://www.nano-editor.org/dist/v8/nano-8.5.tar.xz 000b011d339c141af9646d43288f54325ff5c6e8d39d6e482b787bbc6654c26a
+nano 8.5 https://ftp.gnu.org/gnu/nano/nano-8.5.tar.xz 000b011d339c141af9646d43288f54325ff5c6e8d39d6e482b787bbc6654c26a
 less 679 https://www.greenwoodsoftware.com/less/less-679.tar.gz 9b68820c34fa8a0af6b0e01b74f0298bcdd40a0489c61649b47058908a153d78
 htop 3.4.1 https://github.com/htop-dev/htop/releases/download/3.4.1/htop-3.4.1.tar.xz 904f7d4580fc11cffc7e0f06895a4789e0c1c054435752c151e812fead9f6220
 coreutils 9.7 https://ftp.gnu.org/gnu/coreutils/coreutils-9.7.tar.xz e8bb26ad0293f9b5a1fc43fb42ba970e312c66ce92c1b0b16713d7500db251bf
@@ -468,14 +491,43 @@ norm_version() { echo "$1" | sed -e 's/\(\.0\)*$//'; }
 # version_ge A B: A (MAJOR.MINOR) is not lower than B
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n | head -n 1)" = "$2" ]; }
 
-# want_minos ARCH TARGET: the minos of a program of ARCH for the deployment target TARGET (Clang raises
-# an arm64 program to 11.0, the first macOS release for arm64; as tests/run.sh does)
+# want_minos ARCH TARGET: the minos of a program of ARCH for the deployment target TARGET. Clang raises
+# the target to the first release of the platform for the architecture (macOS: arm64 11.0, as tests/run.sh
+# does; the others as in tests/platform-check.sh, arm64e of iOS as measured with Clang 23)
 want_minos() {
-  if [ "$1" = arm64 ] && ! version_ge "$2" 11.0; then echo 11.0; else echo "$2"; fi
+  local min=0
+  case ${PLATFORM:-macosx}:$1 in
+    macosx:arm64) min=11.0;;
+    iphoneos:arm64) min=7.0;;
+    iphoneos:arm64e|iphonesimulator:arm64|appletvsimulator:arm64) min=14.0;;
+    watchos:arm64) min=26.0;;
+  esac
+  if version_ge "$2" "$min"; then echo "$2"; else echo "$min"; fi
+}
+
+# platform_vars PLATFORM (the key of SupportedTargets in SDKSettings.json): OS is the OS in tool names, CMSYS
+# the CMAKE_SYSTEM_NAME, DTVAR the variable of the deployment target, VMCMD the load command of old targets,
+# PLNUM the platform of LC_BUILD_VERSION (mach-o/loader.h; not checked for macOS)
+platform_vars() {
+  PLATFORM=$1
+  case $1 in
+    macosx) OS=darwin CMSYS=Darwin DTVAR=MACOSX VMCMD=MACOSX PLNUM=;;
+    iphoneos) OS=ios CMSYS=iOS DTVAR=IPHONEOS VMCMD=IPHONEOS PLNUM=2;;
+    iphonesimulator) OS=ios-simulator CMSYS=iOS DTVAR=IPHONEOS VMCMD=IPHONEOS PLNUM=7;;
+    appletvos) OS=tvos CMSYS=tvOS DTVAR=TVOS VMCMD=TVOS PLNUM=3;;
+    appletvsimulator) OS=tvos-simulator CMSYS=tvOS DTVAR=TVOS VMCMD=TVOS PLNUM=8;;
+    watchos) OS=watchos CMSYS=watchOS DTVAR=WATCHOS VMCMD=WATCHOS PLNUM=4;;
+    watchsimulator) OS=watchos-simulator CMSYS=watchOS DTVAR=WATCHOS VMCMD=WATCHOS PLNUM=9;;
+    xros) OS=xros CMSYS=visionOS DTVAR=XROS VMCMD=XROS PLNUM=11;;
+    xrsimulator) OS=xros-simulator CMSYS=visionOS DTVAR=XROS VMCMD=XROS PLNUM=12;;
+    *) echo "unknown platform '$1' in SDKSettings.json" >&2; return 1;;
+  esac
+  DTVAR=${DTVAR}_DEPLOYMENT_TARGET VMCMD=LC_VERSION_MIN_$VMCMD
 }
 
 # verify_sdk: the configuration of the target, and the SDK of the tarball selected with SDKROOT
 verify_sdk() {
+  local json name
   osxcross_conf "$OSX" || return 1
   osxcross_check_tapi "$OSX" || return 1
   DARWIN=$OSXCROSS_TARGET
@@ -483,27 +535,43 @@ verify_sdk() {
   # SDKROOT before the SDK of the target): one target can build with any SDK
   sdk_select "$SDKTAR" "$RUN/sdk" || return 1
   SDKROOT=$SDK; export SDKROOT
-  echo "SDK: $(basename "$SDKTAR") in $SDK (macOS $SDKVER, $VARIANT, commit $(sed -n 's/.*"commit": "\([0-9a-f]*\)".*/\1/p' "$SDK/OpenSDK.json" | head -n 1 | cut -c1-12)), selected with SDKROOT"
+  # the first entry of SupportedTargets is the platform (iPhoneOS 4.2 has a second one, for armv6k)
+  json=$(tr -d '\n' < "$SDK/SDKSettings.json")
+  platform_vars "$(echo "$json" | sed -n 's/.*"SupportedTargets": *{ *"\([a-z]*\)".*/\1/p')" || return 1
+  name="macOS $SDKVER"
+  if [ "$PLATFORM" != macosx ]; then
+    # OpenSDK.json names the macOS release of the sources, not the version of the platform
+    SDKVER=$(sed -n 's/.*"Version": "\([0-9.]*\)".*/\1/p' "$SDK/SDKSettings.json" | head -n 1)
+    [ -n "$SDKVER" ] || { echo "$SDK/SDKSettings.json names no version" >&2; return 1; }
+    PLATARCHS=$(echo "$json" | sed -n "s/.*\"SupportedTargets\": *{ *\"$PLATFORM\": *{[^}]*\"Archs\": *\[\([^]]*\)\].*/\1/p" | tr -d '",')
+    [ -n "$PLATARCHS" ] || { echo "$SDK/SDKSettings.json names no architectures" >&2; return 1; }
+    name="$PLATFORM $SDKVER"
+  fi
+  echo "SDK: $(basename "$SDKTAR") in $SDK ($name, $VARIANT, commit $(sed -n 's/.*"commit": "\([0-9a-f]*\)".*/\1/p' "$SDK/OpenSDK.json" | head -n 1 | cut -c1-12)), selected with SDKROOT"
 }
 
-# arch variables: ARCH (x86_64|arm64), HOST (autotools triple: aarch64 for arm64), CMW (wrapper prefix)
+# arch variables: ARCH, HOST (autotools triple: aarch64 for arm64; darwin also for the other platforms, so
+# that libtool takes its Darwin rules), TOOL (prefix of the compiler and binutils), CMW (wrapper prefix)
 arch_vars() {
   ARCH=$1
   case $1 in
-    arm64) HOST=aarch64-apple-$DARWIN;;
+    arm64|arm64e|arm64_32) HOST=aarch64-apple-$DARWIN;;
+    armv*) HOST=arm-apple-$DARWIN;;
     *) HOST=$1-apple-$DARWIN;;
   esac
-  CMW=$1-apple-$DARWIN
+  if [ "$PLATFORM" = macosx ]; then CMW=$1-apple-$DARWIN TOOL=$HOST; else CMW=$1-apple-$OS TOOL=$1-apple-$OS; fi
 }
 
-# macho_versions ARCH FILE: sets MINOS and SDKV from the LC_BUILD_VERSION of FILE
+# macho_versions ARCH FILE: sets MINOS and SDKV from the version load command of FILE; fails for a file of
+# another platform
 macho_versions() {
   local out
   arch_vars "$1"
-  out=$("$OSX/bin/$CMW-otool" -l "$2" 2>/dev/null | awk '
+  out=$("$OSX/bin/$CMW-otool" -l "$2" 2>/dev/null | awk -v vm="$VMCMD" -v pl="$PLNUM" '
     /cmd LC_BUILD_VERSION/ { f = 1; next }
-    /cmd LC_VERSION_MIN_MACOSX/ { f = 2; next }   # (ld64 writes it for a deployment target before 10.14)
-    # "version" is the deployment target only in LC_VERSION_MIN_MACOSX; LC_BUILD_VERSION names a tool version so
+    $1 == "cmd" && $2 == vm { f = 2; next }   # (ld64 writes it for old deployment targets, macOS: before 10.14)
+    f == 1 && $1 == "platform" && pl != "" && $2 != pl { exit }
+    # "version" is the deployment target only in LC_VERSION_MIN_*; LC_BUILD_VERSION names a tool version so
     f == 1 && $1 == "minos" { m = $2 }
     f == 2 && $1 == "version" { m = $2 }
     f && $1 == "sdk" { s = $2 }
@@ -519,15 +587,15 @@ verify_compiler() {
   arch_vars "$1"
   rm -rf "$t"; mkdir -p "$t"
   echo 'int main(void) { return 0; }' > "$t/t.c"
-  ( cd "$t" && env -i PATH="$TOOLPATH" SDKROOT="$SDK" MACOSX_DEPLOYMENT_TARGET="$TARGET" \
-      "$HOST-clang" -v -o t t.c ) > "$t/log" 2>&1 || { cat "$t/log" >&2; return 1; }
+  ( cd "$t" && env -i PATH="$TOOLPATH" SDKROOT="$SDK" "$DTVAR=$TARGET" \
+      "$TOOL-clang" -v -o t t.c ) > "$t/log" 2>&1 || { cat "$t/log" >&2; return 1; }
   for opt in -isysroot -syslibroot; do
     p=$(tr ' ' '\n' < "$t/log" | tr -d '"' | grep -A1 -x -- "$opt" | sed -n '2p' | head -n 1)
     [ -n "$p" ] || { echo "$1: the compiler does not pass $opt (see $t/log)" >&2; return 1; }
     p=$(cd "$p" 2>/dev/null && pwd -P)
     [ "$p" = "$SDK" ] || { echo "$1: $opt is $p, not $SDK" >&2; return 1; }
   done
-  macho_versions "$1" "$t/t" || { echo "$1: no LC_BUILD_VERSION in the test program" >&2; return 1; }
+  macho_versions "$1" "$t/t" || { echo "$1: no version load command of $PLATFORM in the test program" >&2; return 1; }
   [ "$(norm_version "$MINOS")" = "$(norm_version "$(want_minos "$1" "$TARGET")")" ] && [ "$(norm_version "$SDKV")" = "$(norm_version "$SDKVER")" ] \
     || { echo "$1: test program has minos $MINOS sdk $SDKV, wanted $(want_minos "$1" "$TARGET") and $SDKVER" >&2; return 1; }
   echo "compiler $1: -isysroot and -syslibroot are the SDK; minos $MINOS, sdk $SDKV"
@@ -567,10 +635,10 @@ proj_env() {
   if is_dep "$NAME"; then PREFIX=$PFX; else PREFIX=$INST; fi
   RDIR=$RROOT/$ARCH/$NAME
   export PATH=$TOOLPATH
-  export MACOSX_DEPLOYMENT_TARGET=$TARGET
-  CC=$HOST-clang; CXX=$HOST-clang++; AR=$HOST-ar; RANLIB=$HOST-ranlib; NM=$HOST-nm; STRIP=$HOST-strip
+  export "$DTVAR=$TARGET"
+  CC=$TOOL-clang; CXX=$TOOL-clang++; AR=$TOOL-ar; RANLIB=$TOOL-ranlib; NM=$TOOL-nm; STRIP=$TOOL-strip
   export CC CXX AR RANLIB NM STRIP
-  export OTOOL=$HOST-otool LIPO=$HOST-lipo INSTALL_NAME_TOOL=$HOST-install_name_tool
+  export OTOOL=$TOOL-otool LIPO=$TOOL-lipo INSTALL_NAME_TOOL=$TOOL-install_name_tool
   export CFLAGS="-O2" CXXFLAGS="-O2" CPPFLAGS="-I$PFX/include" LDFLAGS="-L$PFX/lib"
   # only the libraries of the prefix of this run, never those of the build host
   export PKG_CONFIG_LIBDIR=$PFX/lib/pkgconfig PKG_CONFIG_PATH=
@@ -595,10 +663,20 @@ configure_host() { ./configure --host="$HOST" --prefix="$PREFIX" "$@"; }
 configure_install() { configure_host "$@"; make_j; make_j install; }
 # cmake_install SRCDIR ARGS: configure, build and install with CMake and the OSXCross wrapper of the architecture
 cmake_install() {
-  local s=$1; shift
-  "$CMW-cmake" -S "$s" -B "$B/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+  local s=$1 cm; shift
+  if [ "$PLATFORM" = macosx ]; then
+    cm=("$CMW-cmake" -DCMAKE_FIND_ROOT_PATH="$PFX")
+  else
+    # OSXCross has no cmake wrapper for these platforms; no app bundles
+    cm=(cmake -DCMAKE_SYSTEM_NAME="$CMSYS" -DCMAKE_SYSTEM_PROCESSOR="$ARCH" -DCMAKE_OSX_SYSROOT="$SDK"
+      -DCMAKE_C_COMPILER="$OSX/bin/$CC" -DCMAKE_CXX_COMPILER="$OSX/bin/$CXX" -DCMAKE_AR="$OSX/bin/$AR"
+      -DCMAKE_RANLIB="$OSX/bin/$RANLIB" -DCMAKE_INSTALL_NAME_TOOL="$OSX/bin/$INSTALL_NAME_TOOL" -DCMAKE_MACOSX_BUNDLE=OFF
+      -DCMAKE_FIND_ROOT_PATH="$PFX;$SDK" -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER
+      -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY)
+  fi
+  "${cm[@]}" -S "$s" -B "$B/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DCMAKE_OSX_DEPLOYMENT_TARGET="$TARGET" \
-    -DCMAKE_FIND_ROOT_PATH="$PFX" -DCMAKE_PREFIX_PATH="$PFX" -DCMAKE_IGNORE_PREFIX_PATH=/usr \
+    -DCMAKE_PREFIX_PATH="$PFX" -DCMAKE_IGNORE_PREFIX_PATH=/usr \
     -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
   cmake --build "$B/build" -j "$JOBS"
   cmake --install "$B/build"
@@ -677,11 +755,12 @@ find_macho() {
 }
 
 # result NAME ARCH BUILD TEST: BUILD is ok, build, link, check, skip (a dependency failed), core (needs the full
-# SDK) or tool (needs a tool that the build host lacks; neither of the last two is a failure); TEST is ok, FAIL or -
+# SDK), tool (needs a tool that the build host lacks), macos or nocxx (see platform_skip; none of the last four is a
+# failure); TEST is ok, FAIL or -
 # (a failure marks the run as kept at once, so that neither Ctrl-C nor a later run deletes its logs and builds)
 result() {
   echo "$3 $4" > "$RES/$1.$2"
-  case "$3 $4" in "ok -"|"ok ok"|"skip "*|"core "*|"tool "*) ;; *) : > "$RUN/.kept";; esac
+  case "$3 $4" in "ok -"|"ok ok"|"skip "*|"core "*|"tool "*|"macos "*|"nocxx "*) ;; *) : > "$RUN/.kept";; esac
 }
 
 # psay TEXT: a line of progress of the project being built, with DONE/TOTAL (the projects of this architecture
@@ -692,11 +771,18 @@ run_project() {
   proj_env "$name" "$arch"
   fnn=$FN
   log=$LOGS/$name.$arch.log
-  if [ "$VARIANT" = core ] && what=$(full_only "$name"); then
+  what=$(platform_skip "$name")
+  if [ -n "$what" ]; then
+    d="macOS only"; [ "$what" = macos ] || d="no libc++"
+    echo "skipped: $d" > "$log"; result "$name" "$arch" "$what" -; DONE=$((DONE + 1)); psay "$name: skipped ($d)"
+    return
+  fi
+  # (the platform SDKs are core SDKs; what is built for them needs nothing of the full SDK)
+  if [ "$PLATFORM" = macosx ] && [ "$VARIANT" = core ] && what=$(full_only "$name"); then
     echo "skipped: needs $what of the full SDK" > "$log"; result "$name" "$arch" core -; DONE=$((DONE + 1)); psay "$name: skipped (needs $what of the full SDK)"
     return
   fi
-  if what=$(missing_tool "$name") && [ -n "$what" ]; then
+  if what=$(missing_tool "$name" "$arch") && [ -n "$what" ]; then
     echo "skipped: needs $what on the build host" > "$log"; result "$name" "$arch" tool -; DONE=$((DONE + 1)); psay "$name: skipped (needs $what)"
     return
   fi
@@ -728,11 +814,13 @@ run_project() {
     return
   fi
   # LC_BUILD_VERSION of one program of the project: the deployment target and the SDK
+  local want=$TARGET
+  [ "$PLATFORM" = macosx ] || want=$(want_minos "$arch" "$TARGET")
   if find_macho >> "$log" 2>&1 && macho_versions "$arch" "$MACHO" \
-     && [ "$(norm_version "$MINOS")" = "$(norm_version "$TARGET")" ] && [ "$(norm_version "$SDKV")" = "$(norm_version "$SDKVER")" ]; then
+     && [ "$(norm_version "$MINOS")" = "$(norm_version "$want")" ] && [ "$(norm_version "$SDKV")" = "$(norm_version "$SDKVER")" ]; then
     echo "== LC_BUILD_VERSION ok: $MACHO minos $MINOS sdk $SDKV" >> "$log"
   else
-    echo "== LC_BUILD_VERSION wrong or missing: ${MACHO:-none} minos ${MINOS:-?} sdk ${SDKV:-?} (wanted $TARGET and $SDKVER)" >> "$log"
+    echo "== LC_BUILD_VERSION wrong or missing: ${MACHO:-none} minos ${MINOS:-?} sdk ${SDKV:-?} (wanted $want and $SDKVER)" >> "$log"
     result "$name" "$arch" check -
     DONE=$((DONE + 1)); psay "$name: FAIL check (LC_BUILD_VERSION), see $log"
     return
@@ -1232,8 +1320,10 @@ test_libserialport() { run_mac './list_ports | grep -q "^Found [0-9]* ports\."';
 # --- C++
 build_fmt() {
   # libc++ 21 does not include <cstdlib> from other headers any more (malloc undeclared)
-  cmake_install . -DFMT_TEST=ON -DFMT_DOC=OFF -DCMAKE_CXX_FLAGS="-include cstdlib"
-  stage_glob "$B/build/bin" '*-test'
+  # the tests are only run on a Mac
+  local tests=ON; [ "$PLATFORM" = macosx ] || tests=OFF
+  cmake_install . -DFMT_TEST="$tests" -DFMT_DOC=OFF -DCMAKE_CXX_FLAGS="-include cstdlib"
+  [ "$tests" = OFF ] || stage_glob "$B/build/bin" '*-test'
 }
 test_fmt() { run_mac 'for t in ./*-test; do $t >/dev/null || { echo "FAIL $t"; exit 1; }; done'; }
 
@@ -1284,7 +1374,9 @@ build_libpng() {
   cmake_install . -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF
   # the tests are not built in a cross build: pngtest by hand
   mkdir -p "$B/stage"
-  "$CC" -O2 -I. -I"$B/build" pngtest.c "$B/build/libpng16.a" -lz -lm -o "$B/stage/pngtest"
+  local zlib=; [ "$PLATFORM" = macosx ] || zlib="-I$PFX/include -L$PFX/lib" # the zlib project: a core SDK has none
+  # shellcheck disable=SC2086 # two options or none
+  "$CC" -O2 -I. -I"$B/build" $zlib pngtest.c "$B/build/libpng16.a" -lz -lm -o "$B/stage/pngtest"
   cp pngtest.png "$B/stage/"
   stage "$B/stage"
 }
@@ -1462,6 +1554,30 @@ TOOLPATH=$OSX/bin:$LLVMBIN:/usr/bin:/bin:/usr/sbin:/sbin
 verify_sdk || exit 1
 # the defaults: the deployment target of docs/TESTED.md (11.0; the release of an SDK before macOS 11.0; the lowest target of
 # the SDK, which is lower, is --target), and the architectures of the SDK that OSXCross lists
+if [ "$PLATFORM" != macosx ]; then
+  # again: a project needs other ones on these platforms
+  SELECTED=$(select_projects) || exit 2
+  [ -z "$SSH" ] || die "--ssh runs the programs of a macOS SDK: nothing of an SDK of $PLATFORM is run"
+  [ -n "$TARGET" ] || TARGET=$(sdk_min_target "$SDK")
+  # the architectures that OSXCross has a compiler for
+  have=
+  for a in $PLATARCHS; do [ ! -x "$OSX/bin/$a-apple-$OS-clang" ] || have="$have $a"; done
+  [ -n "$have" ] || die "OSXCross in $OSX has no compiler for $PLATFORM ($PLATARCHS), such as ${PLATARCHS%% *}-apple-$OS-clang: it needs an OSXCross with this platform and its SDK installed; armv6, armv7, armv7s and armv7k also need the flavor stable or latest"
+  if [ -z "$ARCHS" ]; then
+    for a in $PLATARCHS; do
+      [ "$a" != arm64e ] || continue
+      case " $have " in *" $a "*) ARCHS="$ARCHS $a";; *) echo "note: $a is left out: $OSX has no $a-apple-$OS-clang";; esac
+    done
+    ARCHS=${ARCHS# }
+  fi
+  for a in $ARCHS; do
+    case " $PLATARCHS " in *" $a "*) ;; *) die "the SDK has no $a (it has $PLATARCHS)";; esac
+    case " $have " in *" $a "*) ;; *) die "$OSX has no $a-apple-$OS-clang";; esac
+  done
+  [ -n "$ARCHS" ] || die "no architecture to build: give --arch"
+else
+  for a in $ARCHS; do case $a in x86_64|arm64|i386) ;; *) die "unknown architecture $a";; esac; done
+fi
 if [ -z "$TARGET" ]; then
   TARGET=$SDKVER
   [ "${SDKVER%%.*}" -lt 11 ] 2>/dev/null || TARGET=11.0
@@ -1480,7 +1596,7 @@ if [ -z "$JOBS" ]; then
   [ "$JOBS" -ge 1 ] || JOBS=1
 fi
 for a in $ARCHS; do verify_compiler "$a" || exit 1; done
-case " $ARCHS " in *" i386 "*) osxcross_has_arch "$OSX" i386 ||
+case " $PLATFORM $ARCHS " in *" macosx "*" i386 "*) osxcross_has_arch "$OSX" i386 ||
   die "i386 needs an OSXCross of the flavor stable or latest (cctools ld64 with libtapi): $OSX does not list it";; esac
 for tool in cmake ninja make gcc perl curl tar; do command -v "$tool" >/dev/null 2>&1 || die "$tool is needed on the build host"; done
 echo "OSXCross: $OSX, flavor $OSXCROSS_BUILD_FLAVOR, deployment target $TARGET, $JOBS jobs per architecture"
@@ -1491,7 +1607,11 @@ trap 'remote_done; finish' EXIT
 
 say "sources of $(echo $SELECTED | wc -w | tr -d " ") project(s), cache $DL"
 for n in $SELECTED; do
-  [ -z "$(missing_tool "$n")" ] || continue
+  [ -z "$(platform_skip "$n")" ] || continue
+  # not if the tool is missing for every architecture (the probe of redis compiles for one)
+  need=0
+  for a in $ARCHS; do [ -n "$(proj_env "$n" "$a"; missing_tool "$n" "$a")" ] || need=1; done
+  [ "$need" = 1 ] || continue
   for s in $(src_name "$n") $(extra_sources "$n"); do fetch "$s" || exit 1; done
 done
 if [ "$NARCH" -gt 1 ]; then say "building for $ARCHS (in parallel), $VARIANT SDK"; else say "building for $ARCHS, $VARIANT SDK"; fi
@@ -1524,6 +1644,8 @@ for n in $SELECTED; do
       skip) cell=skipped; fails=$((fails + 1));;
       core) cell="full only";;
       tool) cell="no tool";;
+      macos) cell="macOS only";;
+      nocxx) cell="no libc++";;
       *) cell="FAIL $b"; fails=$((fails + 1));;
     esac
     if [ "$a" != arm64 ]; then
