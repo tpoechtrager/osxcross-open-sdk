@@ -106,6 +106,10 @@ _os_lock_lock                     7.0
 _os_lock_trylock                  7.0
 _os_lock_unlock                   7.0
 _os_unfair_lock_lock_with_options 10.0
+# libplatform-375.120.2, private/os/lock_private.h: OS_UNFAIR_RECURSIVE_LOCK_AVAILABILITY (second value: iOS)
+_os_unfair_recursive_lock_lock_with_options 12.0
+_os_unfair_recursive_lock_trylock 12.0
+_os_unfair_recursive_lock_unlock  12.0
 # os_log: https://developer.apple.com/documentation/os/os_log_create says iOS 10.0; the other three names belong to the same interface
 _os_log_create                    10.0
 __os_log_default                  10.0

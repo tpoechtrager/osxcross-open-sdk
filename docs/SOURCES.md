@@ -352,12 +352,24 @@ Nothing open shows that macOS has them.
 - `data/symbols/libsystem-spi.txt`
 - `helpers/spi_syms.py`
 - `lib/stubs.sh`
+- `data/symbols/ios-introduced.txt`
+- `tests/platform-check.sh`
+- `tests/run.sh`
+- `tests/programs/recursive_lock.c`
 
 **Sources:**
 
 - [dyld](https://github.com/apple-oss-distributions/dyld/tree/dyld-1378): [`include/mach-o/dyld_priv.h`](https://github.com/apple-oss-distributions/dyld/blob/dyld-1378/include/mach-o/dyld_priv.h), [`libdyld/libdyldGlue.cpp`](https://github.com/apple-oss-distributions/dyld/blob/dyld-1378/libdyld/libdyldGlue.cpp)
-- apple-oss [libmalloc](https://github.com/apple-oss-distributions/libmalloc/tree/libmalloc-812.100.31), [libdispatch](https://github.com/apple-oss-distributions/libdispatch/tree/libdispatch-1542.100.32), [libplatform](https://github.com/apple-oss-distributions/libplatform/tree/libplatform-375.120.2): their private headers (below) and source files
-- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`compiler-rt/lib/`](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6/compiler-rt/lib) (which symbols the sanitizers use)
+- apple-oss [libmalloc](https://github.com/apple-oss-distributions/libmalloc/tree/libmalloc-812.100.31), [libdispatch](https://github.com/apple-oss-distributions/libdispatch/tree/libdispatch-1542.100.32): their private headers (below) and source files
+- apple-oss [libplatform](https://github.com/apple-oss-distributions/libplatform/tree/libplatform-375.120.2): its source files,  
+  [`private/os/lock_private.h`](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-375.120.2/private/os/lock_private.h#L386-L463),  
+  [`src/os/lock.c`](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-375.120.2/src/os/lock.c#L837-L916),  
+  [`xcodeconfig/libplatform.xcconfig`](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-375.120.2/xcodeconfig/libplatform.xcconfig#L7),  
+  `lock_private.h` of [`libplatform-177.270.1`](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-177.270.1/private/os/lock_private.h#L381-L458) (macOS 10.14),  
+  `lock_private.h` of [`libplatform-161.50.1`](https://github.com/apple-oss-distributions/libplatform/blob/libplatform-161.50.1/private/os/lock_private.h) (macOS 10.13)
+- [LLVM](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6) 23.1.6: [`compiler-rt/lib/`](https://github.com/llvm/llvm-project/tree/llvmorg-23.1.6/compiler-rt/lib) (which symbols the sanitizers use),  
+  and of main at commit [b795a36fa716](https://github.com/llvm/llvm-project/commit/b795a36fa716307e023b75343d214669b9f162ee) (LLVM 24): [`compiler-rt/lib/tsan/rtl/tsan_interceptors_mac.cpp`](https://github.com/llvm/llvm-project/blob/b795a36fa716307e023b75343d214669b9f162ee/compiler-rt/lib/tsan/rtl/tsan_interceptors_mac.cpp#L413-L444),  
+  and of `llvmorg-23.1.8`: [`tsan_interceptors_mac.cpp`](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.8/compiler-rt/lib/tsan/rtl/tsan_interceptors_mac.cpp)
 - apple-oss [libclosure](https://github.com/apple-oss-distributions/libclosure/tree/libclosure-96): [`Block_private.h`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/Block_private.h), [`Blocks.alias`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/Blocks.alias), [`data.c`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/data.c), [`runtime.cpp`](https://github.com/apple-oss-distributions/libclosure/blob/libclosure-96/runtime.cpp)
 
 **Details:**
@@ -371,7 +383,16 @@ Each symbol is declared in a private header of its project and defined in its so
 - libmalloc `private/make_tapi_happy.h` (`malloc_zones`, `malloc_num_zones`)
 - libdispatch `private/mach_private.h` (`dispatch_mach_create`, `dispatch_mach_create_f`)  
   and `private/layout_private.h` (`dispatch_queue_offsets`)
-- libplatform `private/os/lock_private.h` (`os_unfair_lock_lock_with_options`, `os_lock_lock`, `os_lock_unlock`, `os_lock_trylock`)
+- libplatform `private/os/lock_private.h` (`os_unfair_lock_lock_with_options`, `os_lock_lock`, `os_lock_unlock`, `os_lock_trylock`,  
+  and from macOS 10.14 `os_unfair_recursive_lock_lock_with_options`, `os_unfair_recursive_lock_trylock`,  
+  `os_unfair_recursive_lock_unlock`; defined in `src/os/lock.c`)
+
+The three `os_unfair_recursive_lock_*` names are a lock that its owner may take again.  
+ThreadSanitizer of LLVM main (24) intercepts them; that of LLVM 23 (`llvmorg-23.1.8`, `tsan_interceptors_mac.cpp`) does not.  
+`OS_UNFAIR_RECURSIVE_LOCK_AVAILABILITY` of `lock_private.h` (libplatform-375.120.2) says macOS 10.14, iOS 12.0, tvOS 12.0  
+and watchOS 5.0, so the SDKs of iOS 4.2 and 10.3 do not have them.  
+Neither this macro nor `SUPPORTED_PLATFORMS` of `libplatform.xcconfig` names visionOS or its simulator  
+(iOS, tvOS, watchOS and their simulators are in `SUPPORTED_PLATFORMS`).
 
 The private symbols of the blocks runtime are 13 names that `Block_private.h` of libclosure declares in every release of  
 the Open SDK (macOS 10.9 to 26.5; the manifests name the tag of each release, from libclosure-63 to libclosure-96),  
@@ -387,6 +408,10 @@ for programs that declare them themselves:
 
 The list names the first release of each symbol: the first release whose header (the tag of its manifest) declares it.  
 `_dyld_get_dyld_header` is only in the sources of macOS 26.5, so the other releases do not get it (compiler-rt imports it weakly).
+
+**Chosen by the generator:**
+
+- visionOS and its simulator get the three `os_unfair_recursive_lock_*` names as iOS does.
 
 **Checks:** `helpers/spi_syms.py` checks this for each release: from the first release on, the header must declare the name  
 and a source file of the project (not a test) must name it; the header of an earlier release must not declare it.

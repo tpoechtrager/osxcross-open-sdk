@@ -16,7 +16,8 @@
 # LC_BUILD_VERSION has the platform of mach-o/loader.h (PLATFORM_IOS 2, PLATFORM_IOSSIMULATOR 7, PLATFORM_TVOS 3, PLATFORM_TVOSSIMULATOR 8, PLATFORM_WATCHOS 4,
 # PLATFORM_WATCHOSSIMULATOR 9, PLATFORM_XROS 11, PLATFORM_XROSSIMULATOR 12), the minimum version and the SDK version;
 # the CPU type; mach/mach_vm.h is an #error, and ios_mach_vm.c, which declares mach_vm_* functions itself, links;
-# libSystem.B.tbd of iOS 4.2 and 10.3 has none of the newer mach_vm_* functions, that of 26.x has mach_vm_page_range_query;
+# libSystem.B.tbd of iOS 4.2 and 10.3 has none of the newer mach_vm_* functions and no os_unfair_recursive_lock_* function,
+# that of 26.x has mach_vm_page_range_query and os_unfair_recursive_lock_unlock, and recursive_lock.c links (26.x only);
 # for the 32-bit architectures the ILP32 layout of the types (ios_ilp32.c); a function that the platform prohibits
 # (system() of Libc: __IOS_PROHIBITED, __WATCHOS_PROHIBITED; for xrOS pthread_jit_write_freeze_callbacks_np with
 # __API_UNAVAILABLE(visionos)) is an error, for tvOS and watchOS also fork().  ios_unwind.cpp throws through a C
@@ -66,9 +67,11 @@ else
   SDK=$SDKARG
 fi
 CXXLIB=libc++.1; CXXFLAGS_LIB=; CXXPROGS="ios_cxx.cpp ios_features.cpp"
+# (iOS 12.0: not in the SDKs of iOS 4.2 and 10.3)
+LOCKPROG=recursive_lock.c
 case $(basename "$SDK") in
-  iPhoneOS4.*) ARCHS="armv6 armv7"; DEF=4.2; CXXLIB=libstdc++.6; CXXFLAGS_LIB="-stdlib=libstdc++ -std=gnu++98"; CXXPROGS="cxx_libstdcxx.cpp ios_cxx98.cpp";;
-  iPhoneOS10.*) ARCHS="armv7 armv7s arm64"; DEF=6.0;;
+  iPhoneOS4.*) ARCHS="armv6 armv7"; DEF=4.2; CXXLIB=libstdc++.6; CXXFLAGS_LIB="-stdlib=libstdc++ -std=gnu++98"; CXXPROGS="cxx_libstdcxx.cpp ios_cxx98.cpp"; LOCKPROG=;;
+  iPhoneOS10.*) ARCHS="armv7 armv7s arm64"; DEF=6.0; LOCKPROG=;;
 esac
 [ -n "$MIN" ] || MIN=$DEF
 BASE=$MIN
@@ -77,12 +80,12 @@ fail=0
 ok() { echo "ok:   $*"; }
 bad() { echo "FAIL: $*"; fail=1; }
 
-# the mach_vm_* functions that came after iOS 10.3 (data/symbols/ios-introduced.txt) are not in the stubs of iOS 4.2
-# and 10.3; those of 26.x have at least mach_vm_page_range_query
+# the mach_vm_* and os_unfair_recursive_lock_* functions that came after iOS 10.3 (data/symbols/ios-introduced.txt)
+# are not in the stubs of iOS 4.2 and 10.3; those of 26.x have at least one of each
 TBD=$SDK/usr/lib/libSystem.B.tbd
-newer=$(awk '$1 ~ /^_mach_vm_/ { print $1 }' "$HERE/../data/symbols/ios-introduced.txt")
+newer=$(awk '$1 ~ /^(_mach_vm_|_os_unfair_recursive_lock_)/ { print $1 }' "$HERE/../data/symbols/ios-introduced.txt")
 if [ ! -f "$TBD" ] || [ -z "$newer" ]; then
-  bad "no $TBD, or no mach_vm_* name in data/symbols/ios-introduced.txt"
+  bad "no $TBD, or no newer name in data/symbols/ios-introduced.txt"
 else
   case $(basename "$SDK") in
     iPhoneOS4.*|iPhoneOS10.*)
@@ -90,11 +93,9 @@ else
         if grep -qwF "$s" "$TBD"; then bad "libSystem.B.tbd has $s"; else ok "libSystem.B.tbd has no $s"; fi
       done;;
     *)
-      if grep -qwF _mach_vm_page_range_query "$TBD"; then
-        ok "libSystem.B.tbd has _mach_vm_page_range_query"
-      else
-        bad "libSystem.B.tbd has no _mach_vm_page_range_query"
-      fi;;
+      for s in _mach_vm_page_range_query _os_unfair_recursive_lock_unlock; do
+        if grep -qwF "$s" "$TBD"; then ok "libSystem.B.tbd has $s"; else bad "libSystem.B.tbd has no $s"; fi
+      done;;
   esac
 fi
 
@@ -112,7 +113,7 @@ for arch in $ARCHS; do
   # the linkers write the older load command for the 32-bit iOS targets and for arm64 below iOS 12, LC_BUILD_VERSION
   # for armv7k
   case $OS:$arch$SUFFIX in ios:armv*) vmin=1;; ios:arm64) [ "${MIN%%.*}" -ge 12 ] || vmin=1;; esac
-  for prog in ios_c.c ios_mach_vm.c $CXXPROGS objc.m ios_unwind.cpp; do for opt in -O0 -O2; do
+  for prog in ios_c.c ios_mach_vm.c $LOCKPROG $CXXPROGS objc.m ios_unwind.cpp; do for opt in -O0 -O2; do
     out=$WORK/$arch-${prog%.*}$opt
     cc=clang; [ "${prog##*.}" = cpp ] && cc="clang++ $CXXFLAGS_LIB"
     objc=; [ "${prog##*.}" = m ] && objc="-fobjc-exceptions -lobjc"

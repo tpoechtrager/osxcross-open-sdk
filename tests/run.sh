@@ -223,6 +223,7 @@ iokit_usb    iokit_usb.c   c    -                          -framework,CoreFounda
 iokit_userserver iokit_userserver.c c -                     -framework,CoreFoundation,-framework,IOKit full   12.0  -  -
 darwin      darwin.c      c    -                          -                                     core   10.12  -  -
 dispatch    dispatch.c    c    -                          -                                     core   10.10  -  -
+recursive_lock recursive_lock.c c -                       -                                     core   10.14  -  -
 sysdir      sysdir.c      c    -                          -                                     core   10.12  -  -
 sysdirxx    sysdir.c      c++  -xc++                      -                                     core   10.12  -  -
 iconv       iconv.c       c    -                          -liconv                               core   -  -  -
@@ -335,6 +336,8 @@ if [ -n "$SSH" ]; then
         *" ${p##*-} "*)
           # a program that asks for a newer macOS than the Mac has is not run
           need=$(minos_of "$OUT/$p")
+          # (its functions came with macOS 10.14, also if the deployment target is lower)
+          case $p in recursive_lock-*) [ -z "$need" ] || version_ge "$need" 10.14 || need=10.14;; esac
           if [ -n "$need" ] && [ -n "$hostver" ] && ! version_ge "$hostver" "$need"; then
             echo "run skipped $p (needs macOS $need)"; continue
           fi
