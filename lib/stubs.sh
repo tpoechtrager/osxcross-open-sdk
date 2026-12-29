@@ -23,6 +23,7 @@ step_stubs() {
   stubs_csu
   stubs_libunwind
   stubs_spi
+  [ "$PLATFORM" = macosx ] || stubs_mach_vm
   stubs_cut "$STAGE_WORK/libsystem.syms"
   stubs_libsystem_tbd
   stubs_libgcc_s
@@ -234,6 +235,19 @@ stubs_spi() {
     --archs "$TBD_ARCHS" --macos "$SDK_VERSION" ||
     die "spi_syms.py failed: data/symbols/libsystem-spi.txt does not fit the sources"
   cat "$STAGE_WORK/spi.syms" >> "$STAGE_WORK/libsystem.syms"
+}
+
+# stubs_mach_vm: the mach_vm_* functions of libSystem on iOS, tvOS, watchOS and visionOS.  mach_vm.defs is private there
+# (MIGS_PRIVATE_PLATFORMS in libsyscall/xcodescripts/mach_install_mig.sh), so mach/mach_vm.h of the SDK is an #error.
+# The Libsyscall project builds the MIG routines and their C wrappers all the same (that libSystem exports them is chosen:
+# docs/SOURCES.md).  The names come from the header that the script makes for Libsyscall itself.
+stubs_mach_vm() {
+  local priv=$STAGE/libsyscall/products/mig_hdr/local/include
+  [ -f "$priv/mach/mach_vm.h" ] || die "there is no $priv/mach/mach_vm.h (mach_install_mig.sh of xnu, step headers)"
+  header_syms "$STAGE_WORK/mach_vm.all" "-I$priv" mach/mach_vm.h
+  awk '$2 ~ /^_mach_vm_/' "$STAGE_WORK/mach_vm.all" > "$STAGE_WORK/mach_vm.syms"
+  require_lines "$STAGE_WORK/mach_vm.syms" 1 "the private mach/mach_vm.h of xnu declares no mach_vm_ function"
+  cat "$STAGE_WORK/mach_vm.syms" >> "$STAGE_WORK/libsystem.syms"
 }
 
 # stubs_libsystem_tbd: libSystem.B.tbd and the links of the libraries that are

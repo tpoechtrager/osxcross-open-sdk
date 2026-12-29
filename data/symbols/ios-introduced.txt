@@ -111,6 +111,17 @@ _os_log_create                    10.0
 __os_log_default                  10.0
 __os_log_impl                     10.0
 _os_log_type_enabled              10.0
+# xnu, osfmk/mach/mach_vm.defs: the header that the names come from (the private mach/mach_vm.h) annotates none of them.
+# Per name, the first tag checked that has it and the last one checked that does not (tags between them were not checked):
+# page_range_query xnu-4570.71.2, not xnu-3789.51.2; remap_new xnu-7195.101.1, not xnu-6153.141.1;
+# range_create xnu-10002.81.5, not xnu-8796.101.5; update_pointers_with_remote_tags xnu-11417.121.6, not xnu-10002.81.5;
+# reallocate xnu-12377.121.6, not xnu-12377.1.9
+# Chosen by the generator: the iOS releases; no source says which iOS release first has one of these names.
+_mach_vm_page_range_query         11.0
+_mach_vm_remap_new                14.0
+_mach_vm_range_create             17.0
+_mach_vm_update_pointers_with_remote_tags 18.0
+_mach_vm_reallocate               26.5
 # Names that libsystem-extra.txt has from a macOS release on, with the iOS release of the same year
 # (AvailabilityVersions, availability.dsl): macOS 10.12 and iOS 10.0, 10.15 and 13.0, 11 and 14.0.
 # Chosen by the generator: these iOS releases, inferred from the order of the releases; no source says which iOS

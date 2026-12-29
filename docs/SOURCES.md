@@ -27,6 +27,7 @@ Projects that only Apple has (xnu, dyld, Libsystem, IOKitUser, AvailabilityVersi
 | Functions of libunwind without a header | `libunwind/src/libunwind.cpp` of apple-oss libunwind-201 ([details](#functions-of-libunwind-without-a-header)) |
 | Private symbols of libSystem | Private headers of the apple-oss projects dyld, libmalloc, libdispatch, libplatform, libclosure ([details](#private-symbols-of-libsystem)) |
 | Other public symbols of `libSystem.B.tbd` without a header | apple-oss Libc, libplatform, Libm, libpthread ([details](#other-symbols-of-libsystembtbd-without-a-header)) |
+| `mach_vm_*` in the SDKs of iOS, tvOS, watchOS and visionOS | The private MIG interface of xnu ([details](#mach_vm_-on-ios-tvos-watchos-and-visionos)) |
 | libedit's readline layer | The install script of apple-oss libedit ([details](#libedits-readline-layer)) |
 | Symbols of the other `.tbd`s | Headers and export lists of the apple-oss projects ([details](#symbols-of-the-other-tbds)) |
 | Symbols of `libiconv.2.tbd` | The public headers of apple-oss libiconv ([details](#symbols-of-libiconv2tbd)) |
@@ -418,6 +419,77 @@ or as a macro; each line of the file names the source.
   and `src/exports_internal.h` declares the C function `___chkstk_darwin`, whose Mach-O name has the fourth underscore.
 
 **Checks:** the prebuilt Skia of `skia-safe` references `____chkstk_darwin` (see [TESTED.md](TESTED.md)); that is a test result, not a source.
+
+---
+
+### `mach_vm_*` on iOS, tvOS, watchOS and visionOS
+
+**Files:**
+
+- `lib/stubs.sh` (`stubs_mach_vm`)
+- `data/symbols/ios-introduced.txt`
+- `tests/platform-check.sh`
+- `tests/programs/ios_mach_vm.c`
+
+**Sources:**
+
+- apple-oss xnu: [`xnu-12377.121.6` `mach_install_mig.sh`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/xcodescripts/mach_install_mig.sh),  
+  [`Libsyscall.xcconfig`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/Libsyscall.xcconfig), [`project.pbxproj`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/Libsyscall.xcodeproj/project.pbxproj),  
+  [`mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/osfmk/mach/mach_vm.defs), [`mach_vm.c`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/mach/mach_vm.c),  
+  [`xnu-12377.1.9` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.1.9/osfmk/mach/mach_vm.defs),  
+  [`xnu-11417.121.6` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-11417.121.6/osfmk/mach/mach_vm.defs),  
+  [`xnu-10002.81.5` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-10002.81.5/osfmk/mach/mach_vm.defs),  
+  [`xnu-8796.101.5` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-8796.101.5/osfmk/mach/mach_vm.defs),  
+  [`xnu-7195.101.1` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-7195.101.1/osfmk/mach/mach_vm.defs),  
+  [`xnu-6153.141.1` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-6153.141.1/osfmk/mach/mach_vm.defs),  
+  [`xnu-4570.71.2` `mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-4570.71.2/osfmk/mach/mach_vm.defs),  
+  [`xnu-3789.51.2` `mach_install_mig.sh`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/xcodescripts/mach_install_mig.sh), [`Libsyscall.xcconfig`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/Libsyscall.xcconfig),  
+  [`project.pbxproj`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/Libsyscall.xcodeproj/project.pbxproj), [`mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/osfmk/mach/mach_vm.defs),  
+  [`xnu-1504.9.17` `Makefile.inc`](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/libsyscall/mach/Makefile.inc), [`Makefile.xbs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/libsyscall/Makefile.xbs),  
+  [`mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/osfmk/mach/mach_vm.defs)
+- distribution-macOS: `release.json` of the tags [`macos-10124`](https://github.com/apple-oss-distributions/distribution-macOS/blob/macos-10124/release.json), [`mac-os-x-1065`](https://github.com/apple-oss-distributions/distribution-macOS/blob/mac-os-x-1065/release.json)
+- distribution-iOS: `release.json` of the tags [`ios-42`](https://github.com/apple-oss-distributions/distribution-iOS/blob/ios-42/release.json), [`ios-1031`](https://github.com/apple-oss-distributions/distribution-iOS/blob/ios-1031/release.json),  
+  [`ios-1032`](https://github.com/apple-oss-distributions/distribution-iOS/blob/ios-1032/release.json), [`ios-1033`](https://github.com/apple-oss-distributions/distribution-iOS/blob/ios-1033/release.json)
+
+**Details:**
+
+The `mach_vm_*` functions (`mach_vm_allocate`, `mach_vm_region_recurse`, ...) manage the virtual memory of a task.  
+`mach/mach_vm.h` of these SDKs is xnu's own `#error`, so a program declares the functions itself,  
+and `libSystem.B.tbd` must list them for it to link.
+- `mach_install_mig.sh` of `xnu-12377.121.6` makes `mach_vm.defs` private on iOS, tvOS, watchOS and their  
+  simulators ([lines 92 to 99](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/xcodescripts/mach_install_mig.sh#L92-L99)).
+- The Libsyscall project builds the MIG routines and their C wrappers for iOS, tvOS and watchOS:  
+  `project.pbxproj` has [`mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/Libsyscall.xcodeproj/project.pbxproj#L1562) and [`mach_vm.c`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/Libsyscall.xcodeproj/project.pbxproj#L1699) in Sources,  
+  and `Libsyscall.xcconfig` names these platforms in [`SUPPORTED_PLATFORMS`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/libsyscall/Libsyscall.xcconfig#L4).
+- The generator takes the names from the private `mach/mach_vm.h` that the script makes for Libsyscall itself.  
+  The SDK does not get that header. It declares 23 functions in `xnu-12377.1.9` (26.0) and 24 in  
+  `xnu-12377.121.6` (26.5), which adds `mach_vm_reallocate`.
+- iOS 10.3 has 19 of them, those of `xnu-3789.51.2` (tag `macos-10124` of distribution-macOS).  
+  distribution-iOS has no tag for 10.3; its lists for 10.3.1, 10.3.2 and 10.3.3 name no xnu. In that tag  
+  `mach_vm.defs` is [private for iOS](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/xcodescripts/mach_install_mig.sh#L91-L95), `Libsyscall.xcconfig` [names `iphoneos`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/Libsyscall.xcconfig#L4),  
+  and the project builds [`mach_vm.defs`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/Libsyscall.xcodeproj/project.pbxproj#L1296) and [`mach_vm.c`](https://github.com/apple-oss-distributions/xnu/blob/xnu-3789.51.2/libsyscall/Libsyscall.xcodeproj/project.pbxproj#L1409).
+- iOS 4.2 has the same 19, those of `xnu-1504.9.17` (tag `mac-os-x-1065` of distribution-macOS);  
+  the list of `ios-42` names no xnu. `Makefile.inc` builds `mach_vm.defs` and the file that MIG makes from it,  
+  without a condition on the platform ([lines 17 to 39](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/libsyscall/mach/Makefile.inc#L17-L39)), and [maps `armv*` to `arm`](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/libsyscall/mach/Makefile.inc#L2).  
+  `Makefile.xbs` [runs MIG](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/libsyscall/Makefile.xbs#L57) and [installs the header](https://github.com/apple-oss-distributions/xnu/blob/xnu-1504.9.17/libsyscall/Makefile.xbs#L108).  
+  These build rules do not name iOS.
+- The five newer functions are left out of the SDKs of iOS 4.2 and 10.3 (`ios-introduced.txt`). The first tag  
+  checked that has the routine in `mach_vm.defs`, and the last one checked that does not:  
+  `mach_vm_page_range_query` `xnu-4570.71.2`, `xnu-3789.51.2`;  
+  `mach_vm_remap_new` `xnu-7195.101.1`, `xnu-6153.141.1`;  
+  `mach_vm_range_create` `xnu-10002.81.5`, `xnu-8796.101.5`;  
+  `mach_vm_update_pointers_with_remote_tags` `xnu-11417.121.6`, `xnu-10002.81.5`;  
+  `mach_vm_reallocate` `xnu-12377.121.6`, `xnu-12377.1.9`.
+
+**Chosen by the generator:**
+
+- That `libSystem` of the devices exports these interface functions, on every supported device architecture:  
+  the Libsyscall sources establish which routines it builds.
+- That `libSystem` of the simulators of iOS, tvOS and watchOS has them: `SUPPORTED_PLATFORMS` names no simulator.
+- That `libSystem` of visionOS and its simulator has them: `SUPPORTED_PLATFORMS` does not name visionOS, and  
+  the generator runs `mach_install_mig.sh` with `iphoneos` or `iphonesimulator` for it.
+- That `libSystem` of iOS 10.3 has those of `xnu-3789.51.2`, and that of iOS 4.2 those of `xnu-1504.9.17`.
+- The iOS releases of the five newer functions.
 
 ---
 
@@ -2005,6 +2077,7 @@ which the generator passes:
 - xnu installs its headers per platform (`sys/cdefs.h` of an iOS SDK has `__DARWIN_ONLY_64_BIT_INO_T`, the header  
   lists of the Makefiles leave out `.defs` files, `kern/`, `bsm/`, ...); `mach/mach_vm.h` is installed as  
   xnu's own `#error`.
+- `libSystem.B.tbd` has the [`mach_vm_*`](#mach_vm_-on-ios-tvos-watchos-and-visionos) functions all the same.
 - The Makefiles of xnu also ask the lists `SUPPORTED_EMBEDDED_PLATFORMS` and `SUPPORTED_SIMULATOR_PLATFORMS` of  
   [`makedefs/MakeInc.cmd`](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/makedefs/MakeInc.cmd#L303-L304).  
   `helpers/xnu_headers.py` sets the same lists for a Makefile that does not include that file.
@@ -2055,7 +2128,7 @@ have a public source here), the platform directory (`iPhoneOS.platform/Developer
   `helpers/cxx_syms.py`, `helpers/avail_dsl.py` (`--platform-map`)
 - `data/headers-embedded/usr/include/TargetConditionals.h`
 - `tests/platform-check.sh`, `tests/programs/ios_c.c`, `ios_cxx.cpp`,  
-  `ios_features.cpp`, `objc.m`, `ios_prohibited.c`, `ios_ilp32.c`
+  `ios_features.cpp`, `objc.m`, `ios_prohibited.c`, `ios_ilp32.c`, `ios_mach_vm.c`
 
 **Sources:**
 
@@ -2126,6 +2199,7 @@ Differences from iOS:
 - Functions that watchOS prohibits (`system`, `fork`,  
   `exec*`) or visionOS lacks (`pthread_jit_write_freeze_callbacks_np`) are errors in the headers but  
   stay in `libSystem.B.tbd`.
+- [`mach_vm_*`](#mach_vm_-on-ios-tvos-watchos-and-visionos): as for iOS.
 - The libc++ symbols of `arm64_32` are derived from the `arm64` list of LLVM ("Symbols of libc++ and libc++abi").
 
 The architectures are the standard ones of swift-build: [`watchOSDevice.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/watchOSDevice.xcspec#L41-L50)  
@@ -2281,6 +2355,8 @@ uses DWARF (`___gxx_personality_v0`).
 `addStartObjectFileArgs`), made from Csu-85  
 with `clang -target armv7-apple-ios`. Csu is not in the manifest of macOS 26.5; `data/ios-projects.txt` pins it.
 
+**`mach_vm_*`:** see [`mach_vm_*` on iOS, tvOS, watchOS and visionOS](#mach_vm_-on-ios-tvos-watchos-and-visionos).
+
 **Chosen by the generator:** the lowest deployment target 5.0; `Version` and `DefaultDeploymentTarget` 10.3 and  
 `MaximumDeploymentTarget` 10.3.99; the display name says that the headers are those of iOS 26.5; that libSystem has  
 `__Unwind_GetDataRelBase` and `__Unwind_GetTextRelBase` with the other 14 `_Unwind_SjLj_*` and `_Unwind_*` functions,  
@@ -2359,6 +2435,8 @@ among them those of ARC
 so the lists have names that iOS 4.2 did not have.  
 ARC and `@autoreleasepool` need `libarclite` and Foundation on this target; the SDK has neither.
 
+**`mach_vm_*`:** see [`mach_vm_*` on iOS, tvOS, watchOS and visionOS](#mach_vm_-on-ios-tvos-watchos-and-visionos).
+
 **Chosen by the generator:** the lowest and the default deployment target 4.2; `Version` 4.2 and  
 `MaximumDeploymentTarget` 4.2.99; that `libgcc_s.1` of iOS 4.2 has the names of libgcc-14.2 (iOS 4.2 itself is not  
 named there); its current version 1, the lowest possible one.
@@ -2419,6 +2497,8 @@ tvOS 17.0, and the `.tbd` files get the targets `arm64-tvos`, `x86_64-tvos-simul
 
 The architectures are the standard ones of swift-build: [`tvOSDevice.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/tvOSDevice.xcspec#L23-L24)  
 (`arm64`) and [`tvOSSimulator.xcspec`](https://github.com/swiftlang/swift-build/blob/470c28f62e2eb396eda7c1c57faaa8566c0ba293/Sources/SWBApplePlatform/Specs/tvOSSimulator.xcspec#L23-L24) (`arm64`, `x86_64`).
+
+**`mach_vm_*`:** see [`mach_vm_*` on iOS, tvOS, watchOS and visionOS](#mach_vm_-on-ios-tvos-watchos-and-visionos).
 
 **Chosen by the generator:**
 
